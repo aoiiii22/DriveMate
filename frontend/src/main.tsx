@@ -5,6 +5,7 @@ import './index.css';
 import App from './App.tsx';
 import { AuthProvider } from './AuthProvider.tsx';
 import { ToastProvider } from './ToastProvider.tsx';
+import { ConfirmProvider } from './components/ConfirmDialog.tsx';
 
 // Offline support + installability. Only in the built (production) app: during development a service
 // worker would keep serving old files, which is confusing.
@@ -18,7 +19,9 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
-          <App />
+          <ConfirmProvider>
+            <App />
+          </ConfirmProvider>
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>

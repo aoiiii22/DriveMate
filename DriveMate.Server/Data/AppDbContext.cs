@@ -25,6 +25,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
     public DbSet<Favorite> Favorites => Set<Favorite>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<SupportMessage> SupportMessages => Set<SupportMessage>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
@@ -88,6 +89,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne(m => m.Booking).WithMany(b => b.Messages).HasForeignKey(m => m.BookingId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(m => m.Sender).WithMany().HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(m => new { m.BookingId, m.CreatedAt });
+        });
+
+        builder.Entity<SupportMessage>(e =>
+        {
+            e.HasOne(m => m.ThreadUser).WithMany().HasForeignKey(m => m.ThreadUserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Sender).WithMany().HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(m => new { m.ThreadUserId, m.CreatedAt });
         });
 
         builder.Entity<Notification>(e =>

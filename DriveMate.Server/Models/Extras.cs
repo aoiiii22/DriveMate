@@ -91,3 +91,31 @@ public class Notification
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>
+/// In-app support chat with DriveMate (venture deck: customer service through in-app support chat).
+/// Every user has one thread with the DriveMate team; any admin can answer. Separate from booking messages.
+/// </summary>
+public class SupportMessage
+{
+    public int Id { get; set; }
+
+    /// <summary>Whose conversation this is (the customer, owner or driver asking for help).</summary>
+    public string ThreadUserId { get; set; } = string.Empty;
+    public AppUser? ThreadUser { get; set; }
+
+    /// <summary>Who wrote it: the thread's user, or an admin answering for DriveMate.</summary>
+    public string SenderId { get; set; } = string.Empty;
+    public AppUser? Sender { get; set; }
+
+    /// <summary>True when written by the DriveMate team (an admin).</summary>
+    public bool FromStaff { get; set; }
+
+    [MaxLength(1000)]
+    public string Body { get; set; } = string.Empty;
+
+    /// <summary>When the other side read it (staff messages: the user; user messages: any admin). Null = unread.</summary>
+    public DateTime? ReadAt { get; set; }
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

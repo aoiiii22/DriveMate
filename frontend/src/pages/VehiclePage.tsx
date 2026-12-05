@@ -1,3 +1,4 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api, queryString } from '../api';
@@ -9,8 +10,11 @@ import { useToast } from '../toast';
 import type {
   Agreement, Booking, BookingDraft, Driver, HandoverType, MyVerification, ProtectionPlanInfo, Quote, Review, VehicleDetail,
 } from '../types';
-import { ArrowLeft, BadgePercent, Car, CarFront, Check, Fuel, Heart, MapPin, Plane, Settings2, Star, Truck, UserRound, Users } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, BadgePercent, Car, CarFront, Check, Fuel, Heart, MapPin, Plane, Settings2, Star, Truck, UserRound, Users } from 'lucide-react';
 import { Stars } from '../components/Stars';
+import { CancellationNote } from '../components/CancellationNote';
+import { PlaceCombobox } from '../components/PlaceCombobox';
+import { describePickup, findPlace, placeLabel } from '../places';
 
 const terminals = ['NAIA Terminal 1', 'NAIA Terminal 2', 'NAIA Terminal 3'];
 const stepNames = ['Trip details', 'Protection & extras', 'Review & book'];
@@ -37,6 +41,7 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   const end = params.get('end') ?? fallback.end;
 
   const [vehicle, setVehicle] = useState<VehicleDetail | null>(null);
+  usePageTitle(vehicle?.name, vehicle ? `Rent the ${vehicle.name} in ${vehicle.location} on DriveMate. Self-drive or with a professional driver.` : undefined);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [plans, setPlans] = useState<ProtectionPlanInfo[]>([]);
   const [agreement, setAgreement] = useState<Agreement | null>(null);
@@ -50,7 +55,7 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   const [tried, setTried] = useState(false); // show field errors only after "Continue" was pressed
   const formRef = useRef<HTMLFormElement>(null);
 
-  const { withDriver, driverId, pickup, destination, plan, acceptAgreement, handover, promoCode } = draft;
+  const { withDriver, driverId, pickupPlaceId, pickup, destinationPlaceId, plan, acceptAgreement, handover, promoCode } = draft;
   const update = (changes: Partial<BookingDraft>) => onDraftChange({ ...draft, ...changes });
   const [promoInput, setPromoInput] = useState(promoCode);
   const [driverReviews, setDriverReviews] = useState<{ driverId: number; reviews: Review[] } | null>(null);
@@ -115,7 +120,8 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   }
 
   function chooseHandover(h: HandoverType) {
-    // The pick-up field means something different per option, so clear it (or preset the terminal).
+    // The detail field means something different per option, so clear it (or preset the terminal).
+    // The chosen city/town is kept: switching between "meet the owner" and "deliver" usually means the same area.
     update({ handover: h, pickup: h === 'Airport' ? terminals[2] : '' });
   }
 
@@ -130,8 +136,9 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
   const step1Problems = [
     !datesOk && 'Choose a return date after the pick-up date.',
-    !pickup.trim() && (handover === 'Delivery' ? 'Enter your delivery address.' : 'Enter a meeting point.'),
-    !destination.trim() && 'Where are you going? Enter a destination.',
+    handover !== 'Airport' && !pickupPlaceId && (handover === 'Delivery' ? 'Choose the city or town for delivery.' : 'Choose a meeting point.'),
+    handover === 'Delivery' && !pickup.trim() && 'Enter your delivery address (house no., street, barangay).',
+    !destinationPlaceId && 'Where are you going? Choose a destination.',
     withDriver && !chosenDriver && 'Choose a driver (or switch to self-drive).',
   ].filter((p): p is string => Boolean(p));
 
@@ -156,7 +163,11 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
       const booking = await api.post<Booking>('/bookings', {
         vehicleId, withDriver, driverId: chosenDriver,
         start: pickupDateTime(start), end: returnDateTime(end),
-        pickupLocation: pickup, destination, protectionPlan: plan, acceptAgreement, handover,
+        // Place ids from places.json; the server checks them and writes the readable text itself.
+        pickupPlaceId: handover === 'Airport' ? null : pickupPlaceId,
+        pickupDetail: pickup.trim() || null,
+        destinationPlaceId,
+        protectionPlan: plan, acceptAgreement, handover,
         // Only send a code the quote accepted, so a typo doesn't block the booking.
         promoCode: quote?.promoError ? null : promoCode || null,
       });
@@ -180,6 +191,7 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   }
 
   const driver = drivers.find((d) => d.id === chosenDriver);
+  const destinationPlace = findPlace(destinationPlaceId);
 
   return (
     <main className="page vehicle-page">
@@ -207,6 +219,8 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
             <span className="rating"><Star className="ico" aria-hidden="true" /> {vehicle.rating ? vehicle.rating.toFixed(1) : 'New'}</span>
             {vehicle.ratingCount > 0 && <span className="muted"> ({vehicle.ratingCount} rating{vehicle.ratingCount > 1 ? 's' : ''})</span>}
             <span className="muted"> · <MapPin className="ico" aria-hidden="true" /> {vehicle.location} · Hosted by {vehicle.ownerName}</span>
+            {vehicle.ownerVerified && <span className="verified-owner inline"><BadgeCheck className="ico" aria-hidden="true" /> Verified owner</span>}
+            {vehicle.isFeatured && <span className="featured-label inline">Featured</span>}
           </p>
 
           <ul className="spec-grid">
@@ -327,15 +341,32 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
                   </select>
                 </label>
               ) : (
-                <label>{handover === 'Delivery' ? 'Delivery address' : 'Meeting point'}
-                  <input maxLength={200} value={pickup} aria-invalid={tried && !pickup.trim()} onChange={(e) => update({ pickup: e.target.value })}
-                    placeholder={handover === 'Delivery' ? 'House no., street, barangay, city' : 'e.g. SM Mall of Asia, Pasay'} />
-                </label>
+                <>
+                  <PlaceCombobox
+                    label={handover === 'Delivery' ? 'Delivery city or town' : 'Meeting point'}
+                    value={pickupPlaceId}
+                    onChange={(id) => update({ pickupPlaceId: id })}
+                    invalid={tried && !pickupPlaceId}
+                  />
+                  {handover === 'Delivery' ? (
+                    <label>House no., street, barangay
+                      <input maxLength={120} value={pickup} aria-invalid={tried && !pickup.trim()} autoComplete="street-address"
+                        onChange={(e) => update({ pickup: e.target.value })} placeholder="e.g. 123 Rizal St., Brgy. Abar 1st" />
+                    </label>
+                  ) : (
+                    <label>Meeting point details (optional)
+                      <input maxLength={120} value={pickup} onChange={(e) => update({ pickup: e.target.value })}
+                        placeholder="e.g. SM City San Jose, main entrance" />
+                    </label>
+                  )}
+                </>
               )}
-              <label>Destination
-                <input maxLength={200} value={destination} aria-invalid={tried && !destination.trim()}
-                  onChange={(e) => update({ destination: e.target.value })} placeholder="e.g. Tagaytay City" />
-              </label>
+              <PlaceCombobox
+                label="Destination"
+                value={destinationPlaceId}
+                onChange={(id) => update({ destinationPlaceId: id })}
+                invalid={tried && !destinationPlaceId}
+              />
 
               {tried && step1Problems.length > 0 && (
                 <ul className="form-errors" role="alert">{step1Problems.map((p) => <li key={p}>{p}</li>)}</ul>
@@ -374,12 +405,14 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
             <>
               <dl className="review-list">
                 <dt>Dates</dt><dd>{shortDate(pickupDateTime(start))} 8:00 AM → {shortDate(returnDateTime(end))} 6:00 PM</dd>
-                <dt>{handover === 'Delivery' ? 'Delivered to' : handover === 'Airport' ? 'Airport' : 'Meet at'}</dt><dd>{pickup}</dd>
-                <dt>Destination</dt><dd>{destination}</dd>
+                <dt>{handover === 'Delivery' ? 'Delivered to' : handover === 'Airport' ? 'Airport' : 'Meet at'}</dt><dd>{describePickup(handover, pickupPlaceId, pickup)}</dd>
+                <dt>Destination</dt><dd>{destinationPlace ? placeLabel(destinationPlace) : ''}</dd>
                 <dt>Driving</dt><dd>{withDriver ? `With ${driver?.fullName ?? 'driver'}` : 'Self-drive'}</dd>
                 <dt>Protection</dt><dd>{plan}</dd>
               </dl>
               <button type="button" className="link small-text" onClick={() => setStep(1)}>Edit trip details</button>
+
+              <CancellationNote pickup={datesOk ? pickupDateTime(start) : undefined} />
 
               {verifyBlock && (
                 <p className="notice">

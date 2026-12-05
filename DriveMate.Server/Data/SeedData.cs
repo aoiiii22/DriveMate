@@ -67,28 +67,25 @@ public static class SeedData
 
         logger.LogInformation("Seeding DriveMate demo data...");
 
-        // ---------- Users ----------
-        await CreateUserAsync(userManager, "admin@drivemate.local", "DriveMate Admin", "+63 917 000 0001", Roles.Admin);
-        var customer = await CreateUserAsync(userManager, "customer@drivemate.local", "Juan Dela Cruz", "+63 917 123 4567", Roles.Customer);
+        // ---------- Users: one admin, one super admin and two of every other role ----------
+        // (The super admin is created by EnsureSuperAdminAsync below.)
+        await CreateUserAsync(userManager, "admin@drivemate.local", "Kristine Bautista", "+63 917 000 0001", Roles.Admin);
+        var customer = await CreateUserAsync(userManager, "customer@drivemate.local", "Mark Natividad", "+63 917 123 4567", Roles.Customer);
         var owner = await CreateUserAsync(userManager, "owner@drivemate.local", "Maria Santos", "+63 918 234 5678", Roles.Owner);
         var owner2 = await CreateUserAsync(userManager, "owner2@drivemate.local", "Ramon Cruz", "+63 919 345 6789", Roles.Owner);
 
-        // Driver accounts. driver@drivemate.local is Mark S., the star of the demo.
-        var markUser = await CreateUserAsync(userManager, "driver@drivemate.local", "Mark Santiago", "+63 920 456 7890", Roles.Driver);
+        // Driver accounts. driver@drivemate.local is Paolo S., the star of the demo.
+        var paoloUser = await CreateUserAsync(userManager, "driver@drivemate.local", "Paolo Santiago", "+63 920 456 7890", Roles.Driver);
         var joseUser = await CreateUserAsync(userManager, "driver2@drivemate.local", "Jose Reyes", "+63 921 567 8901", Roles.Driver);
-        var anaUser = await CreateUserAsync(userManager, "driver3@drivemate.local", "Ana Villanueva", "+63 922 678 9012", Roles.Driver);
-        var carloUser = await CreateUserAsync(userManager, "driver4@drivemate.local", "Carlo Mendoza", "+63 923 789 0123", Roles.Driver);
-        var lizaUser = await CreateUserAsync(userManager, "driver5@drivemate.local", "Liza Garcia", "+63 924 890 1234", Roles.Driver);
 
         // ---------- Drivers ----------
-        var mark = new Driver { UserId = markUser.Id, LicenseNumber = "N01-15-012345", YearsExperience = 5, Rating = 4.9, PricePerDay = 500 };
+        var paolo = new Driver { UserId = paoloUser.Id, LicenseNumber = "N01-15-012345", YearsExperience = 5, Rating = 4.9, PricePerDay = 500 };
         var jose = new Driver { UserId = joseUser.Id, LicenseNumber = "N02-12-023456", YearsExperience = 8, Rating = 4.8, PricePerDay = 600 };
-        var ana = new Driver { UserId = anaUser.Id, LicenseNumber = "N03-18-034567", YearsExperience = 3, Rating = 4.7, PricePerDay = 450 };
-        var carlo = new Driver { UserId = carloUser.Id, LicenseNumber = "N04-10-045678", YearsExperience = 10, Rating = 4.6, PricePerDay = 650 };
-        var liza = new Driver { UserId = lizaUser.Id, LicenseNumber = "N05-16-056789", YearsExperience = 6, Rating = 4.9, PricePerDay = 550, IsAvailable = false };
-        db.Drivers.AddRange(mark, jose, ana, carlo, liza);
+        db.Drivers.AddRange(paolo, jose);
 
         // ---------- Vehicles ----------
+        // Like the venture deck: most cars are in San Jose City, Nueva Ecija and nearby towns; two are in Metro Manila
+        // ("then other cities"). Owners, plates and licence numbers are made up.
         // Images are SVG placeholders in frontend/public/images/vehicles/.
         Vehicle V(AppUser o, string name, VehicleType type, int seats, Transmission t, FuelType f,
                   decimal price, string plate, string location, double rating) => new()
@@ -98,20 +95,21 @@ public static class SeedData
             ImageUrl = $"/images/vehicles/{type.ToString().ToLowerInvariant()}.svg",
         };
 
-        var vios = V(owner, "Toyota Vios 1.3 XLE", VehicleType.Sedan, 5, Transmission.Automatic, FuelType.Gasoline, 1800, "NBC 1234", "Makati City", 4.8);
-        var city = V(owner, "Honda City 1.5 V", VehicleType.Sedan, 5, Transmission.Automatic, FuelType.Gasoline, 2000, "NDA 5678", "Quezon City", 4.7);
-        var mirage = V(owner2, "Mitsubishi Mirage G4 GLX", VehicleType.Sedan, 5, Transmission.Manual, FuelType.Gasoline, 1500, "NFE 2468", "Pasig City", 4.5);
-        var fortuner = V(owner, "Toyota Fortuner 2.4 G", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 2800, "NGH 1357", "Taguig City", 4.9);
-        var montero = V(owner2, "Mitsubishi Montero Sport GLS", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 3000, "NKL 8642", "Mandaluyong City", 4.8);
-        var xpander = V(owner, "Mitsubishi Xpander GLS", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Gasoline, 2400, "NJR 4826", "Pasay City", 4.6);
-        var everest = V(owner2, "Ford Everest Trend", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 3200, "NMP 9753", "Parañaque City", 4.7);
-        var hiace = V(owner, "Toyota Hiace Commuter", VehicleType.Van, 12, Transmission.Manual, FuelType.Diesel, 3500, "NQR 3141", "Pasay City", 4.8);
-        var urvan = V(owner2, "Nissan Urvan NV350", VehicleType.Van, 15, Transmission.Manual, FuelType.Diesel, 3800, "NST 2718", "Manila", 4.6);
+        var vios = V(owner, "Toyota Vios 1.3 XLE", VehicleType.Sedan, 5, Transmission.Automatic, FuelType.Gasoline, 1800, "NBC 1234", "San Jose City, Nueva Ecija", 4.8);
+        var city = V(owner, "Honda City 1.5 V", VehicleType.Sedan, 5, Transmission.Automatic, FuelType.Gasoline, 2000, "NDA 5678", "Science City of Muñoz, Nueva Ecija", 4.7);
+        var mirage = V(owner2, "Mitsubishi Mirage G4 GLX", VehicleType.Sedan, 5, Transmission.Manual, FuelType.Gasoline, 1500, "NFE 2468", "San Jose City, Nueva Ecija", 4.5);
+        var fortuner = V(owner, "Toyota Fortuner 2.4 G", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 2800, "NGH 1357", "Cabanatuan City, Nueva Ecija", 4.9);
+        var montero = V(owner2, "Mitsubishi Montero Sport GLS", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 3000, "NKL 8642", "Talavera, Nueva Ecija", 4.8);
+        var xpander = V(owner, "Mitsubishi Xpander GLS", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Gasoline, 2400, "NJR 4826", "Guimba, Nueva Ecija", 4.6);
+        var everest = V(owner2, "Ford Everest Trend", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 3200, "NMP 9753", "Quezon City, Metro Manila", 4.7);
+        var hiace = V(owner, "Toyota Hiace Commuter", VehicleType.Van, 12, Transmission.Manual, FuelType.Diesel, 3500, "NQR 3141", "Rizal, Nueva Ecija", 4.8);
+        var urvan = V(owner2, "Nissan Urvan NV350", VehicleType.Van, 15, Transmission.Manual, FuelType.Diesel, 3800, "NST 2718", "Pasay City, Metro Manila", 4.6);
         db.Vehicles.AddRange(vios, city, mirage, fortuner, montero, xpander, everest, hiace, urvan);
 
         // ---------- Sample bookings for the demo customer (dates relative to today) ----------
         var today = DateTime.Today;
-        Booking B(Vehicle v, Driver? d, string pickup, string dest, int startOffset, int endOffset,
+        // pickup/dest are (place id from places.json, saved text); the text follows PlaceCatalog.DescribePickup and Place.Label.
+        Booking B(Vehicle v, Driver? d, (string Id, string Text) pickup, (string Id, string Text) dest, int startOffset, int endOffset,
                   BookingStatus status, PaymentMethod? pay)
         {
             var start = today.AddDays(startOffset).AddHours(8);  // 8:00 AM pick-up
@@ -120,7 +118,7 @@ public static class SeedData
             return new Booking
             {
                 Customer = customer, Vehicle = v, Driver = d, WithDriver = d is not null,
-                PickupLocation = pickup, Destination = dest, StartDate = start, EndDate = end,
+                PickupLocation = pickup.Text, PickupPlaceId = pickup.Id, Destination = dest.Text, DestinationPlaceId = dest.Id, StartDate = start, EndDate = end,
                 VehicleCost = q.VehicleCost, DriverCost = q.DriverCost, TotalPrice = q.Total,
                 OwnerPayout = q.OwnerPayout, DriverPayout = q.DriverPayout, PlatformFee = q.PlatformFee,
                 DriverAcceptedAt = d is not null && status != BookingStatus.Cancelled ? DateTime.UtcNow : null,
@@ -129,29 +127,44 @@ public static class SeedData
             };
         }
 
-        var pastVios = B(vios, null, "Ayala Triangle, Makati", "Tagaytay City", -21, -19, BookingStatus.Completed, PaymentMethod.GCash);
-        var pastFortuner = B(fortuner, mark, "SM Mall of Asia, Pasay", "Baguio City", -35, -32, BookingStatus.Completed, PaymentMethod.Card);
-        var cancelled = B(montero, null, "UP Diliman, Quezon City", "Anilao, Batangas", -10, -8, BookingStatus.Cancelled, null);
-        var ongoing = B(hiace, mark, "STI College Ortigas-Cainta", "Tagaytay City", 0, 1, BookingStatus.Ongoing, PaymentMethod.CashOnPickup);
-        var upcoming = B(fortuner, jose, "SM Mall of Asia, Pasay", "Tagaytay City", 3, 5, BookingStatus.Confirmed, PaymentMethod.GCash);
-        var pending = B(city, null, "Robinsons Galleria, Ortigas", "La Union", 10, 12, BookingStatus.Pending, null);
+        var sanJose = "nueva-ecija/san-jose-city";
+        var cabanatuan = "nueva-ecija/cabanatuan-city";
+        var pastVios = B(vios, null, (sanJose, "SM City San Jose, San Jose City, Nueva Ecija"), ("benguet", "Benguet"), -21, -19, BookingStatus.Completed, PaymentMethod.GCash);
+        var pastFortuner = B(fortuner, paolo, (cabanatuan, "NE Pacific Mall, Cabanatuan City, Nueva Ecija"), ("pangasinan", "Pangasinan"), -35, -32, BookingStatus.Completed, PaymentMethod.Card);
+        var cancelled = B(montero, null, ("nueva-ecija/talavera", "Talavera, Nueva Ecija"), ("aurora", "Aurora"), -10, -8, BookingStatus.Cancelled, null);
+        var ongoing = B(hiace, paolo, (sanJose, "STI College San Jose, San Jose City, Nueva Ecija"), ("zambales", "Zambales"), 0, 1, BookingStatus.Ongoing, PaymentMethod.CashOnPickup);
+        var upcoming = B(fortuner, jose, (cabanatuan, "NE Pacific Mall, Cabanatuan City, Nueva Ecija"), ("la-union", "La Union"), 3, 5, BookingStatus.Confirmed, PaymentMethod.GCash);
+        var pending = B(city, null, ("nueva-ecija/science-city-of-munoz", "Central Luzon State University, Science City of Muñoz, Nueva Ecija"), ("metro-manila/quezon-city", "Quezon City, Metro Manila"), 10, 12, BookingStatus.Pending, null);
         db.Bookings.AddRange(pastVios, pastFortuner, cancelled, ongoing, upcoming, pending);
 
         // One completed trip already has a review; the other is left for the customer to rate.
         db.Reviews.Add(new Review
         {
             Booking = pastVios, Customer = customer, Vehicle = vios, Stars = 5,
-            Comment = "Clean car, smooth pick-up. Perfect for our Tagaytay day trip!",
+            Comment = "Clean car, smooth pick-up. Perfect for our Baguio weekend!",
+            Nps = 9, Csat = 5, // private answers about DriveMate (admin dashboard only)
             CreatedAt = DateTime.UtcNow.AddDays(-18),
         });
 
-        // A pending partner application so the Admin dashboard has something to approve.
-        var applicant = await CreateUserAsync(userManager, "applicant@drivemate.local", "Bea Lim", "+63 925 901 2345", Roles.Customer);
+        // The second customer, Bea, has no trips yet and a pending partner application, so the Admin dashboard has something to approve.
+        var applicant = await CreateUserAsync(userManager, "customer2@drivemate.local", "Bea Lim", "+63 925 901 2345", Roles.Customer);
         db.PartnerApplications.Add(new PartnerApplication
         {
             UserId = applicant.Id, Type = PartnerType.Owner,
-            Details = "2021 Toyota Innova 2.8 E, 7 seats, manual, diesel. Located in Marikina City.",
+            Details = "2021 Toyota Innova 2.8 E, 7 seats, manual, diesel. Located in Guimba, Nueva Ecija.",
         });
+
+        // The two demo owners were approved by an admin earlier, so their cars show the "Verified owner" badge.
+        foreach (var (o, car) in new[] { (owner, "Toyota Vios, Honda City, Toyota Fortuner, Mitsubishi Xpander, Toyota Hiace"), (owner2, "Mitsubishi Mirage, Montero Sport, Ford Everest, Nissan Urvan") })
+            db.PartnerApplications.Add(new PartnerApplication
+            {
+                UserId = o.Id, Type = PartnerType.Owner, Details = car, Status = ApplicationStatus.Approved,
+                CreatedAt = DateTime.UtcNow.AddMonths(-3), ReviewedAt = DateTime.UtcNow.AddMonths(-3).AddDays(1),
+            });
+
+        // Advertising demo: two cars are featured (labelled "Featured", first in the Recommended sort).
+        fortuner.FeaturedUntil = DateTime.UtcNow.AddDays(20);
+        xpander.FeaturedUntil = DateTime.UtcNow.AddDays(10);
 
         await db.SaveChangesAsync();
         await EnsureDemoVerificationAsync(db, userManager);
@@ -184,12 +197,12 @@ public static class SeedData
         await db.SaveChangesAsync();
     }
 
-    /// <summary>The demo super admin (has both SuperAdmin and Admin, so the Admin pages work too).</summary>
+    /// <summary>The one demo super admin (has both SuperAdmin and Admin, so the Admin pages work too).</summary>
     private static async Task EnsureSuperAdminAsync(UserManager<AppUser> userManager)
     {
         const string email = "superadmin@drivemate.local";
         var user = await userManager.FindByEmailAsync(email)
-            ?? await CreateUserAsync(userManager, email, "DriveMate Super Admin", "+63 917 000 0000", Roles.SuperAdmin);
+            ?? await CreateUserAsync(userManager, email, "Rafael Aquino", "+63 917 000 0000", Roles.SuperAdmin);
         if (!await userManager.IsInRoleAsync(user, Roles.Admin))
             await userManager.AddToRoleAsync(user, Roles.Admin);
     }
@@ -204,13 +217,15 @@ public static class SeedData
             new PromoCode { Code = "ROADTRIP500", Description = "₱500 off trips of ₱5,000 or more", AmountOff = 500, MinSpend = 5000,
                 ValidUntil = DateTime.Today.AddMonths(3), UsageLimit = 100 });
 
-        // A few cars offer delivery and NAIA airport hand-over.
+        // A few cars offer delivery; only the Metro Manila cars offer NAIA airport hand-over.
         var plates = new Dictionary<string, (decimal? Delivery, decimal? Airport)>
         {
-            ["NBC 1234"] = (300, 500),  // Vios
-            ["NGH 1357"] = (500, 800),  // Fortuner
-            ["NJR 4826"] = (400, null), // Xpander
-            ["NQR 3141"] = (null, 1000), // Hiace
+            ["NBC 1234"] = (200, null),  // Vios, San Jose City
+            ["NGH 1357"] = (400, null),  // Fortuner, Cabanatuan City
+            ["NJR 4826"] = (300, null),  // Xpander, Guimba
+            ["NQR 3141"] = (500, null),  // Hiace, Rizal
+            ["NMP 9753"] = (400, 800),   // Everest, Quezon City
+            ["NST 2718"] = (null, 600),  // Urvan, Pasay City
         };
         foreach (var v in await db.Vehicles.Where(v => plates.Keys.Contains(v.PlateNumber)).ToListAsync())
             (v.DeliveryFee, v.AirportFee) = plates[v.PlateNumber];

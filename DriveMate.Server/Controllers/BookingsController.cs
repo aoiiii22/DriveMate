@@ -17,7 +17,7 @@ namespace DriveMate.Server.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public class BookingsController(AppDbContext db, PromoService promos, Notifier notifier) : ControllerBase
+public class BookingsController(AppDbContext db, PromoService promos, Notifier notifier, PlaceCatalog places) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -77,6 +77,19 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
         var start = request.Start!.Value;
         var end = request.End!.Value;
 
+        // Places must come from our list (never trust what the browser sends).
+        var destination = places.Find(request.DestinationPlaceId);
+        if (destination is null)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Choose a destination from the list.");
+        Place? pickupPlace = null;
+        if (request.Handover != HandoverType.Airport)
+        {
+            pickupPlace = places.Find(request.PickupPlaceId);
+            if (pickupPlace is null)
+                return Problem(statusCode: StatusCodes.Status400BadRequest,
+                    title: request.Handover == HandoverType.Delivery ? "Choose the delivery city or town from the list." : "Choose a meeting point from the list.");
+        }
+
         // Trust & safety: self-drive needs an approved, unexpired licence.
         // With a driver, the customer only needs to have sent their ID (and not been rejected).
         var verification = await db.UserVerifications.AsNoTracking().FirstOrDefaultAsync(v => v.UserId == UserId);
@@ -134,8 +147,11 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
             VehicleId = vehicle.Id,
             DriverId = driver?.Id,
             WithDriver = driver is not null,
-            PickupLocation = request.PickupLocation.Trim(),
-            Destination = request.Destination.Trim(),
+            // Readable text (shown everywhere, like before) + the place ids (for checks and distance pricing later).
+            PickupLocation = PlaceCatalog.DescribePickup(request.Handover, pickupPlace, request.PickupDetail),
+            PickupPlaceId = pickupPlace?.Id,
+            Destination = destination.Label,
+            DestinationPlaceId = destination.Id,
             StartDate = start,
             EndDate = end,
             VehicleCost = quote.VehicleCost,
@@ -251,6 +267,8 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
             Stars = request.Stars,
             DriverStars = booking.Driver is null ? null : request.DriverStars,
             Comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim(),
+            Nps = request.Nps,
+            Csat = request.Csat,
         });
 
         var v = booking.Vehicle!;

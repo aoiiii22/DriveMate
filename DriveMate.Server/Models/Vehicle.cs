@@ -56,6 +56,12 @@ public class Vehicle
     /// <summary>Fee to hand over the car at NAIA airport. Null = no airport pick-up.</summary>
     public decimal? AirportFee { get; set; }
 
+    /// <summary>
+    /// Advertising: an admin can feature a car until this time (UTC). Featured cars are labelled "Featured"
+    /// and come first in the "Recommended" sort. Null or past = not featured.
+    /// </summary>
+    public DateTime? FeaturedUntil { get; set; }
+
     public List<Booking> Bookings { get; set; } = [];
     public List<Review> Reviews { get; set; } = [];
 }

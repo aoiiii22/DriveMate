@@ -353,7 +353,12 @@ input[aria-invalid='true'] { border-color: var(--dm-danger); background: #FFF1F2
 .results-tools { display: flex; gap: 8px; align-items: center; }
 .sort { flex-direction: row; align-items: center; gap: 6px; }
 .sort select { padding: 6px 10px; border-radius: var(--dm-radius-pill); }
-@media (max-width: 767px) { .filters { display: none; } .filters.open { display: flex; } }
+/* Phones: the search filters fold away behind the "Filters" button. Dashboard tab rows scroll sideways instead. */
+@media (max-width: 767px) {
+  .search-filters { display: none; } .search-filters.open { display: flex; }
+  .filters[role=tablist] { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 2px 16px; scrollbar-width: none; }
+  .filters[role=tablist] > * { flex: none; }
+}
 a.vehicle-card { display: block; text-decoration: none; }
 .rating { color: #B45309; font-weight: 600; }
 .price-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 6px; }

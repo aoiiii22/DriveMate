@@ -1,5 +1,7 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
+import { useConfirm } from '../confirm';
 import { DriverSummary } from '../components/WelcomeSummary';
 import { useTabParam } from '../lib/useTabParam';
 import { EarningsPanel } from '../components/EarningsPanel';
@@ -15,6 +17,7 @@ interface Props {
 
 /** Driver dashboard: go online/offline, set the daily rate, accept or decline trips, see earnings. */
 export function DriverPage({ onInspect }: Props) {
+  usePageTitle('Driver dashboard');
   const [profile, setProfile] = useState<DriverProfile | null>(null);
   const [price, setPrice] = useState('');
   const [trips, setTrips] = useState<DriverTrip[] | null>(null);
@@ -23,6 +26,7 @@ export function DriverPage({ onInspect }: Props) {
   const [openPhotos, setOpenPhotos] = useState<number | null>(null);
   const [openChat, setOpenChat] = useState<number | null>(null);
   const [tab, setTab] = useTabParam(['trips', 'earnings'] as const);
+  const { ask } = useConfirm();
 
   const loadTrips = useCallback(() => {
     api.get<DriverTrip[]>('/driver/trips').then(setTrips).catch((e: Error) => setError(e.message));
@@ -55,8 +59,16 @@ export function DriverPage({ onInspect }: Props) {
           ? `You accepted trip #${trip.id}. The customer's number is now shown on the trip.`
           : `You accepted trip #${trip.id}. The customer's number appears once they have paid.`);
       } else {
-        const reason = prompt('Why can\'t you take this trip? (optional)') ?? undefined;
-        if (reason === undefined) return; // pressed Cancel
+        const reason = await ask({
+          title: `Decline trip #${trip.id}?`,
+          description: 'We\'ll pass it to another free driver. If nobody is free, the booking is cancelled and the customer is refunded.',
+          inputLabel: 'Why can\'t you take this trip?',
+          placeholder: 'e.g. I have another trip that day',
+          confirmLabel: 'Decline trip',
+          cancelLabel: 'Keep trip',
+          tone: 'danger',
+        });
+        if (reason === null) return; // pressed "Keep trip"
         const res = await api.post<{ message: string }>(`/driver/trips/${trip.id}/decline`, { reason });
         setMessage(res.message);
       }
@@ -130,7 +142,7 @@ export function DriverPage({ onInspect }: Props) {
                 </button>
               </div>
               {openPhotos === t.id && <TripPhotos bookingId={t.id} />}
-              {openChat === t.id && <MessageThread bookingId={t.id} />}
+              {openChat === t.id && <MessageThread path={`/bookings/${t.id}/messages`} />}
             </article>
           ))}
         </div>

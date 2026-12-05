@@ -77,6 +77,10 @@ export interface VehicleSummary {
   isFavorite: boolean;
   offersDelivery: boolean;
   offersAirport: boolean;
+  /** An admin approved the owner (owner application or ID). Shown as a "Verified owner" badge. */
+  ownerVerified: boolean;
+  /** Advertising: an admin featured this car. Always shown with a "Featured" label. */
+  isFeatured: boolean;
   /** Only when dates were searched. */
   tripDays?: number | null;
   tripTotal?: number | null;
@@ -87,7 +91,8 @@ export type HandoverType = 'OwnerLocation' | 'Delivery' | 'Airport';
 export interface Message {
   id: number;
   senderName: string;
-  senderRole: 'Customer' | 'Owner' | 'Driver';
+  /** Booking chats: the sender's part in the booking. Support chat: not sent. */
+  senderRole?: 'Customer' | 'Owner' | 'Driver';
   mine: boolean;
   body: string;
   createdAt: string;
@@ -333,8 +338,12 @@ export interface PartnerApplication {
 export interface BookingDraft {
   withDriver: boolean;
   driverId: number | null;
+  /** Meeting point or delivery city/town: an id from places.json (not used for airport pick-up). */
+  pickupPlaceId: string | null;
+  /** Meet the owner: optional detail ("SM City San Jose, main entrance"); Delivery: the street address; Airport: the terminal. */
   pickup: string;
-  destination: string;
+  /** Destination: an id from places.json. */
+  destinationPlaceId: string | null;
   plan: ProtectionPlan;
   acceptAgreement: boolean;
   handover: HandoverType;
@@ -343,7 +352,7 @@ export interface BookingDraft {
 }
 
 export const emptyDraft: BookingDraft = {
-  withDriver: false, driverId: null, pickup: '', destination: '', plan: 'Basic', acceptAgreement: false,
+  withDriver: false, driverId: null, pickupPlaceId: null, pickup: '', destinationPlaceId: null, plan: 'Basic', acceptAgreement: false,
   handover: 'OwnerLocation', promoCode: '',
 };
 
@@ -404,4 +413,57 @@ export interface AuthResponse {
   token: string;
   expiresAt: string;
   user: User;
+}
+
+/** A car on the admin "Featured cars" tab (advertising). */
+export interface FeaturedCar {
+  id: number;
+  name: string;
+  location: string;
+  ownerName: string;
+  imageUrl: string;
+  pricePerDay: number;
+  featuredUntil: string | null;
+  isFeatured: boolean;
+}
+
+/** One conversation in the admin support inbox. */
+/** A booking's chat in the admin "Booking chats" list (admins can only read these). */
+export interface BookingChat {
+  bookingId: number;
+  carName: string;
+  customerName: string;
+  ownerName: string;
+  driverName: string | null;
+  status: BookingStatus;
+  startDate: string;
+  endDate: string;
+  messageCount: number;
+  lastMessage: string;
+  lastSenderName: string;
+  lastAt: string;
+}
+
+export interface SupportThread {
+  userId: string;
+  userName: string;
+  email: string;
+  role: string;
+  lastMessage: string;
+  lastFromStaff: boolean;
+  lastAt: string;
+  unread: number;
+}
+
+/** The venture deck's KPIs (GET /api/admin/kpis). Money figures are for completed bookings. */
+export interface Kpis {
+  registeredUsers: number; customers: number; owners: number; drivers: number; availableCars: number; featuredCars: number;
+  completedBookings: number; paidBookings: number; startedBookings: number; startedToPaidRate: number;
+  commissionRate: number;
+  money: { grossBookingValue: number; commission: number; protectionFees: number; promoCost: number; driveMateNet: number; upcomingCommission: number };
+  averageCarOnly: number | null; carOnlyCount: number; averageWithDriver: number | null; withDriverCount: number;
+  averageCarRating: number | null; reviewCount: number; csat: number | null; csatSatisfiedShare: number | null; csatResponses: number;
+  nps: number | null; promoters: number; passives: number; detractors: number;
+  customersWithPaidBooking: number; repeatCustomers: number; repeatRate: number | null;
+  months: { month: string; completedBookings: number; grossBookingValue: number; commission: number }[];
 }

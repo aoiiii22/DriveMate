@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using DriveMate.Server.Data;
 using DriveMate.Server.DTOs;
+using DriveMate.Server.Models;
 using DriveMate.Server.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,7 @@ public class VehiclesController(AppDbContext db) : ControllerBase
     public async Task<ActionResult<List<VehicleSummaryDto>>> GetVehicles([FromQuery] VehicleQuery query)
     {
         var vehicles = db.Vehicles.AsNoTracking().Where(v => v.IsAvailable);
+        var nowUtc = DateTime.UtcNow;
         // The search is public, but if a token was sent we know who it is (for the ♥ hearts).
         var uid = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
 
@@ -49,8 +51,10 @@ public class VehiclesController(AppDbContext db) : ControllerBase
         vehicles = query.Sort switch
         {
             "price_desc" => vehicles.OrderByDescending(v => v.PricePerDay),
+            "price" => vehicles.OrderBy(v => v.PricePerDay),
             "rating" => vehicles.OrderByDescending(v => v.Rating).ThenBy(v => v.PricePerDay),
-            _ => vehicles.OrderBy(v => v.PricePerDay),
+            // "Recommended" (the default): featured cars first (they are labelled), then the lowest price.
+            _ => vehicles.OrderByDescending(v => v.FeaturedUntil != null && v.FeaturedUntil > nowUtc).ThenBy(v => v.PricePerDay),
         };
 
         // Select(...) is a "projection": EF Core only reads the columns the DTO needs.
@@ -59,7 +63,11 @@ public class VehiclesController(AppDbContext db) : ControllerBase
                 v.Id, v.Name, v.Type, v.Seats, v.Transmission, v.FuelType, v.PricePerDay,
                 v.ImageUrl, v.Location, v.Rating, v.Reviews.Count,
                 db.Favorites.Any(f => f.UserId == uid && f.VehicleId == v.Id),
-                v.DeliveryFee != null, v.AirportFee != null))
+                v.DeliveryFee != null, v.AirportFee != null,
+                // Verified owner: an admin approved their owner application or their ID (written out so EF Core can turn it into SQL).
+                db.PartnerApplications.Any(a => a.UserId == v.OwnerId && a.Type == PartnerType.Owner && a.Status == ApplicationStatus.Approved)
+                    || db.UserVerifications.Any(u => u.UserId == v.OwnerId && u.Status == VerificationStatus.Approved),
+                v.FeaturedUntil != null && v.FeaturedUntil > nowUtc))
             .ToListAsync();
 
         // Like Turo: show the price for the whole trip, not just per day (same rules as booking).
@@ -99,7 +107,11 @@ public class VehiclesController(AppDbContext db) : ControllerBase
                     .Select(b => new DateRangeDto(b.StartDate, b.EndDate))
                     .ToList(),
                 v.RatingCount, v.DeliveryFee, v.AirportFee,
-                db.Favorites.Any(f => f.UserId == uid && f.VehicleId == v.Id)))
+                db.Favorites.Any(f => f.UserId == uid && f.VehicleId == v.Id),
+                // Verified owner: an admin approved their owner application or their ID (written out so EF Core can turn it into SQL).
+                db.PartnerApplications.Any(a => a.UserId == v.OwnerId && a.Type == PartnerType.Owner && a.Status == ApplicationStatus.Approved)
+                    || db.UserVerifications.Any(u => u.UserId == v.OwnerId && u.Status == VerificationStatus.Approved),
+                v.FeaturedUntil != null && v.FeaturedUntil > DateTime.UtcNow))
             .FirstOrDefaultAsync();
 
         if (vehicle is null) return NotFound(); // NotFound() → HTTP 404

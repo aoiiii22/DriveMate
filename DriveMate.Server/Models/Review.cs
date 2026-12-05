@@ -30,5 +30,16 @@ public class Review
     [MaxLength(1000)]
     public string? Comment { get; set; }
 
+    /// <summary>
+    /// NPS question about DriveMate itself: "How likely are you to recommend DriveMate to a friend?" 0–10.
+    /// 9–10 = promoter, 7–8 = passive, 0–6 = detractor. Private: only the admin dashboard uses it. Null on older reviews.
+    /// </summary>
+    [Range(0, 10)]
+    public int? Nps { get; set; }
+
+    /// <summary>CSAT question: "How satisfied are you with DriveMate for this trip?" 1–5 (4–5 = satisfied). Private.</summary>
+    [Range(1, 5)]
+    public int? Csat { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

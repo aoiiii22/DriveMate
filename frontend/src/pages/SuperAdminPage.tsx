@@ -1,17 +1,21 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, queryString } from '../api';
 import { useAuth } from '../auth';
 import { AdminSummary } from '../components/WelcomeSummary';
-import { peso, shortDate, shortDateTime } from '../format';
+import { peso, shortDate } from '../format';
 import { useToast } from '../toast';
+import { useConfirm } from '../confirm';
 import type { AuditEntry, AuthResponse, UserDetail, UserListItem } from '../types';
-import { Eye, KeyRound, Lock, LockOpen, ScrollText, Star, Users } from 'lucide-react';
+import { BadgeCheck, BadgeX, CircleX, Eye, Handshake, KeyRound, Lock, LockOpen, MessagesSquare, ScrollText, SearchX, Star, Ticket, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { EmptyState } from '../components/EmptyState';
 
 type Tab = 'users' | 'activity';
 
 /** Super admin: every account (roles, locks, passwords, "view as") and the activity log. */
 export function SuperAdminPage() {
+  usePageTitle('Super admin');
   const [tab, setTab] = useState<Tab>('users');
   return (
     <main className="page">
@@ -59,7 +63,9 @@ function UsersTab() {
           </select>
         </div>
         {error && <p className="error">{error}</p>}
-        {users?.length === 0 && <p className="card empty">No accounts match.</p>}
+        {users?.length === 0 && (
+          <EmptyState icon={SearchX} title="No accounts match">Check the spelling, or clear the search and role filter.</EmptyState>
+        )}
         <div className="menu-list card user-list">
           {users?.map((u) => (
             <button key={u.id} className={`user-row ${selected === u.id ? 'selected' : ''}`} onClick={() => setSelected(u.id)}>
@@ -86,6 +92,7 @@ function UsersTab() {
 
 function UserPanel({ userId, onChanged }: { userId: string; onChanged: () => void }) {
   const toast = useToast();
+  const { confirm, ask } = useConfirm();
   const navigate = useNavigate();
   const { startViewAs } = useAuth();
   const [u, setU] = useState<UserDetail | null>(null);
@@ -120,25 +127,50 @@ function UserPanel({ userId, onChanged }: { userId: string; onChanged: () => voi
   if (error && !u) return <p className="error">{error}</p>;
   if (!u) return <p className="muted">Loading…</p>;
 
-  const changeRole = () => {
-    const warn = u.role === 'Owner' && role !== 'Owner' && u.vehicles.length > 0
-      ? `\n\nTheir ${u.vehicles.length} car(s) will be hidden from search.` : '';
-    if (!confirm(`Change ${u.fullName} from ${u.role} to ${role}?${warn}`)) return;
+  const changeRole = async () => {
+    const carsHidden = u.role === 'Owner' && role !== 'Owner' && u.vehicles.length > 0;
+    const ok = await confirm({
+      title: `Make ${u.fullName} ${role === 'Admin' || role === 'Owner' ? 'an' : 'a'} ${role}?`,
+      description: `Their role changes from ${u.role} to ${role} right away.`
+        + (carsHidden ? `\nTheir ${u.vehicles.length} car(s) will be hidden from search.` : ''),
+      confirmLabel: 'Change role',
+      tone: carsHidden || role === 'Admin' || u.role === 'Admin' ? 'danger' : 'normal',
+    });
+    if (!ok) return;
     act(() => api.put(`/superadmin/users/${u.id}/role`, { role }), `${u.fullName} is now ${role}`);
   };
-  const lock = () => {
-    const reason = prompt(`Why are you locking ${u.fullName}? (saved in the activity log)`);
-    if (!reason?.trim()) return;
+  const lock = async () => {
+    const reason = await ask({
+      title: `Lock ${u.fullName}'s account?`,
+      description: 'They are logged out at once and can\'t log in until you unlock them.',
+      inputLabel: 'Reason (saved in the activity log)',
+      placeholder: 'e.g. Reported for unsafe driving',
+      required: true,
+      confirmLabel: 'Lock account',
+      tone: 'danger',
+    });
+    if (!reason) return;
     act(() => api.post(`/superadmin/users/${u.id}/lock`, { reason }), `${u.fullName} is locked and logged out`);
   };
   const unlock = () => act(() => api.post(`/superadmin/users/${u.id}/unlock`), `${u.fullName} is unlocked`);
-  const resetPassword = () => {
-    if (!confirm(`Give ${u.fullName} a new temporary password? Their current password stops working.`)) return;
+  const resetPassword = async () => {
+    const ok = await confirm({
+      title: `Reset ${u.fullName}'s password?`,
+      description: 'Their current password stops working. You\'ll see a one-time temporary password to give them.',
+      confirmLabel: 'Reset password',
+      tone: 'danger',
+    });
+    if (!ok) return;
     act(async () => setTempPassword((await api.post<{ temporaryPassword: string }>(`/superadmin/users/${u.id}/reset-password`)).temporaryPassword),
       'Temporary password created');
   };
   const viewAs = async () => {
-    if (!confirm(`View DriveMate as ${u.fullName}? You'll see and can act as them for up to 1 hour. This is recorded.`)) return;
+    const ok = await confirm({
+      title: `View DriveMate as ${u.fullName}?`,
+      description: 'You\'ll see and can act as them for up to 1 hour. This is recorded in the activity log.',
+      confirmLabel: 'View as user',
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       startViewAs(await api.post<AuthResponse>(`/superadmin/users/${u.id}/view-as`));
@@ -251,9 +283,52 @@ const actionLabels: Record<string, string> = {
   PartnerRejected: 'Partner rejected',
   PromoCreated: 'Promo created',
   PromoUpdated: 'Promo updated',
+  BookingChatViewed: 'Booking chat read',
 };
 
+type Tone = 'neutral' | 'good' | 'bad';
+
+/** How each action reads as a sentence ("You <verb> <account>"), plus its icon and colour. */
+const actionStyle: Record<string, { verb: string; icon: LucideIcon; tone: Tone }> = {
+  RoleChanged: { verb: 'changed the role of', icon: UserCog, tone: 'neutral' },
+  UserLocked: { verb: 'locked', icon: Lock, tone: 'bad' },
+  UserUnlocked: { verb: 'unlocked', icon: LockOpen, tone: 'good' },
+  PasswordReset: { verb: 'reset the password of', icon: KeyRound, tone: 'neutral' },
+  ViewAsStarted: { verb: 'viewed the app as', icon: Eye, tone: 'neutral' },
+  VerificationApproved: { verb: 'approved the ID of', icon: BadgeCheck, tone: 'good' },
+  VerificationRejected: { verb: 'rejected the ID of', icon: BadgeX, tone: 'bad' },
+  PartnerApproved: { verb: 'approved the partner application of', icon: Handshake, tone: 'good' },
+  PartnerRejected: { verb: 'rejected the partner application of', icon: CircleX, tone: 'bad' },
+  PromoCreated: { verb: 'created a promo', icon: Ticket, tone: 'neutral' },
+  PromoUpdated: { verb: 'updated a promo', icon: Ticket, tone: 'neutral' },
+  BookingChatViewed: { verb: 'read a booking chat of', icon: MessagesSquare, tone: 'neutral' },
+};
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
+/** "Today", "Yesterday" or a short date: the heading for each day's events. */
+function dayLabel(iso: string): string {
+  const day = new Date(iso).toDateString();
+  const now = new Date();
+  if (day === now.toDateString()) return 'Today';
+  if (day === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) return 'Yesterday';
+  return shortDate(iso);
+}
+
+/** Splits the newest-first entries into one group per day, keeping their order. */
+function groupByDay(entries: AuditEntry[]): { label: string; items: AuditEntry[] }[] {
+  const groups: { label: string; items: AuditEntry[] }[] = [];
+  for (const e of entries) {
+    const label = dayLabel(e.createdAt);
+    const last = groups[groups.length - 1];
+    if (last?.label === label) last.items.push(e);
+    else groups.push({ label, items: [e] });
+  }
+  return groups;
+}
+
 function ActivityTab() {
+  const { user } = useAuth();
   const [action, setAction] = useState('');
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -271,23 +346,35 @@ function ActivityTab() {
         </select>
       </div>
       {error && <p className="error">{error}</p>}
-      {entries?.length === 0 && <p className="card empty">Nothing recorded yet.</p>}
+      {entries?.length === 0 && (
+        <EmptyState icon={ScrollText} title={action ? 'No activity of this type' : 'No activity yet'}>
+          {action ? 'Try "All actions" to see everything.' : 'Role changes, locks, password resets and approvals will be listed here.'}
+        </EmptyState>
+      )}
       {entries && entries.length > 0 && (
-        <section className="card table-wrap">
-          <table className="table">
-            <thead><tr><th>When</th><th>Who</th><th>What</th><th>Account</th><th>Details</th></tr></thead>
-            <tbody>
-              {entries.map((e) => (
-                <tr key={e.id}>
-                  <td className="small-text">{shortDateTime(e.createdAt)}</td>
-                  <td>{e.actorName}</td>
-                  <td>{actionLabels[e.action] ?? e.action}</td>
-                  <td>{e.targetName ?? '—'}</td>
-                  <td className="small-text">{e.details}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <section className="card activity-feed">
+          {groupByDay(entries).map((g) => (
+            <div key={g.label}>
+              <h3 className="activity-day">{g.label}</h3>
+              <ul>
+                {g.items.map((e) => {
+                  const style = actionStyle[e.action] ?? { verb: actionLabels[e.action] ?? e.action, icon: ScrollText, tone: 'neutral' };
+                  const Icon = style.icon;
+                  const actor = e.actorName === user?.fullName ? 'You' : e.actorName;
+                  return (
+                    <li key={e.id} className="activity-item">
+                      <span className={`activity-icon tone-${style.tone}`}><Icon aria-hidden="true" /></span>
+                      <div className="activity-text">
+                        <p><strong>{actor}</strong> {style.verb}{e.targetName && <> <strong>{e.targetName}</strong></>}</p>
+                        {e.details && <p className="muted small-text">{e.details}</p>}
+                      </div>
+                      <time className="activity-time muted small-text" dateTime={e.createdAt}>{timeFormat.format(new Date(e.createdAt))}</time>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </section>
       )}
     </>

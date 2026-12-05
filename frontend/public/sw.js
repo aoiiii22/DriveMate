@@ -6,7 +6,7 @@
  *  - Built files (/assets/*, icons): cache first, they have unique names per version.
  * Bump CACHE when this file's rules change.
  */
-const CACHE = 'drivemate-v1';
+const CACHE = 'drivemate-v2'; // v2: new logo icons
 const PRECACHE = ['/offline.html', '/favicon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

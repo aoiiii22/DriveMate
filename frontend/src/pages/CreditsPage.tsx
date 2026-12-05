@@ -1,7 +1,9 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { photoCredits } from '../photoCredits';
 
 /** Photo credits. The car pictures are free-licence photos from Wikimedia Commons; the licence asks us to name the photographer. */
 export function CreditsPage() {
+  usePageTitle('Photo credits');
   return (
     <main className="page narrow">
       <h1 className="page-title">Photo credits</h1>

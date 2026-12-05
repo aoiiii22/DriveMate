@@ -1,3 +1,4 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { OwnerSummary } from '../components/WelcomeSummary';
@@ -9,7 +10,8 @@ import { PhotoPicker } from '../components/PhotoPicker';
 import { TripPhotos } from '../components/TripPhotos';
 import { depositLabel, peso, shortDate, shortDateTime } from '../format';
 import type { FuelType, InspectionStage, InspectionTarget, OwnerBooking, OwnerVehicle, Transmission, VehicleType } from '../types';
-import { MapPin, MessageSquare, Plane, Star, Truck, User } from 'lucide-react';
+import { Car, MapPin, MessageSquare, Plane, Star, Truck, User } from 'lucide-react';
+import { EmptyState } from '../components/EmptyState';
 
 type Tab = 'bookings' | 'cars' | 'earnings';
 
@@ -19,6 +21,7 @@ interface Props {
 
 /** Turo-style host dashboard: bookings to handle, cars and calendars, earnings. */
 export function OwnerPage({ onInspect }: Props) {
+  usePageTitle('Owner dashboard');
   const [tab, setTab] = useTabParam<Tab>(['bookings', 'cars', 'earnings']);
 
   return (
@@ -85,7 +88,7 @@ function OwnerBookings({ onInspect }: Props) {
           </div>
           {settling === b.id && <SettleDeposit booking={b} onDone={() => { setSettling(null); load(); }} />}
           {openPhotos === b.id && <TripPhotos bookingId={b.id} />}
-          {openChat === b.id && <MessageThread bookingId={b.id} />}
+          {openChat === b.id && <MessageThread path={`/bookings/${b.id}/messages`} />}
         </article>
       ))}
     </div>
@@ -150,7 +153,11 @@ function OwnerCars() {
     <>
       <button className="primary small" onClick={() => setEditing('new')}>+ List a car</button>
       {error && <p className="error">{error}</p>}
-      {cars?.length === 0 && <p className="card empty">You haven't listed a car yet.</p>}
+      {cars?.length === 0 && (
+        <EmptyState icon={Car} title="List your first car" actions={<button className="primary" onClick={() => setEditing('new')}>List a car</button>}>
+          Add photos, a daily price and where to pick it up. Customers can book it as soon as it's listed.
+        </EmptyState>
+      )}
       <div className="booking-list" style={{ marginTop: 12 }}>
         {cars?.map((c) => (
           <article key={c.id} className="card booking-item">

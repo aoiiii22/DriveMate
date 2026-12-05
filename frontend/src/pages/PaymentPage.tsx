@@ -1,3 +1,4 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api';
@@ -5,6 +6,7 @@ import { paymentLabel, peso, shortDateTime } from '../format';
 import { useToast } from '../toast';
 import type { Booking, PaymentMethod } from '../types';
 import { Banknote, CircleCheck, CreditCard, type LucideIcon, Smartphone } from 'lucide-react';
+import { CancellationNote } from '../components/CancellationNote';
 
 const methods: { method: PaymentMethod; icon: LucideIcon; hint: string }[] = [
   { method: 'GCash', icon: Smartphone, hint: 'Pay now with your GCash wallet' },
@@ -14,6 +16,7 @@ const methods: { method: PaymentMethod; icon: LucideIcon; hint: string }[] = [
 
 /** Simulated checkout at /pay/:id: no real money moves. Loads the booking from the URL, so refresh works. */
 export function PaymentPage() {
+  usePageTitle('Checkout');
   const id = Number(useParams().id);
   const navigate = useNavigate();
   const toast = useToast();
@@ -54,7 +57,9 @@ export function PaymentPage() {
   return (
     <main className="page narrow">
       <section className="card">
-        {paid ? <h2><CircleCheck className="ico" aria-hidden="true" /> Booking confirmed</h2> : <h2>Pay for booking #{b.id}</h2>}
+        {paid
+          ? <h1 className="page-heading"><CircleCheck className="ico" aria-hidden="true" /> Booking confirmed</h1>
+          : <h1 className="page-heading">Pay for booking #{b.id}</h1>}
         <img className="thumb" src={b.vehicleImageUrl} alt="" />
         <p><strong>{b.vehicleName}</strong> {b.withDriver && `with ${b.driverName}`}</p>
         <p className="muted">{shortDateTime(b.startDate)} → {shortDateTime(b.endDate)}</p>
@@ -72,6 +77,7 @@ export function PaymentPage() {
           <dt className="total">To pay</dt><dd className="total">{peso(b.totalPrice + b.securityDeposit)}</dd>
         </dl>
         <p className="hint">The deposit is returned after the vehicle is checked at return.</p>
+        {b.status !== 'Cancelled' && <CancellationNote pickup={b.startDate} />}
 
         {paid ? (
           <>

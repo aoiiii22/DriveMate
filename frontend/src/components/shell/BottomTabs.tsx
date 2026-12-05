@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { useAuth } from '@/auth';
 import { cn } from '@/lib/utils';
 import { isNavActive, roleNav } from './nav';
+import { badgeText, useChatBadge } from './useChatBadge';
 
 /**
  * Phone-only tab bar, like the Airbnb/Turo apps. The tabs depend on the role (see roleNav):
@@ -13,6 +14,7 @@ export function BottomTabs() {
   const { user } = useAuth();
   const { pathname, search } = useLocation();
   const tabs = roleNav(user);
+  const chatCount = useChatBadge();
 
   return (
     <nav
@@ -34,6 +36,11 @@ export function BottomTabs() {
                     />
                   )}
                   <t.icon className={cn('relative size-5 transition-colors', isActive ? 'text-primary' : 'text-muted-foreground')} aria-hidden="true" />
+                  {t.badge === 'chats' && chatCount > 0 && (
+                    <span className="absolute -top-1 right-1.5 grid min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] leading-4 font-bold text-white">
+                      {badgeText(chatCount)}<span className="sr-only"> waiting for a reply</span>
+                    </span>
+                  )}
                 </span>
                 <span className={cn('transition-colors', isActive ? 'font-semibold text-primary' : 'text-muted-foreground')}>{t.label}</span>
               </Link>

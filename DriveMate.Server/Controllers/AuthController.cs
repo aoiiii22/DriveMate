@@ -1,17 +1,25 @@
 using System.Security.Claims;
+using DriveMate.Server.Data;
 using DriveMate.Server.DTOs;
 using DriveMate.Server.Models;
 using DriveMate.Server.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace DriveMate.Server.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(UserManager<AppUser> userManager, TokenService tokens) : ControllerBase
+public class AuthController(UserManager<AppUser> userManager, TokenService tokens, AppDbContext db) : ControllerBase
 {
+    /// <summary>True while a super admin is using "view as": they may look around, not change the person's account.</summary>
+    private bool IsViewAs => User.FindFirstValue(TokenService.ImpersonatorIdClaim) is not null;
+
+    private ObjectResult ViewAsBlocked() => Problem(statusCode: StatusCodes.Status403Forbidden,
+        title: "You're viewing as this user. Return to your own account to change profile details or passwords.");
+
     /// <summary>Create a Customer account and sign it in straight away.</summary>
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
@@ -86,6 +94,67 @@ public class AuthController(UserManager<AppUser> userManager, TokenService token
                 return Unauthorized();
         }
         return await BuildResponse(user, impersonator);
+    }
+
+    /// <summary>
+    /// Edit your own name, phone number and profile photo. Returns a fresh token,
+    /// because the name is written inside the token (e.g. it labels your chat messages).
+    /// </summary>
+    [Authorize]
+    [HttpPut("me")]
+    public async Task<ActionResult<AuthResponse>> UpdateProfile(UpdateProfileRequest request)
+    {
+        if (IsViewAs) return ViewAsBlocked();
+        var user = await userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        if (user is null) return Unauthorized();
+
+        var photoUrl = request.PhotoId is { } id ? $"/api/files/{id}" : null;
+        if (photoUrl != user.ProfilePhotoUrl && request.PhotoId is { } photoId)
+        {
+            // Only your own plain upload; never a licence/ID or a trip photo (those must stay private).
+            var file = await db.StoredFiles.FirstOrDefaultAsync(f => f.Id == photoId && f.UploadedById == user.Id
+                && f.BookingId == null
+                && !db.UserVerifications.Any(v => v.LicensePhotoId == f.Id || v.IdPhotoId == f.Id));
+            if (file is null)
+                return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Please upload your photo again.");
+            file.IsPublic = true; // profile photos are shown to the people you book with
+        }
+
+        user.ProfilePhotoUrl = photoUrl;
+        user.FullName = request.FullName.Trim();
+        user.PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
+
+        // UpdateAsync saves through the same AppDbContext, so the photo's IsPublic change is saved with it.
+        var result = await userManager.UpdateAsync(user);
+        if (!result.Succeeded)
+        {
+            foreach (var error in result.Errors) ModelState.AddModelError(error.Code, error.Description);
+            return ValidationProblem(ModelState);
+        }
+        return await BuildResponse(user);
+    }
+
+    /// <summary>Change your password. The current one is required, so someone using an unlocked phone can't do it.</summary>
+    [Authorize]
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
+    {
+        if (IsViewAs) return ViewAsBlocked();
+        var user = await userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        if (user is null) return Unauthorized();
+
+        var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            foreach (var error in result.Errors)
+            {
+                // Identity's own text ("Incorrect password.") doesn't say WHICH password; ours does.
+                var message = error.Code == "PasswordMismatch" ? "Your current password is not correct." : error.Description;
+                ModelState.AddModelError(error.Code == "PasswordMismatch" ? nameof(request.CurrentPassword) : nameof(request.NewPassword), message);
+            }
+            return ValidationProblem(ModelState);
+        }
+        return NoContent();
     }
 
     private async Task<AuthResponse> BuildResponse(AppUser user, AppUser? impersonator = null)

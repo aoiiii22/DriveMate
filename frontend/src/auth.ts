@@ -11,6 +11,8 @@ export interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   register: (fullName: string, email: string, phoneNumber: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Use a fresh session from the server (e.g. after editing the profile, the name inside the token changes). */
+  applySession: (session: AuthResponse) => void;
   /** Super admin: switch to the "view as" session the server returned. */
   startViewAs: (session: AuthResponse) => void;
   /** Leave "view as" and become the super admin again. */

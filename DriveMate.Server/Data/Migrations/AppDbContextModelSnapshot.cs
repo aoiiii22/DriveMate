@@ -186,6 +186,10 @@ namespace DriveMate.Server.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DestinationPlaceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("DriverAcceptedAt")
                         .HasColumnType("TEXT");
 
@@ -222,6 +226,10 @@ namespace DriveMate.Server.Data.Migrations
                     b.Property<string>("PickupLocation")
                         .IsRequired()
                         .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PickupPlaceId")
+                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.Property<double>("PlatformFee")
@@ -547,6 +555,9 @@ namespace DriveMate.Server.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("Csat")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("CustomerId")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -555,6 +566,9 @@ namespace DriveMate.Server.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("DriverStars")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Nps")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("Stars")
@@ -616,6 +630,43 @@ namespace DriveMate.Server.Data.Migrations
                     b.HasIndex("UploadedById");
 
                     b.ToTable("StoredFiles");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.SupportMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("FromStaff")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SenderId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ThreadUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderId");
+
+                    b.HasIndex("ThreadUserId", "CreatedAt");
+
+                    b.ToTable("SupportMessages");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.TripInspection", b =>
@@ -751,6 +802,9 @@ namespace DriveMate.Server.Data.Migrations
 
                     b.Property<string>("Description")
                         .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("FeaturedUntil")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("FuelType")
@@ -1145,6 +1199,25 @@ namespace DriveMate.Server.Data.Migrations
                     b.Navigation("Booking");
 
                     b.Navigation("UploadedBy");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.SupportMessage", b =>
+                {
+                    b.HasOne("DriveMate.Server.Models.AppUser", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DriveMate.Server.Models.AppUser", "ThreadUser")
+                        .WithMany()
+                        .HasForeignKey("ThreadUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Sender");
+
+                    b.Navigation("ThreadUser");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.TripInspection", b =>

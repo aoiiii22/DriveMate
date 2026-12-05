@@ -1,3 +1,4 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Eye, EyeOff, Info, Lock, Mail, User } from 'lucide-react';
@@ -11,6 +12,7 @@ import { Logo } from '../components/Logo';
  * "?next=/cars/4" sends the user back to where they were after signing in.
  */
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
+  usePageTitle(mode === 'login' ? 'Log in' : 'Sign up', mode === 'login' ? 'Log in to DriveMate to book cars, manage trips and chat with owners.' : 'Create a free DriveMate account to rent cars from trusted local owners, with or without a driver.');
   const { login, register } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
@@ -43,12 +45,18 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   }
 
   const nextQuery = next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
-  /** The sign-up version has an (i) tooltip with the password rule; the log-in version doesn't need it. */
-  const passwordField = (forSignUp: boolean) => {
-    const field = (
+  /**
+   * Each field has a visible label above it (placeholders vanish while typing, labels don't).
+   * The sign-up version shows the password rule under the field: the same rule the server checks
+   * (ASP.NET Identity: 8+ characters, upper- and lowercase letter, number and symbol).
+   */
+  const passwordField = (forSignUp: boolean) => (
+    <div className="auth-group">
+      <label className="auth-label" htmlFor={forSignUp ? 'su-password' : 'li-password'}>Password</label>
       <div className="auth-field">
         <Lock className="ico" aria-hidden="true" />
-        <input type={showPassword ? 'text' : 'password'} required placeholder="Password" aria-label="Password"
+        <input id={forSignUp ? 'su-password' : 'li-password'} type={showPassword ? 'text' : 'password'} required
+          placeholder={forSignUp ? 'Create a password' : 'Your password'}
           minLength={forSignUp ? 8 : undefined} aria-describedby={forSignUp ? 'password-tip' : undefined}
           autoComplete={forSignUp ? 'new-password' : 'current-password'}
           value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -57,24 +65,19 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           {showPassword ? <Eye className="ico" aria-hidden="true" /> : <EyeOff className="ico" aria-hidden="true" />}
         </button>
       </div>
-    );
-    if (!forSignUp) return field;
-    // Sign up: the (i) tooltip sits outside the field, to its right.
-    return (
-      <div className="auth-row">
-        {field}
-        <span className="auth-tip">
-          <button type="button" className="auth-info" aria-label="Password rules"><Info className="ico" aria-hidden="true" /></button>
-          <span id="password-tip" role="tooltip">Use at least 8 characters.</span>
-        </span>
+      {forSignUp && (
+        <p id="password-tip" className="auth-help"><Info className="ico" aria-hidden="true" /> At least 8 characters, with an uppercase and a lowercase letter, a number and a symbol.</p>
+      )}
+    </div>
+  );
+  const emailField = (id: string) => (
+    <div className="auth-group">
+      <label className="auth-label" htmlFor={id}>Email</label>
+      <div className="auth-field">
+        <Mail className="ico" aria-hidden="true" />
+        <input id={id} type="email" required placeholder="you@example.com" autoComplete="email" inputMode="email"
+          value={email} onChange={(e) => setEmail(e.target.value)} />
       </div>
-    );
-  };
-  const emailField = (
-    <div className="auth-field">
-      <Mail className="ico" aria-hidden="true" />
-      <input type="email" required placeholder="Email" aria-label="Email" autoComplete="email"
-        value={email} onChange={(e) => setEmail(e.target.value)} />
     </div>
   );
   const hint = next !== '/' && <p className="hint">{mode === 'login' ? 'Log in' : 'Sign up'} to continue. Your booking details are kept.</p>;
@@ -86,7 +89,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <Logo size={44} />
           <h1>Log in</h1>
           {hint}
-          {emailField}
+          {emailField('li-email')}
           {passwordField(false)}
           {mode === 'login' && error && <p className="error" role="alert">{error}</p>}
           <button className="primary" disabled={saving}>{saving ? 'Please wait…' : 'Log in'}</button>
@@ -97,12 +100,15 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <Logo size={44} />
           <h1>Sign up</h1>
           {hint}
-          <div className="auth-field">
-            <User className="ico" aria-hidden="true" />
-            <input required maxLength={100} placeholder="Full name" aria-label="Full name" autoComplete="name"
-              value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          <div className="auth-group">
+            <label className="auth-label" htmlFor="su-name">Full name</label>
+            <div className="auth-field">
+              <User className="ico" aria-hidden="true" />
+              <input id="su-name" required maxLength={100} placeholder="e.g. Juan Dela Cruz" autoComplete="name"
+                value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            </div>
           </div>
-          {emailField}
+          {emailField('su-email')}
           {passwordField(true)}
           {mode === 'register' && error && <p className="error" role="alert">{error}</p>}
           <button className="primary" disabled={saving}>{saving ? 'Please wait…' : 'Sign up'}</button>

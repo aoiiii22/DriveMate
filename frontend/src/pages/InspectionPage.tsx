@@ -1,3 +1,4 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useState } from 'react';
 import { api } from '../api';
 import { PhotoPicker } from '../components/PhotoPicker';
@@ -29,6 +30,7 @@ const fuelLevels = [
  * so any new scratch or missing fuel can be proven later.
  */
 export function InspectionPage({ booking, stage, onDone, onCancel }: Props) {
+  usePageTitle(stage === 'PickUp' ? 'Pick-up photos' : 'Return photos');
   const [photos, setPhotos] = useState<Partial<Record<PhotoAngle, string | null>>>({});
   const [extra, setExtra] = useState<{ angle: PhotoAngle; fileId: string | null }[]>([]);
   const [odometer, setOdometer] = useState('');

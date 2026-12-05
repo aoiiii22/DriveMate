@@ -14,6 +14,8 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
+    /* Lets TypeScript read .json imports (src/data/places.json) */
+    "resolveJsonModule": true,
 
     /* "@/..." points at src/ (shadcn/ui convention) */
     "baseUrl": ".",

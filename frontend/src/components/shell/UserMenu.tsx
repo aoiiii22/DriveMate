@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router';
-import { Bell, Briefcase, Car, CircleUser, IdCard, LayoutDashboard, LogOut, Menu, UserRound } from 'lucide-react';
+import { Bell, Briefcase, Car, CircleUser, IdCard, KeyRound, LayoutDashboard, LogOut, Menu, UserRound } from 'lucide-react';
 import { useAuth } from '@/auth';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -21,7 +21,9 @@ export function UserMenu() {
         aria-label="Account menu"
       >
         <Menu className="size-4 text-foreground" aria-hidden="true" />
-        {user ? (
+        {user?.profilePhotoUrl ? (
+          <img src={user.profilePhotoUrl} alt="" className="size-8 rounded-full object-cover" />
+        ) : user ? (
           <span className="grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
             {initials(user.fullName)}
           </span>
@@ -43,6 +45,7 @@ export function UserMenu() {
             <DropdownMenuItem asChild className={item}><Link to="/alerts"><Bell aria-hidden="true" />Alerts</Link></DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild className={item}><Link to="/account"><UserRound aria-hidden="true" />Account</Link></DropdownMenuItem>
+            <DropdownMenuItem asChild className={item}><Link to="/account/profile"><KeyRound aria-hidden="true" />Profile & password</Link></DropdownMenuItem>
             <DropdownMenuItem className={item} onSelect={() => { logout(); navigate('/'); }}>
               <LogOut aria-hidden="true" />Log out
             </DropdownMenuItem>

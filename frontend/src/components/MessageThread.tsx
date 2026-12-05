@@ -3,8 +3,17 @@ import { api } from '../api';
 import { shortDateTime } from '../format';
 import type { Message } from '../types';
 
-/** Chat for one booking between the customer, vehicle owner and driver. Refreshes every 10 seconds while open. */
-export function MessageThread({ bookingId }: { bookingId: number }) {
+/**
+ * A chat conversation, refreshed every 10 seconds while open.
+ * Used for booking chats (customer, owner, driver: /bookings/{id}/messages), the DriveMate support chat (/support)
+ * and the admin's read-only view of booking chats (readOnly: no message box).
+ */
+export function MessageThread({ path, emptyText = 'No messages yet. Say hello.', placeholder = 'Write a message…', readOnly = false }: {
+  path: string;
+  emptyText?: string;
+  placeholder?: string;
+  readOnly?: boolean;
+}) {
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -12,8 +21,8 @@ export function MessageThread({ bookingId }: { bookingId: number }) {
   const listRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
-    api.get<Message[]>(`/bookings/${bookingId}/messages`).then(setMessages).catch((e: Error) => setError(e.message));
-  }, [bookingId]);
+    api.get<Message[]>(path).then(setMessages).catch((e: Error) => setError(e.message));
+  }, [path]);
 
   useEffect(() => {
     load();
@@ -32,7 +41,7 @@ export function MessageThread({ bookingId }: { bookingId: number }) {
     setSending(true);
     setError(null);
     try {
-      const m = await api.post<Message>(`/bookings/${bookingId}/messages`, { body: text });
+      const m = await api.post<Message>(path, { body: text });
       setMessages([...(messages ?? []), m]);
       setText('');
     } catch (err) {
@@ -45,19 +54,21 @@ export function MessageThread({ bookingId }: { bookingId: number }) {
   return (
     <div className="thread">
       <div className="thread-list" ref={listRef}>
-        {messages?.length === 0 && <p className="hint center">No messages yet. Say hello.</p>}
+        {messages?.length === 0 && <p className="hint center">{emptyText}</p>}
         {messages?.map((m) => (
           <div key={m.id} className={`bubble ${m.mine ? 'mine' : ''}`}>
-            {!m.mine && <strong>{m.senderName} <span className="muted">· {m.senderRole}</span></strong>}
+            {!m.mine && <strong>{m.senderName}{m.senderRole && <span className="muted"> · {m.senderRole}</span>}</strong>}
             <p>{m.body}</p>
             <small>{shortDateTime(m.createdAt)}</small>
           </div>
         ))}
       </div>
-      <form className="thread-form" onSubmit={send}>
-        <input aria-label="Message" maxLength={1000} placeholder="Write a message…" value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="primary small" disabled={sending || !text.trim()}>Send</button>
-      </form>
+      {!readOnly && (
+        <form className="thread-form" onSubmit={send}>
+          <input aria-label="Message" maxLength={1000} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} />
+          <button className="primary small" disabled={sending || !text.trim()}>Send</button>
+        </form>
+      )}
       {error && <p className="error">{error}</p>}
     </div>
   );

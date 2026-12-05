@@ -1,10 +1,12 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { Link } from 'react-router';
 import { useAuth } from '../auth';
 import { InstallCard } from '../components/InstallCard';
-import { Briefcase, ChevronRight, Handshake, Heart, IdCard, LayoutDashboard, type LucideIcon, ShieldCheck, Wrench } from 'lucide-react';
+import { Briefcase, ChevronRight, Handshake, Headset, Heart, IdCard, LayoutDashboard, LifeBuoy, type LucideIcon, ShieldCheck, Wrench } from 'lucide-react';
 
 /** "Account" tab: who you are and every place you can go. Mostly for phones, where the top menu is hidden. */
 export function AccountPage({ onLogout }: { onLogout: () => void }) {
+  usePageTitle('Account');
   const { user } = useAuth();
   if (!user) return null;
 
@@ -16,6 +18,8 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
     links.push({ to: '/verify', icon: IdCard, label: 'Verify ID', hint: 'Needed for self-drive' });
     links.push({ to: '/partner', icon: Handshake, label: 'Become a partner', hint: 'List your car or drive for us' });
   }
+  links.push({ to: '/support', icon: Headset, label: 'Chat with DriveMate', hint: 'Ask our support team' });
+  links.push({ to: '/help', icon: LifeBuoy, label: 'Help & support', hint: 'FAQ, contact, safety, policies' });
   if (user.role === 'Owner') links.unshift({ to: '/owner', icon: LayoutDashboard, label: 'Owner dashboard', hint: 'Cars, calendar, earnings' });
   if (user.role === 'Driver') links.unshift({ to: '/driver', icon: LayoutDashboard, label: 'Driver dashboard', hint: 'Trips and earnings' });
   if (user.role === 'Admin' || user.role === 'SuperAdmin') links.unshift({ to: '/admin', icon: Wrench, label: 'Admin', hint: 'Verifications, partners, promos' });
@@ -24,10 +28,13 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   return (
     <main className="page narrow">
       <section className="card account-head">
-        <span className="avatar" aria-hidden="true">{user.fullName.charAt(0)}</span>
+        {user.profilePhotoUrl
+          ? <img src={user.profilePhotoUrl} alt="" className="avatar" style={{ objectFit: 'cover' }} />
+          : <span className="avatar" aria-hidden="true">{user.fullName.charAt(0)}</span>}
         <div>
           <h1 className="page-title">{user.fullName}</h1>
           <p className="muted">{user.email} · {user.role}</p>
+          <Link to="/account/profile" className="small-text">Edit profile & password</Link>
         </div>
       </section>
       <InstallCard />

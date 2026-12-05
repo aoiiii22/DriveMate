@@ -1,0 +1,16 @@
+# robots.txt tells search engines (Google, Bing) which pages they may list.
+# Public pages (home, search, car pages, help and legal pages) are allowed.
+# Private, logged-in pages and the API are kept out of search results.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /account
+Disallow: /trips
+Disallow: /pay/
+Disallow: /inspect/
+Disallow: /verify
+Disallow: /alerts
+Disallow: /owner
+Disallow: /driver
+Disallow: /admin
+Disallow: /superadmin
