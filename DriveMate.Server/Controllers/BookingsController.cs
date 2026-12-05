@@ -90,22 +90,25 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
                     title: request.Handover == HandoverType.Delivery ? "Choose the delivery city or town from the list." : "Choose a meeting point from the list.");
         }
 
-        // Trust & safety: self-drive needs an approved, unexpired licence.
-        // With a driver, the customer only needs to have sent their ID (and not been rejected).
+        // Trust & safety: every booking needs an admin-approved account.
+        // Self-drive also needs the licence to be valid for the whole trip.
+        // With a driver, an approved ID protects our drivers from riding with unverified strangers.
         var verification = await db.UserVerifications.AsNoTracking().FirstOrDefaultAsync(v => v.UserId == UserId);
         if (!request.WithDriver)
         {
             if (verification?.Status != VerificationStatus.Approved)
                 return Problem(statusCode: StatusCodes.Status403Forbidden,
-                    title: "Self-drive needs a verified driver's licence. Verify your account first, or book with a driver.");
+                    title: "Self-drive needs a verified driver's licence. Verify your account first.");
             if (verification.LicenseExpiry.Date < end.Date)
                 return Problem(statusCode: StatusCodes.Status403Forbidden,
                     title: "Your licence expires before this trip ends. Please update your verification.");
         }
-        else if (verification is null || verification.Status == VerificationStatus.Rejected)
+        else if (verification?.Status != VerificationStatus.Approved)
         {
             return Problem(statusCode: StatusCodes.Status403Forbidden,
-                title: "Please verify your account (upload your ID) before booking.");
+                title: verification?.Status == VerificationStatus.Pending
+                    ? "Your ID is still being checked. You can book once an admin approves it."
+                    : "Trips with a driver need a verified ID. Verify your account first.");
         }
 
         // A transaction makes the "is it free?" check and the insert happen as one unit,

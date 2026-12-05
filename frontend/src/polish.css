@@ -660,3 +660,18 @@ label.compare-toggle input { margin: 0; flex: none; }
 
 /* Admin page tabs: in the top menu on computers, so this row only shows on phones */
 @media (min-width: 768px) { .admin-tabs { display: none; } }
+
+/* Driver dropdown (booking form, "With driver"): every driver with a Free / On a trip / Not taking trips label */
+.driver-picker { margin-top: 12px; }
+.driver-trigger { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 40px 8px 38px; text-align: left; font: inherit; color: inherit; background: var(--dm-white); border: 1px solid var(--dm-border); border-radius: 10px; cursor: pointer; }
+.driver-trigger:focus-visible, .combo.open .driver-trigger { outline: 0; border-color: var(--dm-accent); box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15); }
+.driver-pick-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.driver-trigger .combo-context .ico, .driver-option-row .combo-context .ico { width: 13px; height: 13px; vertical-align: -2px; color: #F59E0B; }
+.driver-badge { padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+.driver-badge.free { background: #DCFCE7; color: #166534; }
+.driver-badge.trip { background: #FEF3C7; color: #92400E; }
+.driver-badge.off { background: #F2F4F7; color: #475467; }
+.driver-option-row.unavailable { cursor: not-allowed; }
+.driver-option-row.unavailable .combo-name, .driver-option-row.unavailable .combo-context { opacity: 0.6; }
+.driver-picker .error-text { color: #B42318; }
+.driver-picker .error-text .link { padding: 0; font-size: inherit; }

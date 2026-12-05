@@ -124,7 +124,7 @@ DriveMate.slnx
 ### Trust & safety
 
 - **Verification:** customers upload a driver's licence + government ID; an Admin approves it.
-  Self-drive needs an *Approved* licence that is valid until the trip ends. With a driver, a submitted ID is enough.
+  Self-drive needs an *Approved* licence that is valid until the trip ends. With a driver, the account must be *Approved* too (a submitted ID is no longer enough), to keep drivers safe.
   The demo customer is already verified.
 - **Protection plans:** Basic (free, ₱20,000 liability), Standard (₱250/day, ₱5,000), Premium (₱450/day, ₱0). Added to the total.
 - **Security deposit:** ₱3,000 self-drive, ₱1,000 with driver. Refundable, not part of the total.
