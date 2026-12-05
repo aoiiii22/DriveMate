@@ -23,6 +23,14 @@ public class Booking
     [MaxLength(200)]
     public string Destination { get; set; } = string.Empty;
 
+    /// <summary>Meeting point / delivery city id from places.json. Null for airport pick-ups and bookings made before the place list.</summary>
+    [MaxLength(100)]
+    public string? PickupPlaceId { get; set; }
+
+    /// <summary>Destination id from places.json. Null for bookings made before the place list.</summary>
+    [MaxLength(100)]
+    public string? DestinationPlaceId { get; set; }
+
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
 

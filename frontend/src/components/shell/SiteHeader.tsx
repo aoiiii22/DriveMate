@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { motion } from 'motion/react';
 import { Eye, Search } from 'lucide-react';
 import { useAuth } from '@/auth';
-import { Logo } from '@/components/Logo';
+import { BrandName, Logo } from '@/components/Logo';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { NotificationMenu } from './NotificationMenu';
 import { PartnerMenu } from './PartnerMenu';
 import { UserMenu } from './UserMenu';
-import { homePath, isNavActive, pageToPath, roleNav } from './nav';
+import { headerNav, homePath, isNavActive, pageToPath } from './nav';
+import { badgeText, useChatBadge } from './useChatBadge';
 
 /** Pages that already have their own search box, so the compact pill would be a duplicate. */
 const noPill = ['/', '/search', '/login', '/register'];
@@ -21,7 +23,8 @@ export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
   // Owners, drivers and admins see their work links instead of the car-search pill.
   const isPartnerOrStaff = Boolean(user && user.role !== 'Customer');
-  const workLinks = isPartnerOrStaff ? roleNav(user).filter((n) => n.to !== '/alerts' && n.to !== '/account') : [];
+  const workLinks = isPartnerOrStaff ? headerNav(user) : [];
+  const chatCount = useChatBadge();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4);
@@ -36,18 +39,32 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:h-20 md:px-8">
         <Link to={user ? homePath(user) : '/'} className="flex items-center gap-2 text-xl font-extrabold tracking-tight md:text-2xl" aria-label="DriveMate home">
           <Logo size={30} />
-          <span>Drive<span className="text-primary">Mate</span></span>
+          <BrandName />
         </Link>
 
         {isPartnerOrStaff && (
-          <div className="hidden items-center gap-1 md:flex">
+          // Minimal text menu: the current page is darker with a thin purple line under it that slides between links.
+          // With many links (admins) tablets show icons only; from 1024px wide the names fit, so the icons go away.
+          <div className="hidden items-center gap-1 self-stretch md:flex lg:gap-2">
             {workLinks.map((n) => {
               const active = isNavActive(n.to, pathname, search);
+              const many = workLinks.length > 4;
               return (
-                <Link key={n.to} to={n.to} aria-current={active ? 'page' : undefined}
-                  className={cn('flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors',
-                    active ? 'bg-accent text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
-                  <n.icon className="size-4" aria-hidden="true" />{n.label}
+                <Link key={n.to} to={n.to} aria-current={active ? 'page' : undefined} title={n.label}
+                  className={cn('relative flex h-full items-center gap-1.5 px-2.5 text-sm whitespace-nowrap transition-colors',
+                    active ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground')}>
+                  <n.icon className={many ? 'size-[18px] lg:hidden' : 'hidden'} aria-hidden="true" />
+                  <span className={many ? 'sr-only lg:not-sr-only' : undefined}>{n.label}</span>
+                  {n.badge === 'chats' && chatCount > 0 && (
+                    <span className="grid min-w-[18px] place-items-center rounded-full bg-primary px-1 text-[10px] leading-[18px] font-semibold text-primary-foreground">
+                      {badgeText(chatCount)}<span className="sr-only"> waiting for a reply</span>
+                    </span>
+                  )}
+                  {active && (
+                    <motion.span layoutId="header-underline" aria-hidden="true"
+                      className="absolute inset-x-2.5 bottom-0 h-0.5 rounded-full bg-primary"
+                      transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+                  )}
                 </Link>
               );
             })}

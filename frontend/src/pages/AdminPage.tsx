@@ -1,23 +1,32 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { api } from '../api';
+import { useConfirm } from '../confirm';
 import { AdminSummary } from '../components/WelcomeSummary';
 import { useTabParam } from '../lib/useTabParam';
 import { AuthImage } from '../components/AuthImage';
 import { shortDate, shortDateTime } from '../format';
 import { peso } from '../format';
-import type { AdminVerification, ApplicationStatus, PartnerApplication, Promo, VerificationStatus } from '../types';
-import { Car, UserCog } from 'lucide-react';
+import type { AdminVerification, ApplicationStatus, BookingChat, FeaturedCar, PartnerApplication, Promo, SupportThread, VerificationStatus } from '../types';
+import { KpiDashboard } from '../components/KpiDashboard';
+import { MessageThread } from '../components/MessageThread';
+import { Car, Eye, Handshake, Headset, MessagesSquare, Search, ShieldCheck, UserCog } from 'lucide-react';
+import { badgeText, useChatBadge } from '../components/shell/useChatBadge';
+import { EmptyState } from '../components/EmptyState';
 
-type AdminTab = 'verifications' | 'partners' | 'promos';
+type AdminTab = 'verifications' | 'partners' | 'chats' | 'promos' | 'featured' | 'kpis';
 
-/** Admin: review ID verifications and partner applications, manage promo codes. */
+/** Admin: review ID verifications and partner applications, manage promo codes and featured cars. */
 export function AdminPage() {
-  const [tab, setTab] = useTabParam<AdminTab>(['verifications', 'partners', 'promos']);
-  const tabs: [AdminTab, string][] = [['verifications', 'ID verifications'], ['partners', 'Partner applications'], ['promos', 'Promo codes']];
+  usePageTitle('Admin');
+  const [tab, setTab] = useTabParam<AdminTab>(['verifications', 'partners', 'chats', 'promos', 'featured', 'kpis']);
+  const tabs: [AdminTab, string][] = [['verifications', 'ID verifications'], ['partners', 'Partner applications'], ['chats', 'Chats'], ['promos', 'Promo codes'], ['featured', 'Featured cars'], ['kpis', 'KPI dashboard']];
   return (
     <main className="page">
       <AdminSummary />
-      <div className="filters" role="tablist">
+      {/* On computers these tabs are in the top menu; phones keep them here (the bottom bar has room for only some). */}
+      <div className="filters admin-tabs" role="tablist">
         {tabs.map(([key, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'primary small' : 'ghost small'}
             onClick={() => setTab(key)}>{label}</button>
@@ -25,8 +34,217 @@ export function AdminPage() {
       </div>
       {tab === 'verifications' && <VerificationQueue />}
       {tab === 'partners' && <PartnerQueue />}
+      {tab === 'chats' && <ChatsPanel />}
       {tab === 'promos' && <PromoManager />}
+      {tab === 'featured' && <FeaturedManager />}
+      {tab === 'kpis' && <KpiDashboard />}
     </main>
+  );
+}
+
+/**
+ * The Chats tab: the support inbox (people writing to DriveMate) and a read-only view of booking chats
+ * (customer, owner and driver talking about one trip). The choice is kept in the URL (?view=bookings).
+ */
+function ChatsPanel() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'bookings' ? 'bookings' : 'support';
+  const unread = useChatBadge();
+  const show = (next: 'support' | 'bookings') =>
+    setParams(next === 'support' ? { tab: 'chats' } : { tab: 'chats', view: 'bookings' }, { replace: true });
+  return (
+    <>
+      <div className="toggle mini chat-switch" role="radiogroup" aria-label="Which chats">
+        <button type="button" role="radio" aria-checked={view === 'support'} className={view === 'support' ? 'active' : ''} onClick={() => show('support')}>
+          <Headset className="ico" aria-hidden="true" /> Support chats
+          {unread > 0 && <span className="unread-pill">{badgeText(unread)}</span>}
+        </button>
+        <button type="button" role="radio" aria-checked={view === 'bookings'} className={view === 'bookings' ? 'active' : ''} onClick={() => show('bookings')}>
+          <MessagesSquare className="ico" aria-hidden="true" /> Booking chats
+        </button>
+      </div>
+      {view === 'support' ? <SupportInbox /> : <BookingChatsInbox />}
+    </>
+  );
+}
+
+/**
+ * Booking chats, read only: admins can look (e.g. to settle a complaint) but not write.
+ * Every chat an admin opens is saved in the activity log, which the super admin can see.
+ */
+function BookingChatsInbox() {
+  const [chats, setChats] = useState<BookingChat[] | null>(null);
+  const [open, setOpen] = useState<BookingChat | null>(null);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    const q = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+    api.get<BookingChat[]>(`/admin/booking-chats${q}`).then(setChats).catch((e: Error) => setError(e.message));
+  }, [search]);
+  useEffect(() => {
+    const wait = setTimeout(load, 250); // wait until typing pauses
+    const timer = setInterval(load, 30_000);
+    return () => { clearTimeout(wait); clearInterval(timer); };
+  }, [load]);
+
+  if (error) return <p className="error" role="alert">{error}</p>;
+  return (
+    <div className={`support-inbox${open ? ' has-open' : ''}`}>
+      <div className="support-threads card">
+        <label className="chat-search">
+          <Search className="ico" aria-hidden="true" />
+          <span className="sr-only">Search booking chats</span>
+          <input type="search" placeholder="Booking #, car or name" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        {chats === null && <p className="muted small-text">Loading…</p>}
+        {chats?.length === 0 && <p className="muted small-text">{search ? 'No chats match your search.' : 'No booking chats yet.'}</p>}
+        <ul aria-label="Booking chats">
+          {chats?.map((c) => (
+            <li key={c.bookingId}>
+              <button type="button" className={`support-thread${open?.bookingId === c.bookingId ? ' active' : ''}`} aria-current={open?.bookingId === c.bookingId}
+                onClick={() => setOpen(c)}>
+                <span className="support-thread-top">
+                  <strong>#{c.bookingId} · {c.carName}</strong>
+                  <span className={`status status-${c.status.toLowerCase()}`}>{c.status}</span>
+                </span>
+                <span className="small-text muted">{c.customerName} · {c.ownerName}{c.driverName ? ` · ${c.driverName}` : ''}</span>
+                <span className="small-text support-preview">{c.lastSenderName}: {c.lastMessage}</span>
+                <span className="small-text muted">{shortDateTime(c.lastAt)} · {c.messageCount} {c.messageCount === 1 ? 'message' : 'messages'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {open ? (
+        <section className="card support-open" aria-label={`Booking #${open.bookingId} chat`}>
+          <button type="button" className="link support-back" onClick={() => setOpen(null)}>← All booking chats</button>
+          <h2 className="section-title">Booking #{open.bookingId} <span className="muted small-text">· {open.carName} · {shortDate(open.startDate)} – {shortDate(open.endDate)}</span></h2>
+          <p className="small-text muted">Customer: <strong>{open.customerName}</strong> · Owner: <strong>{open.ownerName}</strong>{open.driverName && <> · Driver: <strong>{open.driverName}</strong></>}</p>
+          <p className="read-only-note small-text"><Eye className="ico" aria-hidden="true" /> Read only. Opening a booking chat is saved in the activity log.</p>
+          <MessageThread key={open.bookingId} path={`/admin/booking-chats/${open.bookingId}`} readOnly emptyText="No messages in this booking." />
+        </section>
+      ) : (
+        <section className="card support-open support-empty"><p className="muted">Pick a booking to read its chat.</p></section>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Support chat inbox: every user's conversation with DriveMate, unread first. Replies are signed "DriveMate Support".
+ * The list refreshes every 15 seconds; the open conversation refreshes itself.
+ */
+function SupportInbox() {
+  const [threads, setThreads] = useState<SupportThread[] | null>(null);
+  const [open, setOpen] = useState<SupportThread | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api.get<SupportThread[]>('/admin/support').then(setThreads).catch((e: Error) => setError(e.message));
+  }, []);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 15_000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  if (error) return <p className="error" role="alert">{error}</p>;
+  if (threads === null) return <p className="muted">Loading…</p>;
+  if (threads.length === 0) {
+    return <EmptyState icon={MessagesSquare} title="No support chats yet">When someone writes to DriveMate from the Chat with DriveMate page, it shows up here.</EmptyState>;
+  }
+  return (
+    <div className={`support-inbox${open ? ' has-open' : ''}`}>
+      <ul className="support-threads card" aria-label="Conversations">
+        {threads.map((t) => (
+          <li key={t.userId}>
+            <button type="button" className={`support-thread${open?.userId === t.userId ? ' active' : ''}`} aria-current={open?.userId === t.userId}
+              onClick={() => { setOpen(t); setThreads((list) => list?.map((x) => (x.userId === t.userId ? { ...x, unread: 0 } : x)) ?? null); }}>
+              <span className="support-thread-top">
+                <strong>{t.userName}</strong>
+                {t.unread > 0 && <span className="unread-pill">{t.unread} new</span>}
+              </span>
+              <span className="small-text muted">{t.role} · {t.email}</span>
+              <span className="small-text support-preview">{t.lastFromStaff ? 'You: ' : ''}{t.lastMessage}</span>
+              <span className="small-text muted">{shortDateTime(t.lastAt)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open ? (
+        <section className="card support-open" aria-label={`Chat with ${open.userName}`}>
+          <button type="button" className="link support-back" onClick={() => { setOpen(null); load(); }}>← All conversations</button>
+          <h2 className="section-title">{open.userName} <span className="muted small-text">· {open.email}</span></h2>
+          <MessageThread key={open.userId} path={`/admin/support/${open.userId}`} placeholder="Reply as DriveMate Support…" />
+        </section>
+      ) : (
+        <section className="card support-open support-empty"><p className="muted">Pick a conversation to read and reply.</p></section>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Featured cars: the advertising revenue stream from the venture deck. A featured car is labelled "Featured"
+ * everywhere it appears and comes first in the "Recommended" sort. One click features it for 30 days.
+ */
+function FeaturedManager() {
+  const [cars, setCars] = useState<FeaturedCar[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+
+  const load = useCallback(() => {
+    api.get<FeaturedCar[]>('/admin/featured').then(setCars).catch((e: Error) => setError(e.message));
+  }, []);
+  useEffect(load, [load]);
+
+  async function change(car: FeaturedCar) {
+    setBusy(car.id);
+    setError(null);
+    try {
+      if (car.isFeatured) await api.del(`/admin/featured/${car.id}`);
+      else await api.post(`/admin/featured/${car.id}`, {});
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const featuredCount = cars?.filter((c) => c.isFeatured).length ?? 0;
+  return (
+    <section className="card">
+      <h2 className="section-title">Featured cars</h2>
+      <p className="hint">
+        Advertising: an owner pays DriveMate to feature a car (arranged outside the app for now). Featured cars always show a &quot;Featured&quot; label and come first
+        when renters sort by &quot;Recommended&quot;. {featuredCount} featured now.
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {cars === null ? <p className="muted">Loading…</p> : (
+        <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Car</th><th>Owner</th><th>Featured</th><th /></tr></thead>
+          <tbody>
+            {cars.map((c) => (
+              <tr key={c.id}>
+                <td><strong>{c.name}</strong><br /><span className="small-text muted">{c.location} · {peso(c.pricePerDay)}/day</span></td>
+                <td>{c.ownerName}</td>
+                <td>{c.isFeatured && c.featuredUntil ? <span className="tag">Until {shortDate(c.featuredUntil)}</span> : <span className="muted">No</span>}</td>
+                <td>
+                  <button className={c.isFeatured ? 'link' : 'primary small'} disabled={busy === c.id} onClick={() => change(c)}
+                    aria-label={c.isFeatured ? `Stop featuring ${c.name}` : `Feature ${c.name} for 30 days`}>
+                    {c.isFeatured ? 'Stop' : 'Feature 30 days'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -126,6 +344,7 @@ function PromoManager() {
 }
 
 function PartnerQueue() {
+  const { ask } = useConfirm();
   const [filter, setFilter] = useState<ApplicationStatus>('Pending');
   const [items, setItems] = useState<PartnerApplication[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -140,8 +359,16 @@ function PartnerQueue() {
       if (approve) {
         await api.post(`/admin/partners/${a.id}/approve`);
       } else {
-        const reason = prompt(`Why are you rejecting ${a.fullName}? (they will see this)`);
-        if (!reason?.trim()) return;
+        const reason = await ask({
+          title: `Reject ${a.fullName}'s ${a.type === 'Owner' ? 'owner' : 'driver'} application?`,
+          description: `${a.fullName} will see your reason and can apply again.`,
+          inputLabel: 'Reason',
+          placeholder: 'e.g. Please verify your ID first',
+          required: true,
+          confirmLabel: 'Reject application',
+          tone: 'danger',
+        });
+        if (!reason) return;
         await api.post(`/admin/partners/${a.id}/reject`, { reason });
       }
       load();
@@ -158,7 +385,11 @@ function PartnerQueue() {
         ))}
       </div>
       {error && <p className="error">{error}</p>}
-      {items?.length === 0 && <p className="card empty">Nothing here.</p>}
+      {items?.length === 0 && (
+        <EmptyState icon={Handshake} title={filter === 'Pending' ? 'No applications waiting' : `No ${filter.toLowerCase()} applications`}>
+          {filter === 'Pending' ? 'You\'re all caught up. New owner and driver applications will appear here.' : 'Applications you decide on are listed here.'}
+        </EmptyState>
+      )}
       <div className="booking-list">
         {items?.map((a) => (
           <article key={a.id} className="card">
@@ -185,6 +416,7 @@ function PartnerQueue() {
 }
 
 function VerificationQueue() {
+  const { ask } = useConfirm();
   const [filter, setFilter] = useState<VerificationStatus>('Pending');
   const [items, setItems] = useState<AdminVerification[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -206,8 +438,16 @@ function VerificationQueue() {
   }
 
   async function reject(v: AdminVerification) {
-    const reason = prompt(`Why are you rejecting ${v.fullName}? (they will see this)`, 'Photo is blurry. Please upload a clearer one.');
-    if (!reason?.trim()) return;
+    const reason = await ask({
+      title: `Reject ${v.fullName}'s ID?`,
+      description: `${v.fullName} will see your reason and can upload new photos.`,
+      inputLabel: 'Reason',
+      defaultValue: 'Photo is blurry. Please upload a clearer one.',
+      required: true,
+      confirmLabel: 'Reject ID',
+      tone: 'danger',
+    });
+    if (!reason) return;
     try {
       await api.post(`/admin/verifications/${v.id}/reject`, { reason });
       load();
@@ -226,7 +466,11 @@ function VerificationQueue() {
         ))}
       </div>
       {error && <p className="error">{error}</p>}
-      {items?.length === 0 && <p className="card empty">Nothing here.</p>}
+      {items?.length === 0 && (
+        <EmptyState icon={ShieldCheck} title={filter === 'Pending' ? 'No IDs waiting for review' : `No ${filter.toLowerCase()} IDs`}>
+          {filter === 'Pending' ? 'You\'re all caught up. When customers upload their licence and ID, they appear here.' : 'IDs you decide on are listed here.'}
+        </EmptyState>
+      )}
 
       <div className="booking-list">
         {items?.map((v) => (

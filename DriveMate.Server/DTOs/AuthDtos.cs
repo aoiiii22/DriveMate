@@ -26,6 +26,29 @@ public class LoginRequest
     public string Password { get; set; } = string.Empty;
 }
 
+/// <summary>Body for PUT /api/auth/me: the user's own editable details.</summary>
+public class UpdateProfileRequest
+{
+    [Required, MaxLength(100)]
+    public string FullName { get; set; } = string.Empty;
+
+    [Phone, MaxLength(30)]
+    public string? PhoneNumber { get; set; }
+
+    /// <summary>An uploaded photo (POST /api/files) to show as the profile picture. Null = no photo.</summary>
+    public Guid? PhotoId { get; set; }
+}
+
+/// <summary>Body for POST /api/auth/change-password.</summary>
+public class ChangePasswordRequest
+{
+    [Required, MaxLength(100)]
+    public string CurrentPassword { get; set; } = string.Empty;
+
+    [Required, MinLength(8), MaxLength(100)]
+    public string NewPassword { get; set; } = string.Empty;
+}
+
 /// <summary>The signed-in user, as the React app needs it.</summary>
 /// <param name="ImpersonatedBy">The super admin's name when they are viewing the app as this user; otherwise null.</param>
 public record UserDto(string Id, string FullName, string Email, string? PhoneNumber, string Role, string? ProfilePhotoUrl,

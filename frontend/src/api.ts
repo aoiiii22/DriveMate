@@ -34,22 +34,52 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}; // the JWT "ID card"
 }
 
+// ---- "The server is waking up" ----
+// The free Render plan puts the API to sleep when idle; the first request then takes 30-60 s.
+// We count requests that are still running after SLOW_MS so the app can show a friendly banner
+// (components/ServerWakeBanner.tsx) instead of leaving people staring at "Loading…".
+const SLOW_MS = 4000;
+let slowCount = 0;
+const slowListeners = new Set<() => void>();
+const setSlow = (delta: number) => { slowCount += delta; slowListeners.forEach((l) => l()); };
+
+export const slowRequests = {
+  /** How many requests have been waiting longer than 4 seconds right now. */
+  get: () => slowCount,
+  subscribe: (listener: () => void) => { slowListeners.add(listener); return () => { slowListeners.delete(listener); }; },
+};
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders() };
   // FormData (file uploads) sets its own Content-Type with a "boundary", so we leave it alone.
   const isForm = body instanceof FormData;
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
 
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-  });
+  let slow = false;
+  const timer = setTimeout(() => { slow = true; setSlow(+1); }, SLOW_MS);
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    });
+  } catch {
+    // fetch only throws when there is no answer at all (offline, server down).
+    throw new ApiError(0, "Can't reach DriveMate. Check your internet connection and try again.");
+  } finally {
+    clearTimeout(timer);
+    if (slow) setSlow(-1);
+  }
   await throwIfError(res);
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 async function throwIfError(res: Response): Promise<void> {
+  // 502/503/504 come from the hosting gateway while the API is starting, not from our own code.
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    throw new ApiError(res.status, 'DriveMate is starting up. Please try again in a few seconds.');
+  }
   if (!res.ok) {
     // ASP.NET Core sends errors as ProblemDetails: { title, errors: { field: [messages] } }.
     const problem = (await res.json().catch(() => ({}))) as ProblemDetails;

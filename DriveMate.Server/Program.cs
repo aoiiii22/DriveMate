@@ -59,6 +59,10 @@ var uploadsPath = Path.Combine(builder.Environment.ContentRootPath,
     builder.Configuration["Uploads:FolderPath"] ?? "App_Data/uploads");
 builder.Services.AddSingleton(new FileStorage(uploadsPath));
 
+// --- Places customers can pick in the booking form (shared file: frontend/src/data/places.json) ---
+// Loaded once at start-up; if the file is missing the app stops here with a clear error.
+builder.Services.AddSingleton(PlaceCatalog.Load());
+
 // Scoped = one per HTTP request, sharing that request's AppDbContext.
 builder.Services.AddScoped<PromoService>();
 builder.Services.AddScoped<Notifier>();

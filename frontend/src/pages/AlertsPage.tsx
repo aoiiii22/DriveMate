@@ -1,14 +1,16 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../api';
 import { shortDateTime } from '../format';
 import type { AppNotification } from '../types';
 import { Bell } from 'lucide-react';
+import { pageToPath } from '../components/shell/nav';
 
-const pathFor = (page: string) => (['owner', 'driver', 'verify', 'partner', 'admin'].includes(page) ? `/${page}` : '/trips');
 
 /** Full-page notifications list (the phone version of the bell dropdown). */
 export function AlertsPage() {
+  usePageTitle('Alerts');
   const navigate = useNavigate();
   const [items, setItems] = useState<AppNotification[] | null>(null);
 
@@ -18,7 +20,7 @@ export function AlertsPage() {
 
   async function open(n: AppNotification) {
     if (!n.isRead) await api.post(`/notifications/${n.id}/read`).catch(() => {});
-    navigate(pathFor(n.page));
+    navigate(pageToPath(n.page));
   }
 
   async function readAll() {

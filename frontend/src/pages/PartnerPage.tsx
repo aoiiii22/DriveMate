@@ -1,3 +1,4 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { Car, IdCard } from 'lucide-react';
@@ -100,6 +101,7 @@ export function PartnerRedirect() {
 
 /** "Be our partner" landing pages (/partner/drive and /partner/owner), with the application form at the bottom. */
 export function PartnerPage() {
+  usePageTitle('Become a partner', 'List your car or drive for DriveMate. Earn from trusted renters across the Philippines.');
   const { kind } = useParams();
   if (kind !== 'drive' && kind !== 'owner') return <Navigate to="/partner" replace />;
   const c = content[kind];
@@ -275,7 +277,7 @@ function ApplyForm({ type }: { type: PartnerType }) {
           <textarea required minLength={20} maxLength={2000} rows={4} value={details} onChange={(e) => setDetails(e.target.value)}
             placeholder={type === 'Owner'
               ? 'e.g. 2021 Toyota Innova 2.8 E, 7 seats, manual, diesel, in Marikina City.'
-              : 'e.g. 5 years driving for a tour company, know Metro Manila and North Luzon routes.'} />
+              : 'e.g. 5 years driving for a tour company, know Nueva Ecija and North Luzon routes.'} />
         </label>
         {type === 'Driver' && (
           <>

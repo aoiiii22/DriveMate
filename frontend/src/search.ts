@@ -58,3 +58,14 @@ export function carLink(id: number, start?: string, end?: string, withDriver = f
   const q = p.toString();
   return `/cars/${id}${q ? `?${q}` : ''}`;
 }
+
+/** Most cars that can be compared at once (more doesn't fit on a phone). */
+export const MAX_COMPARE = 3;
+
+/** Link to the compare page for the chosen cars, keeping the searched dates. */
+export function compareLink(ids: number[], start?: string, end?: string, withDriver = false) {
+  const p = new URLSearchParams({ ids: ids.join(',') });
+  if (start && end) { p.set('start', start); p.set('end', end); }
+  if (withDriver) p.set('driver', '1');
+  return `/compare?${p}`;
+}

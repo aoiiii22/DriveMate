@@ -38,15 +38,21 @@ public class CreateBookingRequest : DateRangeRequest
 
     public bool WithDriver { get; set; }
 
-    [Required, MaxLength(200)]
-    public string PickupLocation { get; set; } = string.Empty;
+    /// <summary>Meeting point (Meet the owner) or delivery city/town: an id from places.json. Not used for Airport.</summary>
+    [MaxLength(100)]
+    public string? PickupPlaceId { get; set; }
 
-    [Required, MaxLength(200)]
-    public string Destination { get; set; } = string.Empty;
+    /// <summary>Meet the owner: optional detail ("SM City San Jose, main entrance"); Delivery: the street address (required);
+    /// Airport: the NAIA terminal (required).</summary>
+    [MaxLength(120)]
+    public string? PickupDetail { get; set; }
+
+    /// <summary>Where the customer is going: an id from places.json.</summary>
+    [Required(ErrorMessage = "Where are you going? Choose a destination."), MaxLength(100)]
+    public string? DestinationPlaceId { get; set; }
 
     public ProtectionPlan ProtectionPlan { get; set; } = ProtectionPlan.Basic;
 
-    /// <summary>For Delivery, PickupLocation is the customer's address; for Airport, the NAIA terminal.</summary>
     public HandoverType Handover { get; set; } = HandoverType.OwnerLocation;
 
     [MaxLength(30)] public string? PromoCode { get; set; }
@@ -61,6 +67,14 @@ public class CreateBookingRequest : DateRangeRequest
             yield return new ValidationResult("Choose a driver, or switch off \"with driver\".", [nameof(DriverId)]);
         if (!AcceptAgreement)
             yield return new ValidationResult("Please accept the rental agreement.", [nameof(AcceptAgreement)]);
+        // Whether the place ids are real is checked in BookingsController (it needs the PlaceCatalog).
+        if (Handover != HandoverType.Airport && string.IsNullOrWhiteSpace(PickupPlaceId))
+            yield return new ValidationResult(Handover == HandoverType.Delivery ? "Choose the city or town for delivery." : "Choose a meeting point.",
+                [nameof(PickupPlaceId)]);
+        if (Handover == HandoverType.Delivery && string.IsNullOrWhiteSpace(PickupDetail))
+            yield return new ValidationResult("Enter your delivery address (house no., street, barangay).", [nameof(PickupDetail)]);
+        if (Handover == HandoverType.Airport && string.IsNullOrWhiteSpace(PickupDetail))
+            yield return new ValidationResult("Choose the airport terminal.", [nameof(PickupDetail)]);
     }
 }
 
@@ -81,6 +95,14 @@ public class ReviewRequest
     [Range(1, 5)] public int Stars { get; set; }
     [Range(1, 5)] public int? DriverStars { get; set; }
     [MaxLength(1000)] public string? Comment { get; set; }
+
+    /// <summary>NPS: how likely to recommend DriveMate, 0–10 (venture deck: rating after each trip).</summary>
+    [Required(ErrorMessage = "Please answer how likely you are to recommend DriveMate."), Range(0, 10)]
+    public int? Nps { get; set; }
+
+    /// <summary>CSAT: satisfaction with DriveMate for this trip, 1–5.</summary>
+    [Required(ErrorMessage = "Please rate how satisfied you are with DriveMate."), Range(1, 5)]
+    public int? Csat { get; set; }
 }
 
 public record AgreementDto(string Version, IReadOnlyList<string> Terms);

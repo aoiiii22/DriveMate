@@ -5,14 +5,26 @@ import { InstallCard } from '../components/InstallCard';
 import { VehicleCard } from '../components/VehicleCard';
 import { toDateInput } from '../format';
 import { carLink, defaultDates, filtersToParams, searchLink } from '../search';
+import { venture } from './info/infoNav';
 import type { VehicleSummary } from '../types';
-import { BadgePercent, Camera, Car, IdCard, ShieldCheck, UserRound, Wallet } from 'lucide-react';
+import { BadgePercent, Camera, Car, Clock, HeartHandshake, IdCard, MapPin, ShieldCheck, Sprout, UserRound, Wallet } from 'lucide-react';
 
 const categories = [
   // Real photos (credited on the /credits page via photoCredits.ts).
   { type: 'Sedan', label: 'Sedans', hint: 'City trips', img: '/images/cars/toyota-vios.jpg' },
   { type: 'SUV', label: 'SUVs', hint: 'Family & province', img: '/images/cars/toyota-fortuner.jpg' },
   { type: 'Van', label: 'Vans', hint: 'Groups up to 15', img: '/images/cars/toyota-hiace-commuter.jpg' },
+];
+
+/**
+ * Why DriveMate: the four benefits from the venture deck (functional, emotional, social, macro),
+ * written for our main customer: a working adult around San Jose City who needs a reliable ride.
+ */
+const benefits = [
+  { icon: Clock, title: 'Find a car fast', text: 'See which cars are free on your dates, compare prices and book self-drive or with a driver in minutes.' },
+  { icon: ShieldCheck, title: 'Ride with peace of mind', text: 'Verified owners, clear prices and photo check-ins, so you know the car and driver are reliable.' },
+  { icon: HeartHandshake, title: 'Arrive on time', text: 'Get to work, meetings and family trips comfortably, without always asking friends for a ride.' },
+  { icon: Sprout, title: 'Good for our town', text: 'Owners earn from cars that would sit unused, drivers find work, and fewer people need to buy a car.' },
 ];
 
 /** Landing page: one simple search first (like Turo/Klook), then categories, how it works and top cars. */
@@ -22,9 +34,12 @@ export function HomePage() {
   const [location, setLocation] = useState('');
   const [withDriver, setWithDriver] = useState(false);
   const [topCars, setTopCars] = useState<VehicleSummary[]>([]);
+  const [featured, setFeatured] = useState<VehicleSummary[]>([]);
 
   useEffect(() => {
     api.get<VehicleSummary[]>('/vehicles?sort=rating').then((v) => setTopCars(v.slice(0, 4))).catch(() => setTopCars([]));
+    // Featured = advertising; each card shows the "Featured" label.
+    api.get<VehicleSummary[]>('/vehicles').then((v) => setFeatured(v.filter((c) => c.isFeatured).slice(0, 4))).catch(() => setFeatured([]));
   }, []);
 
   function search(e: React.FormEvent) {
@@ -37,8 +52,9 @@ export function HomePage() {
       <section className="g-hero">
         <div className="g-hero-inner">
           <div className="g-hero-copy">
+            <p className="hero-where"><MapPin aria-hidden="true" /> Starting in {venture.launchArea}</p>
             <h1>Your ride.<br /><span>Your choice.</span></h1>
-            <p>Rent a car from trusted local owners. Drive yourself or book a professional driver, all in one app.</p>
+            <p>DriveMate connects renters with trusted car owners for flexible self-drive or with-driver rentals.</p>
             <div className="g-hero-actions">
               <Link className="primary big" to="/search">Find a car</Link>
               <Link className="ghost big" to="/partner">Become a partner</Link>
@@ -46,7 +62,7 @@ export function HomePage() {
           </div>
 
           <form className="search-bar card big-search" onSubmit={search} role="search">
-            <label>Where?<input placeholder="City, e.g. Makati" value={location} onChange={(e) => setLocation(e.target.value)} /></label>
+            <label>Where?<input placeholder="City, e.g. San Jose City" value={location} onChange={(e) => setLocation(e.target.value)} /></label>
             <label>Pick-up<input type="date" required min={toDateInput(new Date())} value={start}
               onChange={(e) => setDates({ start: e.target.value, end })} /></label>
             <label>Return<input type="date" required min={start} value={end}
@@ -95,6 +111,20 @@ export function HomePage() {
           </div>
         </section>
 
+        <section aria-labelledby="why-title">
+          <h2 id="why-title" className="section-title">Why DriveMate</h2>
+          <p className="section-lead muted">DriveMate offers safe and affordable car rentals with flexible self-drive and with-driver options.</p>
+          <ul className="benefit-grid">
+            {benefits.map((b) => (
+              <li key={b.title} className="card">
+                <b.icon className="benefit-icon" aria-hidden="true" />
+                <strong>{b.title}</strong>
+                <p className="muted">{b.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         <section>
           <h2 className="section-title">How DriveMate works</h2>
           <ol className="steps-grid">
@@ -110,6 +140,18 @@ export function HomePage() {
           <div><Camera className="trust-icon" aria-hidden="true" /><strong>Photo check-in</strong><p className="muted small-text">Pick-up and return photos protect everyone</p></div>
           <div><BadgePercent className="trust-icon" aria-hidden="true" /><strong>Long-trip savings</strong><p className="muted small-text">10% off weekly, 25% off monthly</p></div>
         </section>
+
+        {featured.length > 0 && (
+          <section>
+            <div className="section-head">
+              <h2 className="section-title">Featured cars</h2>
+              <Link to={searchLink({})}>See all →</Link>
+            </div>
+            <div className="car-grid">
+              {featured.map((v) => <VehicleCard key={v.id} vehicle={v} to={carLink(v.id, start, end)} />)}
+            </div>
+          </section>
+        )}
 
         {topCars.length > 0 && (
           <section>

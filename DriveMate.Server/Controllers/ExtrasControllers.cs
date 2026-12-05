@@ -219,3 +219,53 @@ public class AdminPromosController(AppDbContext db, Auditor audit) : ControllerB
         return p;
     }
 }
+
+/// <summary>A car as admins see it on the Featured tab.</summary>
+public record FeaturedCarDto(int Id, string Name, string Location, string OwnerName, string ImageUrl, decimal PricePerDay, DateTime? FeaturedUntil, bool IsFeatured);
+
+/// <summary>
+/// Advertising (the venture deck's second revenue stream): admins feature a car for a period.
+/// Featured cars are clearly labelled and come first in the "Recommended" sort.
+/// </summary>
+[ApiController]
+[Authorize(Roles = Roles.Admin)]
+[Route("api/admin/featured")]
+public class AdminFeaturedController(AppDbContext db, Auditor audit) : ControllerBase
+{
+    /// <summary>How long one "Feature" click lasts.</summary>
+    public const int FeatureDays = 30;
+
+    [HttpGet]
+    public async Task<List<FeaturedCarDto>> List()
+    {
+        var now = DateTime.UtcNow;
+        return await db.Vehicles.AsNoTracking().Where(v => v.IsAvailable)
+            .OrderByDescending(v => v.FeaturedUntil != null && v.FeaturedUntil > now).ThenBy(v => v.Name)
+            .Select(v => new FeaturedCarDto(v.Id, v.Name, v.Location, v.Owner!.FullName, v.ImageUrl, v.PricePerDay,
+                v.FeaturedUntil, v.FeaturedUntil != null && v.FeaturedUntil > now))
+            .ToListAsync();
+    }
+
+    /// <summary>Feature a car for 30 days from now (again = extend to 30 days from now).</summary>
+    [HttpPost("{id:int}")]
+    public async Task<IActionResult> Feature(int id)
+    {
+        var car = await db.Vehicles.FindAsync(id);
+        if (car is null) return NotFound();
+        car.FeaturedUntil = DateTime.UtcNow.AddDays(FeatureDays);
+        audit.Log("CarFeatured", details: $"{car.Name} (#{car.Id}) for {FeatureDays} days");
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Stop(int id)
+    {
+        var car = await db.Vehicles.FindAsync(id);
+        if (car is null) return NotFound();
+        car.FeaturedUntil = null;
+        audit.Log("CarUnfeatured", details: $"{car.Name} (#{car.Id})");
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+}

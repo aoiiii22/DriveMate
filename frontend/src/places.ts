@@ -1,0 +1,54 @@
+import data from './data/places.json';
+import type { HandoverType } from './types';
+
+/** A place customers can pick in the booking form. The same file is read by the API (Services/PlaceCatalog.cs). */
+export interface Place {
+  /** Stable key saved on bookings, e.g. "nueva-ecija/san-jose-city". Never rename one that is in use. */
+  id: string;
+  name: string;
+  kind: 'province' | 'city' | 'municipality';
+  province: string;
+  region: string;
+  islandGroup: 'Luzon' | 'Visayas' | 'Mindanao';
+}
+
+/** All places, already in dropdown order: San Jose City (launch area) first, then A-Z. */
+export const places = data.places as Place[];
+
+const byId = new Map(places.map((p) => [p.id, p]));
+export const findPlace = (id: string | null | undefined): Place | undefined => (id ? byId.get(id) : undefined);
+
+/** The grey line under a name: "Nueva Ecija, Central Luzon", or just the region for a province. */
+export const placeContext = (p: Place) => (p.kind === 'province' ? p.region : `${p.province}, ${p.region}`);
+
+/** How a chosen place reads in sentences: "San Jose City, Nueva Ecija", or "Cebu" for a province. */
+export const placeLabel = (p: Place) => (p.kind === 'province' ? p.name : `${p.name}, ${p.province}`);
+
+/**
+ * The pick-up text shown in the Review step. The server builds the saved text the same way
+ * (BookingsController.Create), so Review, Payment and My trips read alike.
+ */
+export function describePickup(handover: HandoverType, placeId: string | null, detail: string): string {
+  if (handover === 'Airport') return detail;
+  const place = findPlace(placeId);
+  const where = place ? placeLabel(place) : '';
+  return [detail.trim(), where].filter(Boolean).join(', ');
+}
+
+/**
+ * Lowercase and without accents, so "munoz" finds "Muñoz" and "NUEVA" finds "Nueva Ecija".
+ * NFD splits "ñ" into "n" + a combining mark, which the regex then removes.
+ */
+export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+const searchText = new Map(places.map((p) => [p.id, fold(`${p.name} ${p.province} ${p.region}`)]));
+
+/** Places whose name, province or region contains every typed word (in any order). Empty query = all. */
+export function searchPlaces(query: string): Place[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return places;
+  return places.filter((p) => {
+    const text = searchText.get(p.id)!;
+    return words.every((w) => text.includes(w));
+  });
+}

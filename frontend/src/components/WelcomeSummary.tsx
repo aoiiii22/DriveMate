@@ -35,13 +35,13 @@ function greeting(): string {
  */
 export function WelcomeSummary({ subtitle, stats }: { subtitle: string; stats: Stat[] | null }) {
   const { user } = useAuth();
-  // "Maria Santos" → "Maria". Built-in accounts like "DriveMate Admin" get no name ("Good evening 👋").
+  // "Maria Santos" → "Maria". Built-in accounts like "DriveMate Admin" get no name ("Good evening").
   const first = user?.fullName.trim().split(/\s+/)[0] ?? '';
   const name = first && first.toLowerCase() !== 'drivemate' ? `, ${first}` : '';
 
   return (
     <section className="tw mb-6" aria-label="Summary">
-      <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">{greeting()}{name} 👋</h1>
+      <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">{greeting()}{name}</h1>
       <p className="mt-1 text-muted-foreground">{subtitle}</p>
 
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

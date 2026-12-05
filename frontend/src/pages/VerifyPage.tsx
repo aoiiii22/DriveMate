@@ -1,3 +1,4 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { AuthImage } from '../components/AuthImage';
@@ -8,6 +9,7 @@ import { CircleCheck } from 'lucide-react';
 
 /** Customer uploads their driver's licence and a government ID for an Admin to check. */
 export function VerifyPage() {
+  usePageTitle('Verify your ID');
   const [current, setCurrent] = useState<MyVerification | null>(null);
   const [editing, setEditing] = useState(false);
   const [licenseNumber, setLicenseNumber] = useState('');
@@ -44,7 +46,7 @@ export function VerifyPage() {
   return (
     <main className="page narrow">
       <section className="card">
-        <h2>Verify your account</h2>
+        <h1 className="page-heading">Verify your account</h1>
         <p className="muted">
           Like other rental apps, we check your driver's licence and a government ID before self-drive trips.
           This protects car owners and keeps DriveMate safe.

@@ -1,16 +1,18 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { api, queryString } from '../api';
 import { useAuth } from '../auth';
 import { VehicleCard, VehicleCardSkeleton } from '../components/VehicleCard';
 import { pickupDateTime, returnDateTime, toDateInput } from '../format';
-import { carLink, filtersFromParams, filtersToParams, type SearchFilters } from '../search';
+import { carLink, compareLink, filtersFromParams, filtersToParams, MAX_COMPARE, type SearchFilters } from '../search';
 import { useToast } from '../toast';
 import type { VehicleSummary } from '../types';
-import { CarFront, Heart, SlidersHorizontal, Truck } from 'lucide-react';
+import { CarFront, Heart, Scale, SlidersHorizontal, Truck, X } from 'lucide-react';
 
 /** Search results. All filters live in the URL, so Back, refresh and shared links keep them. */
 export function SearchPage() {
+  usePageTitle('Find a car', 'Search sedans, SUVs and vans from trusted local owners in the Philippines. Self-drive or with a driver.');
   const { user } = useAuth();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -20,6 +22,10 @@ export function SearchPage() {
   const [vehicles, setVehicles] = useState<VehicleSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  // Price comparison: the cars ticked "Compare" (up to MAX_COMPARE).
+  const [compared, setCompared] = useState<VehicleSummary[]>([]);
+  const toggleCompare = (v: VehicleSummary) =>
+    setCompared((list) => (list.some((c) => c.id === v.id) ? list.filter((c) => c.id !== v.id) : list.length < MAX_COMPARE ? [...list, v] : list));
 
   const datesBad = Boolean(filters.start && filters.end && filters.start >= filters.end);
 
@@ -77,16 +83,20 @@ export function SearchPage() {
       </form>
 
       <div className="results-head">
-        <p className="muted" aria-live="polite">
-          {vehicles && !error && !datesBad ? `${vehicles.length} car${vehicles.length === 1 ? '' : 's'} available` : ' '}
-        </p>
+        {/* The page's main heading, e.g. "7 cars in San Jose City"; aria-live announces the new count after a filter change. */}
+        <h1 className="results-count" aria-live="polite">
+          {vehicles && !error && !datesBad
+            ? `${vehicles.length} car${vehicles.length === 1 ? '' : 's'} ${filters.location.trim() ? `in ${filters.location.trim()}` : 'available'}`
+            : 'Find a car'}
+        </h1>
         <div className="results-tools">
           <button type="button" className="chip mobile-only" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
             <SlidersHorizontal className="ico" aria-hidden="true" /> Filters{activeCount > 0 && ` (${activeCount})`}
           </button>
           <label className="sort">Sort
             <select value={filters.sort} onChange={set('sort')}>
-              <option value="">Lowest price</option>
+              <option value="">Recommended</option>
+              <option value="price">Lowest price</option>
               <option value="price_desc">Highest price</option>
               <option value="rating">Top rated</option>
             </select>
@@ -94,7 +104,7 @@ export function SearchPage() {
         </div>
       </div>
 
-      <div className={`filters ${showFilters ? 'open' : ''}`}>
+      <div className={`filters search-filters ${showFilters ? 'open' : ''}`}>
         <select value={filters.type} onChange={set('type')} aria-label="Vehicle type">
           <option value="">All types</option>
           <option>Sedan</option><option>SUV</option><option>Van</option>
@@ -142,9 +152,27 @@ export function SearchPage() {
         {vehicles === null && !error && !datesBad && Array.from({ length: 6 }, (_, i) => <VehicleCardSkeleton key={i} />)}
         {!datesBad && vehicles?.map((v) => (
           <VehicleCard key={v.id} vehicle={v} to={carLink(v.id, filters.start, filters.end, withDriver)}
-            onToggleFavorite={user ? toggleFavorite : undefined} />
+            onToggleFavorite={user ? toggleFavorite : undefined}
+            compare={{
+              checked: compared.some((c) => c.id === v.id),
+              disabled: compared.length >= MAX_COMPARE && !compared.some((c) => c.id === v.id),
+              onChange: toggleCompare,
+            }} />
         ))}
       </div>
+
+      {compared.length > 0 && (
+        <div className="compare-bar" role="region" aria-label="Cars to compare">
+          <span className="compare-bar-text">
+            <Scale className="ico" aria-hidden="true" />
+            {compared.length === 1 ? 'Pick 1 or 2 more cars to compare' : `${compared.length} cars selected`}
+          </span>
+          <button type="button" className="link" onClick={() => setCompared([])}><X className="ico" aria-hidden="true" /> Clear</button>
+          {compared.length >= 2 && (
+            <Link className="primary small" to={compareLink(compared.map((c) => c.id), filters.start, filters.end, withDriver)}>Compare ({compared.length})</Link>
+          )}
+        </div>
+      )}
     </main>
   );
 }

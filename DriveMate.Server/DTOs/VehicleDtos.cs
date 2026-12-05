@@ -7,7 +7,7 @@ namespace DriveMate.Server.DTOs;
 public record VehicleSummaryDto(
     int Id, string Name, VehicleType Type, int Seats, Transmission Transmission, FuelType FuelType,
     decimal PricePerDay, string ImageUrl, string Location, double Rating, int ReviewCount,
-    bool IsFavorite, bool OffersDelivery, bool OffersAirport)
+    bool IsFavorite, bool OffersDelivery, bool OffersAirport, bool OwnerVerified, bool IsFeatured)
 {
     /// <summary>When dates are searched: the number of days and the car's total (with long-rental discount).</summary>
     public int? TripDays { get; init; }
@@ -19,7 +19,7 @@ public record VehicleDetailDto(
     int Id, string Name, VehicleType Type, int Seats, Transmission Transmission, FuelType FuelType,
     decimal PricePerDay, string ImageUrl, string Location, double Rating, string PlateNumber,
     bool IsAvailable, string? Description, string OwnerName, IReadOnlyList<ReviewDto> Reviews, IReadOnlyList<DateRangeDto> BookedDates,
-    int RatingCount, decimal? DeliveryFee, decimal? AirportFee, bool IsFavorite);
+    int RatingCount, decimal? DeliveryFee, decimal? AirportFee, bool IsFavorite, bool OwnerVerified, bool IsFeatured);
 
 public record ReviewDto(int Id, int Stars, string? Comment, string CustomerName, DateTime CreatedAt);
 
@@ -48,7 +48,7 @@ public class VehicleQuery : IValidatableObject
     /// <summary>Only cars that can be delivered to an address.</summary>
     public bool Delivery { get; set; }
 
-    /// <summary>"price" (cheapest first, default), "price_desc" or "rating".</summary>
+    /// <summary>Empty = "Recommended" (featured cars first, then cheapest), "price" (cheapest first), "price_desc" or "rating".</summary>
     [RegularExpression("^(price|price_desc|rating)$")]
     public string? Sort { get; set; }
 
@@ -56,7 +56,7 @@ public class VehicleQuery : IValidatableObject
     [Range(0, 1_000_000)]
     public decimal? MaxPrice { get; set; }
 
-    /// <summary>Optional location text, e.g. "Makati".</summary>
+    /// <summary>Optional location text, e.g. "San Jose City".</summary>
     [MaxLength(100)]
     public string? Location { get; set; }
 

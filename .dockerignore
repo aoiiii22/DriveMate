@@ -2,6 +2,8 @@
 **/obj/
 **/node_modules/
 frontend/
+# ...except the place list, which the API also reads (see DriveMate.Server.csproj)
+!frontend/src/data/places.json
 .git/
 .vs/
 DriveMate.Server/App_Data/

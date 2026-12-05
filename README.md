@@ -1,8 +1,14 @@
-# DriveMate — *Your Ride, Your Choice.*
+# DriveMate — *Your ride. Your choice.*
 
-Vehicle rental + professional driver services platform for the Philippines.
-Rent a vehicle (self-drive) or book it with a driver, all in one app.
-BM2506 Wadhwani Venture Journey project, STI.
+DriveMate connects renters with trusted car owners for flexible self-drive or with-driver rentals.
+Starting in San Jose City, Nueva Ecija and nearby towns, then other cities and tourist spots.
+A student venture of STI College San Jose, Nueva Ecija (BS Computer Science), built in the Wadhwani Foundation venture program.
+
+**The app and the venture deck ("DriveMate – Venture Viability Analysis") must tell the same story.** The deck's facts
+(mission, statistic and source, launch area, team, mentor, Facebook page) live in one place:
+`frontend/src/pages/info/infoNav.ts` (`venture`). The About page, footer and home page read them from there.
+The logo (purple-to-pink pin with a white steering wheel) is drawn in `components/Logo.tsx`, `public/favicon.svg`
+and the PNGs in `public/icons/`; change them together.
 
 ## Tech stack
 
@@ -52,18 +58,18 @@ dotnet run --project DriveMate.AppHost
 
 ## Test accounts
 
-All accounts use the password **`DriveMate123!`** (local development only; a published site uses its own `Seed__DemoPassword`, see "Publishing online")
+One super admin, one admin, and two accounts for every other role. All accounts use the password **`DriveMate123!`** (local development only; a published site uses its own `Seed__DemoPassword`, see "Publishing online")
 
 | Email | Role | Notes |
 |---|---|---|
-| superadmin@drivemate.local | SuperAdmin | All accounts: roles (incl. making Admins), lock/unlock, password reset, "view as", activity log |
-| admin@drivemate.local | Admin | Verifications, partner applications, promo codes |
-| customer@drivemate.local | Customer | Juan Dela Cruz, has sample bookings |
+| superadmin@drivemate.local | SuperAdmin | Rafael Aquino. All accounts: roles (incl. making Admins), lock/unlock, password reset, "view as", activity log |
+| admin@drivemate.local | Admin | Kristine Bautista. Verifications, partner applications, promo codes |
+| customer@drivemate.local | Customer | Mark Natividad (the deck's persona), ID approved, has sample bookings from Nueva Ecija |
+| customer2@drivemate.local | Customer | Bea Lim, ID not verified, no trips yet, has a pending Owner application |
 | owner@drivemate.local | Owner | Maria Santos, owns 5 vehicles |
-| owner2@drivemate.local | Owner | Ramon Cruz, owns 5 vehicles |
-| driver@drivemate.local | Driver | Mark Santiago ("Mark S."), ★4.9, 5 yrs, ₱500/day |
-| driver2@ … driver5@drivemate.local | Driver | Jose, Ana, Carlo, Liza |
-| applicant@drivemate.local | Customer | Has a pending Owner application |
+| owner2@drivemate.local | Owner | Ramon Cruz, owns 4 vehicles |
+| driver@drivemate.local | Driver | Paolo Santiago ("Paolo S."), ★4.9, 5 yrs, ₱500/day |
+| driver2@drivemate.local | Driver | Jose Reyes, ★4.8, 8 yrs, ₱600/day |
 
 ## Reset the database
 
@@ -74,6 +80,10 @@ Remove-Item DriveMate.Server\App_Data\drivemate.db*
 ```
 
 Sample booking dates are relative to the day the database was seeded, so reset it if the demo data looks stale.
+
+The demo cars and trips are in San Jose City, Nueva Ecija and nearby towns (two cars in Metro Manila), as in the venture deck.
+Demo data is only added to an **empty** database, so a database made before this change keeps the old Metro Manila cars until it is reset
+(on Render too: its database is reset whenever the service restarts, because it lives on the free, non-persistent disk).
 
 ## Changing the data model
 
@@ -91,6 +101,7 @@ The migration is applied automatically the next time the app starts.
 ```
 DriveMate.slnx
 ├─ DriveMate.AppHost/        Aspire launcher (F5 starts API + React)
+├─ DriveMate.Tests/          xUnit tests (API in memory, see "Tests")
 ├─ DriveMate.Server/         ASP.NET Core Web API
 │  ├─ Controllers/           HTTP endpoints (/api/...)
 │  ├─ Data/                  AppDbContext, SeedData, Migrations/
@@ -145,7 +156,31 @@ DriveMate.slnx
 - **Promo codes:** created by Admins (% or ₱ off, optional cap, minimum, expiry, usage limit). One use per customer.
   DriveMate pays for promos, so owner/driver payouts don't change. Demo codes: `WELCOME10`, `ROADTRIP500`.
 - **Delivery & airport:** owners set a delivery fee and/or a NAIA airport fee (empty = not offered). The owner keeps 100% of it.
+- **Verified owner badge:** shown on car cards and the car page when an admin approved the owner's owner application or ID
+  (`VehiclesController`, "ownerVerified"). The demo owners have approved applications.
+- **Featured cars (advertising, the deck's second revenue stream):** Admin → *Featured cars* features a car for 30 days or stops it
+  (`Vehicle.FeaturedUntil`, logged in the activity log). Featured cars always carry a "Featured" label, appear in a home-page row,
+  and come first in the default **Recommended** sort; *Lowest price*, *Highest price* and *Top rated* ignore featuring.
+  The owner's payment for this is arranged outside the app for now.
 - **Reviews:** after a completed trip the customer rates the car (and the driver). Ratings are a running average.
+- **NPS and CSAT (venture deck: feedback after each trip):** the "Rate your trip" form also asks
+  "How satisfied are you with DriveMate for this trip?" (CSAT, 1–5) and "How likely are you to recommend DriveMate to a friend?"
+  (NPS, 0–10). Both are required for new reviews and stored on the review (`Review.Csat`, `Review.Nps`). They are private:
+  never shown on car pages or to owners, only in the admin KPI dashboard. Reviews from before this change have no answers.
+- **KPI dashboard (the venture deck's KPIs):** Admin → *KPI dashboard* (super admins also get a "KPIs" menu link).
+  Calculated live by `GET /api/admin/kpis` (`Controllers/KpiController.cs`): registered users, available cars, successful
+  (completed) bookings, bookings started → paid, gross booking value, **15% commission** on completed trips (car + driver cost),
+  protection fees and promo costs on separate lines, DriveMate net revenue, average booking value car only vs with driver,
+  CSAT, NPS, average car rating, repeat customers, and a 6-month revenue table. The deck's "visits → paid" conversion
+  needs website visits to be counted, which the app doesn't do yet; the dashboard says so instead of guessing.
+- **Support chat with DriveMate (venture deck: in-app customer support chat):** `/support` gives every signed-in user one
+  conversation with the DriveMate team, separate from booking chats. Admins answer from the **Chats** link in the admin menu (red badge = conversations waiting; unread first);
+  replies are signed "DriveMate Support (first name)". Both sides get a notification. It refreshes by polling (every 10–15 s),
+  like booking messages, so no outside service is needed. Linked from the footer, Help page and Account menu.
+  A super admin in "view as" can read but not send. (`Controllers/SupportController.cs`, `SupportMessage` table.)
+- **Admin view of booking chats:** Chats → *Booking chats* lists every booking that has messages (search by booking #, car or
+  name). Admins can only **read** them (e.g. to settle a complaint), and each opened chat is saved in the activity log as
+  "Booking chat read" (once per admin per booking every 30 minutes). (`Controllers/AdminBookingChatsController.cs`)
 - **Favorites, messages, notifications:** ♥ cars; a chat per booking for customer, owner and driver;
   in-app notifications (🔔, checked every 30 s) for bookings, payments, drivers, deposits, reviews and messages.
 
@@ -161,6 +196,30 @@ DriveMate.slnx
 - Safety: the super admin can't change or "view as" themselves or another super admin, and nobody can be made
   SuperAdmin through the app. Every request re-checks the account (`Services/AccountCheck.cs`), so a lock or
   role change works immediately instead of when the login token expires.
+
+## Places (meeting point, delivery city, destination)
+
+DriveMate launches in **San Jose City, Nueva Ecija**. In the booking form, the meeting point, the delivery city/town and
+the destination are chosen from a searchable dropdown (`components/PlaceCombobox.tsx`), not typed freely.
+
+- **One list, two readers:** `frontend/src/data/places.json` (131 places). The website imports it (`src/places.ts`);
+  the API reads the same file (`Services/PlaceCatalog.cs`), linked in `DriveMate.Server.csproj` and copied in the `Dockerfile`
+  (with a `.dockerignore` exception). Don't make a second copy.
+- **What's in it:** all **82 provinces**, the **17 Metro Manila** cities/municipality, and the **32 cities and towns of
+  Nueva Ecija**. Each has `id`, `name`, `kind` (province/city/municipality), `province`, `region` and `islandGroup`
+  (Luzon 38 / Visayas 16 / Mindanao 28 provinces). File order = dropdown order: San Jose City first, then A–Z.
+- **Source:** PSA *Philippine Standard Geographic Code* (PSGC), updated for RA 11550 (Maguindanao del Norte/del Sur, 2022),
+  RA 12000 (Negros Island Region, 2024) and EO 91 (Sulu moved to Zamboanga Peninsula, 2025).
+- **Editing:** add places freely, but **never rename or remove an `id` that bookings use** (it's saved on them).
+  `DriveMate.Tests/PlaceTests.cs` checks the counts, unique ids and San Jose City first.
+- **Search:** matches name, province and region, ignoring accents and case ("munoz" finds Science City of Muñoz,
+  "nueva" finds all of Nueva Ecija). Keyboard: arrows, Enter, Esc; ARIA combobox pattern for screen readers.
+- **Form rules:** *Meet the owner* = place + optional detail ("SM City San Jose, main entrance"); *Deliver to me* = city/town
+  + street address (required); *Airport* = NAIA terminal (unchanged); *Destination* = place.
+- **Server:** `POST /api/bookings` takes `pickupPlaceId`, `pickupDetail` and `destinationPlaceId` and rejects ids that aren't
+  in the list. It saves the ids (`Booking.PickupPlaceId`, `DestinationPlaceId`) **and** writes the readable text into
+  `PickupLocation`/`Destination`, so payment, My trips and the dashboards show it as before. Bookings made before the list
+  keep their free text (their ids are empty).
 
 ## Car photos and vehicle types
 
@@ -181,6 +240,10 @@ DriveMate.slnx
   `.ico` sizes the icon with the surrounding text. No emoji in the interface.
 - **Logo:** `frontend/src/components/Logo.tsx` (also `public/favicon.svg`).
 - Text/background pairs were checked for WCAG AA contrast (at least 4.5:1).
+- **Shared building blocks:** `components/EmptyState.tsx` for every empty list, "not found" and "no access" message
+  (icon, title, what to do next, a button). `useConfirm()` (`src/confirm.ts`, drawn by `components/ConfirmDialog.tsx`)
+  replaces the browser's `confirm()`/`prompt()` for risky actions: `await confirm({ title, description, tone: 'danger' })`
+  or `await ask({ title, inputLabel, required: true })` for a reason. Don't use `window.confirm` or `prompt` in new code.
 
 ## Publishing online (Vercel + Render)
 
@@ -228,12 +291,66 @@ DriveMate is a Progressive Web App: the same site, installable on a phone or PC 
 | URL | Page |
 |---|---|
 | `/` | Home: search, car types, how it works, top-rated cars |
-| `/search?start=…&end=…&type=SUV&sort=rating` | Results (filters live in the URL, so Back and shared links work) |
+| `/search?start=…&end=…&type=SUV&sort=rating` | Results (filters live in the URL, so Back and shared links work). Sort: Recommended (default), `price`, `price_desc`, `rating` |
 | `/cars/:id?start=…&end=…` | Car details + 3-step booking |
+| `/compare?ids=1,2,3&start=…&end=…` | Compare 2–3 cars side by side (price per day, trip total, rating, seats, transmission, fuel, owner, delivery/airport). Tick "Compare" on search results; the lowest price and best rating are marked |
 | `/pay/:id` | Checkout for a booking |
 | `/trips` | My trips (Upcoming / Past / Cancelled) |
 | `/verify`, `/partner`, `/account`, `/alerts` | ID check, become a partner, account menu, notifications |
+| `/support` | Chat with DriveMate (support team), log-in needed |
+| `/account/profile` | Edit name, mobile number and profile photo; change password |
 | `/owner`, `/driver`, `/admin`, `/superadmin` | Dashboards (role needed) |
+| `/about`, `/how-it-works`, `/faq`, `/help`, `/safety` | Help pages (linked in the footer and Account → Help & support) |
+| `/cancellation`, `/terms`, `/privacy` | Legal pages: cancellation policy, Terms of Service (shows the live rental agreement), Privacy Policy (RA 10173) |
 
 On phones (< 768 px) a bottom tab bar replaces the top menu, and the car page has a sticky "total + Continue" bar.
+The footer (with the help and legal links) shows on every screen size. It follows the role: visitors and customers get
+the renter links; owners, drivers and admins get a "Your work" column with their own pages; logged-in people see
+"My account" instead of "Log in / Sign up".
+
+Unknown URLs show a friendly "We can't find that page" screen, and role-only pages tell other users who the page is for
+(customers get a link to apply as a partner). When an API call takes over 4 seconds (the free Render server waking up),
+a "Starting DriveMate…" banner explains the wait.
+
+### Help, legal and SEO
+
+- `/about` tells the venture story: mission, the problem (with the 10.2% statistic and its source), what DriveMate
+  offers (planned items marked as planned), the 85% / 15% split, the launch area, the team, mentor and school, and the Facebook page.
+  The footer links to About and to the Facebook page.
+
+- Help and legal pages live in `frontend/src/pages/info/`. The menu order, the support email and the legal
+  "last updated" date are in `infoNav.ts`. **Before a real launch, replace the `example.com` support addresses**
+  and have the Terms and Privacy Policy reviewed; they describe this demo's real rules (amounts match `PricingService.cs`).
+- The cancellation rule (free until pick-up, deposit refunded) is shown before booking and on the payment page
+  (`components/CancellationNote.tsx`). If `BookingsController.Cancel` changes, update that note and `/cancellation`.
+- Every page sets its browser title and description with `usePageTitle()` (`src/lib/usePageTitle.ts`), e.g. "FAQ · DriveMate".
+- `public/robots.txt` keeps private pages (trips, account, dashboards, `/api`) out of search results.
+
+### Profile & password
+
+- `PUT /api/auth/me` changes name, mobile number and profile photo, and returns a fresh token (the name is inside it).
+  A profile photo must be the user's own upload; it becomes viewable by others (like car photos). Licence/ID and trip photos can't be used.
+- `POST /api/auth/change-password` needs the current password. Identity's rule applies to the new one:
+  8+ characters with an uppercase and a lowercase letter, a number and a symbol.
+- Both are refused during a super admin's "view as" session.
+
+## Tests
+
+`DriveMate.Tests` (xUnit) starts the real API in memory with its own temporary database and the demo data,
+then calls it over HTTP. Run from the solution folder (stop the running app first; it locks the build output):
+
+```powershell
+dotnet test
+```
+
+- `Security/AccessControlTests.cs`: logs in as one user and tries to read or change another user's bookings, cars,
+  messages, notifications and photos (all must fail), and checks role-only pages reject other roles.
+- `AccountTests.cs`: profile editing and change password.
+- `PlaceTests.cs`: the place list (82 provinces, Metro Manila, Nueva Ecija, recent region changes) and that bookings
+  save listed places and reject unknown ones.
+- `ListingTests.cs`: Nueva Ecija demo cars, the "Verified owner" badge, featured cars first only in the Recommended sort,
+  and that only admins can feature a car (logged in the activity log).
+- `FeedbackTests.cs`: reviews need the NPS and CSAT answers, check their range, and never show them on public car pages.
+- `SupportTests.cs`: a user and an admin chat through support; other users and visitors can't read it.
+- `KpiTests.cs`: the KPI dashboard is admin-only and the 15% commission, NPS and repeat customers match the demo data.
 When published, the server returns `index.html` for any non-`/api` URL so refreshing a page works.

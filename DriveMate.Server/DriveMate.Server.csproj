@@ -24,4 +24,9 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.17.0" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
   </ItemGroup>
+
+  <!-- The place list is shared with the website: one file, kept in frontend/, copied next to the API as Data/places.json. -->
+  <ItemGroup>
+    <Content Include="..\frontend\src\data\places.json" Link="Data\places.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

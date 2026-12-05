@@ -1,7 +1,7 @@
 {
   "name": "DriveMate",
   "short_name": "DriveMate",
-  "description": "Rent a car from trusted local owners, self-drive or with a professional driver.",
+  "description": "DriveMate connects renters with trusted car owners for flexible self-drive or with-driver rentals.",
   "id": "/",
   "start_url": "/?source=pwa",
   "scope": "/",

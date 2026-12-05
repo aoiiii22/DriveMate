@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, tokenStore } from './api';
+import { api, ApiError, tokenStore } from './api';
 import { AuthContext, type AuthState } from './auth';
 import type { AuthResponse, User } from './types';
 
@@ -14,7 +14,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!tokenStore.get()) return;
     api.post<AuthResponse>('/auth/refresh')
       .then((res) => { tokenStore.set(res.token); setUser(res.user); })
-      .catch(() => tokenStore.clear()) // expired or invalid: forget it
+      // Forget the token only when the server says it's expired or invalid (401/403).
+      // If the server is just asleep or unreachable, keep it so a reload logs them back in.
+      .catch((e: unknown) => { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) tokenStore.clear(); })
       .finally(() => setLoading(false));
   }, []);
 
@@ -35,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       tokenStore.clear();
       setUser(null);
     },
+    applySession: signIn,
     startViewAs: (session) => {
       const own = tokenStore.get();
       if (own && !tokenStore.getSuper()) tokenStore.setSuper(own); // keep the super admin's own login aside

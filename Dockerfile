@@ -7,6 +7,8 @@ WORKDIR /src
 COPY DriveMate.Server/DriveMate.Server.csproj DriveMate.Server/
 RUN dotnet restore DriveMate.Server/DriveMate.Server.csproj
 COPY DriveMate.Server/ DriveMate.Server/
+# The booking place list lives with the website but is shared with the API (linked in DriveMate.Server.csproj).
+COPY frontend/src/data/places.json frontend/src/data/places.json
 RUN dotnet publish DriveMate.Server/DriveMate.Server.csproj -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

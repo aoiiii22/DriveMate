@@ -1,14 +1,18 @@
+import { usePageTitle } from '../lib/usePageTitle';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { CustomerSummary } from '../components/WelcomeSummary';
 import { api } from '../api';
 import { MessageThread } from '../components/MessageThread';
+import { ScaleInput } from '../components/ScaleInput';
 import { StarInput } from '../components/StarInput';
 import { TripPhotos } from '../components/TripPhotos';
 import { depositLabel, paymentLabel, peso, shortDateTime } from '../format';
 import { useToast } from '../toast';
+import { useConfirm } from '../confirm';
 import type { Booking, InspectionStage } from '../types';
-import { Briefcase, Camera, CreditCard, MessageSquare, Plane, ShieldCheck, Star, Truck } from 'lucide-react';
+import { Briefcase, CalendarPlus, Camera, CircleX, CreditCard, History, MessageSquare, Plane, ShieldCheck, Star, Truck } from 'lucide-react';
+import { EmptyState } from '../components/EmptyState';
 import { Stars } from '../components/Stars';
 
 interface Props {
@@ -37,8 +41,10 @@ function nextAction(list: Booking[]): { booking: Booking; text: string; action: 
 }
 
 export function BookingsPage({ onInspect }: Props) {
+  usePageTitle('My trips');
   const navigate = useNavigate();
   const toast = useToast();
+  const { confirm } = useConfirm();
   const [bookings, setBookings] = useState<Booking[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
@@ -55,7 +61,14 @@ export function BookingsPage({ onInspect }: Props) {
   const isOpen = (id: number, kind: NonNullable<Panel>['kind']) => panel?.id === id && panel.kind === kind;
 
   async function cancel(b: Booking) {
-    if (!confirm(`Cancel booking #${b.id} for ${b.vehicleName}?`)) return;
+    const ok = await confirm({
+      title: `Cancel your ${b.vehicleName} booking?`,
+      description: `Booking #${b.id} will be cancelled. Anything you paid, including the deposit, is refunded in full.`,
+      confirmLabel: 'Cancel booking',
+      cancelLabel: 'Keep booking',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
       await api.post(`/bookings/${b.id}/cancel`);
       toast('Booking cancelled. Any deposit paid is refunded.');
@@ -117,7 +130,15 @@ export function BookingsPage({ onInspect }: Props) {
         </section>
       )}
       {bookings && bookings.length > 0 && shown.length === 0 && (
-        <p className="card empty">Nothing here. {tab === 'upcoming' && <Link to="/search">Plan your next trip →</Link>}</p>
+        <EmptyState
+          icon={tab === 'cancelled' ? CircleX : tab === 'past' ? History : CalendarPlus}
+          title={tab === 'upcoming' ? 'No upcoming trips' : tab === 'past' ? 'No past trips yet' : 'No cancelled trips'}
+          actions={tab === 'upcoming' ? <Link className="primary" to="/search">Find a car</Link> : undefined}
+        >
+          {tab === 'upcoming' ? 'Pick your dates and a car. You\'ll see the full price before you book.'
+            : tab === 'past' ? 'Finished trips appear here, where you can rate the car and driver.'
+            : 'Good news: nothing has been cancelled.'}
+        </EmptyState>
       )}
 
       <div className="booking-list">
@@ -163,7 +184,7 @@ export function BookingsPage({ onInspect }: Props) {
                 {b.canCancel && <button className="ghost small" onClick={() => cancel(b)}>Cancel</button>}
               </div>
               {isOpen(b.id, 'photos') && <TripPhotos bookingId={b.id} />}
-              {isOpen(b.id, 'chat') && <MessageThread bookingId={b.id} />}
+              {isOpen(b.id, 'chat') && <MessageThread path={`/bookings/${b.id}/messages`} />}
               {isOpen(b.id, 'review') && <ReviewForm booking={b} onDone={() => { setPanel(null); toast('Thanks for your review!'); load(); }} />}
             </div>
           </article>
@@ -177,9 +198,12 @@ function ReviewForm({ booking, onDone }: { booking: Booking; onDone: () => void 
   const [stars, setStars] = useState(0);
   const [driverStars, setDriverStars] = useState(0);
   const [comment, setComment] = useState('');
+  // About DriveMate itself (venture deck: NPS and CSAT after each trip). Private: only DriveMate admins see these.
+  const [csat, setCsat] = useState<number | null>(null);
+  const [nps, setNps] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const ready = stars > 0 && (!booking.withDriver || driverStars > 0);
+  const ready = stars > 0 && (!booking.withDriver || driverStars > 0) && csat !== null && nps !== null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -187,7 +211,7 @@ function ReviewForm({ booking, onDone }: { booking: Booking; onDone: () => void 
     setError(null);
     try {
       await api.post(`/bookings/${booking.id}/review`, {
-        stars, driverStars: booking.withDriver ? driverStars : null, comment,
+        stars, driverStars: booking.withDriver ? driverStars : null, comment, csat, nps,
       });
       onDone();
     } catch (err) {
@@ -201,7 +225,14 @@ function ReviewForm({ booking, onDone }: { booking: Booking; onDone: () => void 
     <form className="settle" onSubmit={submit}>
       <StarInput label={`The car: ${booking.vehicleName}`} value={stars} onChange={setStars} />
       {booking.withDriver && <StarInput label={`Your driver: ${booking.driverName}`} value={driverStars} onChange={setDriverStars} />}
-      <label>Comment (optional)
+      <div className="survey">
+        <p className="survey-title">About DriveMate <span className="muted small-text">(private, only our team sees this)</span></p>
+        <ScaleInput name={`csat-${booking.id}`} label="How satisfied are you with DriveMate for this trip?" min={1} max={5}
+          value={csat} onChange={setCsat} lowLabel="Very unsatisfied" highLabel="Very satisfied" />
+        <ScaleInput name={`nps-${booking.id}`} label="How likely are you to recommend DriveMate to a friend?" min={0} max={10}
+          value={nps} onChange={setNps} lowLabel="Not at all likely" highLabel="Extremely likely" />
+      </div>
+      <label>Comment about the car (optional)
         <textarea rows={3} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)}
           placeholder="What went well? What could be better?" />
       </label>

@@ -1,0 +1,1054 @@
+{
+  "$comment": "DriveMate place list for the booking form (meeting point, delivery city, destination). Read by the website (frontend/src/places.ts) and the API (Services/PlaceCatalog.cs). Source: PSA Philippine Standard Geographic Code (PSGC), updated for RA 11550 (Maguindanao split, 2022), RA 12000 (Negros Island Region, 2024) and EO 91 (Sulu to Region IX, 2025). Order = dropdown order: San Jose City first (launch area), then A-Z. IDs must never change once bookings use them.",
+  "version": "2025-08",
+  "places": [
+    {
+      "id": "nueva-ecija/san-jose-city",
+      "name": "San Jose City",
+      "kind": "city",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "abra",
+      "name": "Abra",
+      "kind": "province",
+      "province": "Abra",
+      "region": "Cordillera Administrative Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "agusan-del-norte",
+      "name": "Agusan del Norte",
+      "kind": "province",
+      "province": "Agusan del Norte",
+      "region": "Caraga",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "agusan-del-sur",
+      "name": "Agusan del Sur",
+      "kind": "province",
+      "province": "Agusan del Sur",
+      "region": "Caraga",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "aklan",
+      "name": "Aklan",
+      "kind": "province",
+      "province": "Aklan",
+      "region": "Western Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "albay",
+      "name": "Albay",
+      "kind": "province",
+      "province": "Albay",
+      "region": "Bicol Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/aliaga",
+      "name": "Aliaga",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "antique",
+      "name": "Antique",
+      "kind": "province",
+      "province": "Antique",
+      "region": "Western Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "apayao",
+      "name": "Apayao",
+      "kind": "province",
+      "province": "Apayao",
+      "region": "Cordillera Administrative Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "aurora",
+      "name": "Aurora",
+      "kind": "province",
+      "province": "Aurora",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "basilan",
+      "name": "Basilan",
+      "kind": "province",
+      "province": "Basilan",
+      "region": "Bangsamoro (BARMM)",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "bataan",
+      "name": "Bataan",
+      "kind": "province",
+      "province": "Bataan",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "batanes",
+      "name": "Batanes",
+      "kind": "province",
+      "province": "Batanes",
+      "region": "Cagayan Valley",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "batangas",
+      "name": "Batangas",
+      "kind": "province",
+      "province": "Batangas",
+      "region": "Calabarzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "benguet",
+      "name": "Benguet",
+      "kind": "province",
+      "province": "Benguet",
+      "region": "Cordillera Administrative Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "biliran",
+      "name": "Biliran",
+      "kind": "province",
+      "province": "Biliran",
+      "region": "Eastern Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "bohol",
+      "name": "Bohol",
+      "kind": "province",
+      "province": "Bohol",
+      "region": "Central Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "nueva-ecija/bongabon",
+      "name": "Bongabon",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "bukidnon",
+      "name": "Bukidnon",
+      "kind": "province",
+      "province": "Bukidnon",
+      "region": "Northern Mindanao",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "bulacan",
+      "name": "Bulacan",
+      "kind": "province",
+      "province": "Bulacan",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/cabanatuan-city",
+      "name": "Cabanatuan City",
+      "kind": "city",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/cabiao",
+      "name": "Cabiao",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "cagayan",
+      "name": "Cagayan",
+      "kind": "province",
+      "province": "Cagayan",
+      "region": "Cagayan Valley",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/caloocan",
+      "name": "Caloocan",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "camarines-norte",
+      "name": "Camarines Norte",
+      "kind": "province",
+      "province": "Camarines Norte",
+      "region": "Bicol Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "camarines-sur",
+      "name": "Camarines Sur",
+      "kind": "province",
+      "province": "Camarines Sur",
+      "region": "Bicol Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "camiguin",
+      "name": "Camiguin",
+      "kind": "province",
+      "province": "Camiguin",
+      "region": "Northern Mindanao",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "capiz",
+      "name": "Capiz",
+      "kind": "province",
+      "province": "Capiz",
+      "region": "Western Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "nueva-ecija/carranglan",
+      "name": "Carranglan",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "catanduanes",
+      "name": "Catanduanes",
+      "kind": "province",
+      "province": "Catanduanes",
+      "region": "Bicol Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "cavite",
+      "name": "Cavite",
+      "kind": "province",
+      "province": "Cavite",
+      "region": "Calabarzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "cebu",
+      "name": "Cebu",
+      "kind": "province",
+      "province": "Cebu",
+      "region": "Central Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "cotabato",
+      "name": "Cotabato",
+      "kind": "province",
+      "province": "Cotabato",
+      "region": "Soccsksargen",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "nueva-ecija/cuyapo",
+      "name": "Cuyapo",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "davao-de-oro",
+      "name": "Davao de Oro",
+      "kind": "province",
+      "province": "Davao de Oro",
+      "region": "Davao Region",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "davao-del-norte",
+      "name": "Davao del Norte",
+      "kind": "province",
+      "province": "Davao del Norte",
+      "region": "Davao Region",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "davao-del-sur",
+      "name": "Davao del Sur",
+      "kind": "province",
+      "province": "Davao del Sur",
+      "region": "Davao Region",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "davao-occidental",
+      "name": "Davao Occidental",
+      "kind": "province",
+      "province": "Davao Occidental",
+      "region": "Davao Region",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "davao-oriental",
+      "name": "Davao Oriental",
+      "kind": "province",
+      "province": "Davao Oriental",
+      "region": "Davao Region",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "dinagat-islands",
+      "name": "Dinagat Islands",
+      "kind": "province",
+      "province": "Dinagat Islands",
+      "region": "Caraga",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "eastern-samar",
+      "name": "Eastern Samar",
+      "kind": "province",
+      "province": "Eastern Samar",
+      "region": "Eastern Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "nueva-ecija/gabaldon",
+      "name": "Gabaldon",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/gapan-city",
+      "name": "Gapan City",
+      "kind": "city",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/general-mamerto-natividad",
+      "name": "General Mamerto Natividad",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/general-tinio",
+      "name": "General Tinio",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "guimaras",
+      "name": "Guimaras",
+      "kind": "province",
+      "province": "Guimaras",
+      "region": "Western Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "nueva-ecija/guimba",
+      "name": "Guimba",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "ifugao",
+      "name": "Ifugao",
+      "kind": "province",
+      "province": "Ifugao",
+      "region": "Cordillera Administrative Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "ilocos-norte",
+      "name": "Ilocos Norte",
+      "kind": "province",
+      "province": "Ilocos Norte",
+      "region": "Ilocos Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "ilocos-sur",
+      "name": "Ilocos Sur",
+      "kind": "province",
+      "province": "Ilocos Sur",
+      "region": "Ilocos Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "iloilo",
+      "name": "Iloilo",
+      "kind": "province",
+      "province": "Iloilo",
+      "region": "Western Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "isabela",
+      "name": "Isabela",
+      "kind": "province",
+      "province": "Isabela",
+      "region": "Cagayan Valley",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/jaen",
+      "name": "Jaen",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "kalinga",
+      "name": "Kalinga",
+      "kind": "province",
+      "province": "Kalinga",
+      "region": "Cordillera Administrative Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "la-union",
+      "name": "La Union",
+      "kind": "province",
+      "province": "La Union",
+      "region": "Ilocos Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "laguna",
+      "name": "Laguna",
+      "kind": "province",
+      "province": "Laguna",
+      "region": "Calabarzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "lanao-del-norte",
+      "name": "Lanao del Norte",
+      "kind": "province",
+      "province": "Lanao del Norte",
+      "region": "Northern Mindanao",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "lanao-del-sur",
+      "name": "Lanao del Sur",
+      "kind": "province",
+      "province": "Lanao del Sur",
+      "region": "Bangsamoro (BARMM)",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "metro-manila/las-pinas",
+      "name": "Las Piñas",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/laur",
+      "name": "Laur",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "leyte",
+      "name": "Leyte",
+      "kind": "province",
+      "province": "Leyte",
+      "region": "Eastern Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "nueva-ecija/licab",
+      "name": "Licab",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/llanera",
+      "name": "Llanera",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/lupao",
+      "name": "Lupao",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "maguindanao-del-norte",
+      "name": "Maguindanao del Norte",
+      "kind": "province",
+      "province": "Maguindanao del Norte",
+      "region": "Bangsamoro (BARMM)",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "maguindanao-del-sur",
+      "name": "Maguindanao del Sur",
+      "kind": "province",
+      "province": "Maguindanao del Sur",
+      "region": "Bangsamoro (BARMM)",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "metro-manila/makati",
+      "name": "Makati",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/malabon",
+      "name": "Malabon",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/mandaluyong",
+      "name": "Mandaluyong",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/manila",
+      "name": "Manila",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/marikina",
+      "name": "Marikina",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "marinduque",
+      "name": "Marinduque",
+      "kind": "province",
+      "province": "Marinduque",
+      "region": "Mimaropa",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "masbate",
+      "name": "Masbate",
+      "kind": "province",
+      "province": "Masbate",
+      "region": "Bicol Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "misamis-occidental",
+      "name": "Misamis Occidental",
+      "kind": "province",
+      "province": "Misamis Occidental",
+      "region": "Northern Mindanao",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "misamis-oriental",
+      "name": "Misamis Oriental",
+      "kind": "province",
+      "province": "Misamis Oriental",
+      "region": "Northern Mindanao",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "mountain-province",
+      "name": "Mountain Province",
+      "kind": "province",
+      "province": "Mountain Province",
+      "region": "Cordillera Administrative Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/muntinlupa",
+      "name": "Muntinlupa",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/nampicuan",
+      "name": "Nampicuan",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/navotas",
+      "name": "Navotas",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "negros-occidental",
+      "name": "Negros Occidental",
+      "kind": "province",
+      "province": "Negros Occidental",
+      "region": "Negros Island Region",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "negros-oriental",
+      "name": "Negros Oriental",
+      "kind": "province",
+      "province": "Negros Oriental",
+      "region": "Negros Island Region",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "northern-samar",
+      "name": "Northern Samar",
+      "kind": "province",
+      "province": "Northern Samar",
+      "region": "Eastern Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "nueva-ecija",
+      "name": "Nueva Ecija",
+      "kind": "province",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-vizcaya",
+      "name": "Nueva Vizcaya",
+      "kind": "province",
+      "province": "Nueva Vizcaya",
+      "region": "Cagayan Valley",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "occidental-mindoro",
+      "name": "Occidental Mindoro",
+      "kind": "province",
+      "province": "Occidental Mindoro",
+      "region": "Mimaropa",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "oriental-mindoro",
+      "name": "Oriental Mindoro",
+      "kind": "province",
+      "province": "Oriental Mindoro",
+      "region": "Mimaropa",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "palawan",
+      "name": "Palawan",
+      "kind": "province",
+      "province": "Palawan",
+      "region": "Mimaropa",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/palayan-city",
+      "name": "Palayan City",
+      "kind": "city",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "pampanga",
+      "name": "Pampanga",
+      "kind": "province",
+      "province": "Pampanga",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "pangasinan",
+      "name": "Pangasinan",
+      "kind": "province",
+      "province": "Pangasinan",
+      "region": "Ilocos Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/pantabangan",
+      "name": "Pantabangan",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/paranaque",
+      "name": "Parañaque",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/pasay",
+      "name": "Pasay",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/pasig",
+      "name": "Pasig",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/pateros",
+      "name": "Pateros",
+      "kind": "municipality",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/penaranda",
+      "name": "Peñaranda",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/quezon",
+      "name": "Quezon",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "quezon",
+      "name": "Quezon",
+      "kind": "province",
+      "province": "Quezon",
+      "region": "Calabarzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/quezon-city",
+      "name": "Quezon City",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "quirino",
+      "name": "Quirino",
+      "kind": "province",
+      "province": "Quirino",
+      "region": "Cagayan Valley",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/rizal",
+      "name": "Rizal",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "rizal",
+      "name": "Rizal",
+      "kind": "province",
+      "province": "Rizal",
+      "region": "Calabarzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "romblon",
+      "name": "Romblon",
+      "kind": "province",
+      "province": "Romblon",
+      "region": "Mimaropa",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "samar",
+      "name": "Samar",
+      "kind": "province",
+      "province": "Samar",
+      "region": "Eastern Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "nueva-ecija/san-antonio",
+      "name": "San Antonio",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/san-isidro",
+      "name": "San Isidro",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "metro-manila/san-juan",
+      "name": "San Juan",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/san-leonardo",
+      "name": "San Leonardo",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/santa-rosa",
+      "name": "Santa Rosa",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/santo-domingo",
+      "name": "Santo Domingo",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "sarangani",
+      "name": "Sarangani",
+      "kind": "province",
+      "province": "Sarangani",
+      "region": "Soccsksargen",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "nueva-ecija/science-city-of-munoz",
+      "name": "Science City of Muñoz",
+      "kind": "city",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "siquijor",
+      "name": "Siquijor",
+      "kind": "province",
+      "province": "Siquijor",
+      "region": "Negros Island Region",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "sorsogon",
+      "name": "Sorsogon",
+      "kind": "province",
+      "province": "Sorsogon",
+      "region": "Bicol Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "south-cotabato",
+      "name": "South Cotabato",
+      "kind": "province",
+      "province": "South Cotabato",
+      "region": "Soccsksargen",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "southern-leyte",
+      "name": "Southern Leyte",
+      "kind": "province",
+      "province": "Southern Leyte",
+      "region": "Eastern Visayas",
+      "islandGroup": "Visayas"
+    },
+    {
+      "id": "sultan-kudarat",
+      "name": "Sultan Kudarat",
+      "kind": "province",
+      "province": "Sultan Kudarat",
+      "region": "Soccsksargen",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "sulu",
+      "name": "Sulu",
+      "kind": "province",
+      "province": "Sulu",
+      "region": "Zamboanga Peninsula",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "surigao-del-norte",
+      "name": "Surigao del Norte",
+      "kind": "province",
+      "province": "Surigao del Norte",
+      "region": "Caraga",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "surigao-del-sur",
+      "name": "Surigao del Sur",
+      "kind": "province",
+      "province": "Surigao del Sur",
+      "region": "Caraga",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "metro-manila/taguig",
+      "name": "Taguig",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/talavera",
+      "name": "Talavera",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "nueva-ecija/talugtug",
+      "name": "Talugtug",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "tarlac",
+      "name": "Tarlac",
+      "kind": "province",
+      "province": "Tarlac",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "tawi-tawi",
+      "name": "Tawi-Tawi",
+      "kind": "province",
+      "province": "Tawi-Tawi",
+      "region": "Bangsamoro (BARMM)",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "metro-manila/valenzuela",
+      "name": "Valenzuela",
+      "kind": "city",
+      "province": "Metro Manila",
+      "region": "National Capital Region",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "zambales",
+      "name": "Zambales",
+      "kind": "province",
+      "province": "Zambales",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    },
+    {
+      "id": "zamboanga-del-norte",
+      "name": "Zamboanga del Norte",
+      "kind": "province",
+      "province": "Zamboanga del Norte",
+      "region": "Zamboanga Peninsula",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "zamboanga-del-sur",
+      "name": "Zamboanga del Sur",
+      "kind": "province",
+      "province": "Zamboanga del Sur",
+      "region": "Zamboanga Peninsula",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "zamboanga-sibugay",
+      "name": "Zamboanga Sibugay",
+      "kind": "province",
+      "province": "Zamboanga Sibugay",
+      "region": "Zamboanga Peninsula",
+      "islandGroup": "Mindanao"
+    },
+    {
+      "id": "nueva-ecija/zaragoza",
+      "name": "Zaragoza",
+      "kind": "municipality",
+      "province": "Nueva Ecija",
+      "region": "Central Luzon",
+      "islandGroup": "Luzon"
+    }
+  ]
+}
