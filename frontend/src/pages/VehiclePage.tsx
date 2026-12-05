@@ -8,12 +8,13 @@ import { creditFor } from '../photoCredits';
 import { defaultDates } from '../search';
 import { useToast } from '../toast';
 import type {
-  Agreement, Booking, BookingDraft, Driver, HandoverType, MyVerification, ProtectionPlanInfo, Quote, Review, VehicleDetail,
+  Agreement, Booking, BookingDraft, DriverOption, HandoverType, MyVerification, ProtectionPlanInfo, Quote, Review, VehicleDetail,
 } from '../types';
 import { ArrowLeft, BadgeCheck, BadgePercent, Car, CarFront, Check, Fuel, Heart, MapPin, Plane, Settings2, Star, Truck, UserRound, Users } from 'lucide-react';
 import { Stars } from '../components/Stars';
 import { CancellationNote } from '../components/CancellationNote';
 import { PlaceCombobox } from '../components/PlaceCombobox';
+import { DriverPicker } from '../components/DriverPicker';
 import { describePickup, findPlace, placeLabel } from '../places';
 
 const terminals = ['NAIA Terminal 1', 'NAIA Terminal 2', 'NAIA Terminal 3'];
@@ -42,7 +43,9 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
   const [vehicle, setVehicle] = useState<VehicleDetail | null>(null);
   usePageTitle(vehicle?.name, vehicle ? `Rent the ${vehicle.name} in ${vehicle.location} on DriveMate. Self-drive or with a professional driver.` : undefined);
-  const [drivers, setDrivers] = useState<Driver[]>([]);
+  // The driver list and which dates it was loaded for. list = null means loading failed.
+  const [driverLoad, setDriverLoad] = useState<{ key: string; list: DriverOption[] | null }>({ key: '', list: [] });
+  const [driverRetry, setDriverRetry] = useState(0);
   const [plans, setPlans] = useState<ProtectionPlanInfo[]>([]);
   const [agreement, setAgreement] = useState<Agreement | null>(null);
   const [showTerms, setShowTerms] = useState(false);
@@ -79,17 +82,22 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
     api.get<MyVerification>('/verification/me').then(setVerification).catch(() => setVerification(null));
   }, [userId]);
 
-  // Drivers free for the chosen dates.
+  // Every driver, labelled Free / On a trip / Not taking trips for the chosen dates (free ones first).
   useEffect(() => {
     if (!withDriver || !datesOk) return;
-    api.get<Driver[]>(`/drivers/available${queryString({ start: pickupDateTime(start), end: returnDateTime(end) })}`)
-      .then(setDrivers)
-      .catch((e: Error) => setError(e.message));
-  }, [withDriver, datesOk, start, end]);
+    const key = `${start}|${end}`;
+    api.get<DriverOption[]>(`/drivers${queryString({ start: pickupDateTime(start), end: returnDateTime(end) })}`)
+      .then((list) => setDriverLoad({ key, list }))
+      .catch(() => setDriverLoad({ key, list: null }));
+  }, [withDriver, datesOk, start, end, driverRetry]);
+  // Until the list for the current dates arrives we show "Loading…"; old lists for other dates aren't shown.
+  const driverStatus = driverLoad.key !== `${start}|${end}` ? 'loading' : driverLoad.list === null ? 'failed' : 'ready';
+  const drivers = driverStatus === 'ready' ? driverLoad.list ?? [] : [];
 
-  // Keep the chosen driver if still free for these dates, else pick the best rated.
+  // Keep the chosen driver if still free for these dates, else pick the best-rated free one.
+  const freeDrivers = drivers.filter((d) => d.status === "Free");
   const chosenDriver = withDriver
-    ? (drivers.some((d) => d.id === driverId) ? driverId : drivers[0]?.id ?? null)
+    ? (freeDrivers.some((d) => d.id === driverId) ? driverId : freeDrivers[0]?.id ?? null)
     : null;
 
   // Live price from the server (the server is the only source of truth for prices).
@@ -128,11 +136,9 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   // ---------- Step rules ----------
   const credit = vehicle ? creditFor(vehicle.imageUrl) : undefined;
   const isCustomer = !user || user.role === 'Customer';
-  // Same rules as the server: self-drive needs Approved; with a driver, just a submitted (not rejected) ID.
+  // Same rule as the server: self-drive and with-driver trips both need an admin-approved account.
   const vStatus = verification?.status ?? null;
-  const verifyBlock = Boolean(user && verification && (withDriver
-    ? vStatus === null || vStatus === 'Rejected'
-    : vStatus !== 'Approved'));
+  const verifyBlock = Boolean(user && verification && vStatus !== 'Approved');
 
   const step1Problems = [
     !datesOk && 'Choose a return date after the pick-up date.',
@@ -284,21 +290,15 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
                 <button type="button" role="radio" aria-checked={withDriver} className={withDriver ? 'active' : ''} onClick={() => update({ withDriver: true })}><UserRound className="ico" aria-hidden="true" /> With driver</button>
               </div>
 
-              {withDriver && datesOk && drivers.length === 0 && <p className="error">No drivers are free for these dates. Try other dates or self-drive.</p>}
-              {withDriver && datesOk && drivers.map((d) => (
-                <div key={d.id}>
-                  <label className={`driver-option ${chosenDriver === d.id ? 'selected' : ''}`}>
-                    <input type="radio" name="driver" checked={chosenDriver === d.id} onChange={() => update({ driverId: d.id })} />
-                    <span>
-                      <strong>{d.fullName}</strong> · <span className="rating"><Star className="ico" aria-hidden="true" /> {d.rating ? d.rating.toFixed(1) : 'New'}</span>
-                      {d.ratingCount > 0 && <span className="muted"> ({d.ratingCount})</span>} · {d.yearsExperience} yrs
-                    </span>
-                    <span>{peso(d.pricePerDay)}/day</span>
-                  </label>
-                  <button type="button" className="link small-text" onClick={() => showDriverReviews(d.id)}>
-                    {driverReviews?.driverId === d.id ? 'Hide reviews' : 'See reviews'}
-                  </button>
-                  {driverReviews?.driverId === d.id && (
+              {withDriver && datesOk && (
+                <>
+                  <DriverPicker drivers={drivers} status={driverStatus} onRetry={() => { setDriverLoad({ key: '', list: [] }); setDriverRetry((n) => n + 1); }} value={chosenDriver} onChange={(id) => { update({ driverId: id }); setDriverReviews(null); }} />
+                  {chosenDriver && (
+                    <button type="button" className="link small-text" onClick={() => showDriverReviews(chosenDriver)}>
+                      {driverReviews?.driverId === chosenDriver ? "Hide reviews" : `See ${drivers.find((d) => d.id === chosenDriver)?.fullName.split(" ")[0] ?? "driver"}’s reviews`}
+                    </button>
+                  )}
+                  {chosenDriver && driverReviews?.driverId === chosenDriver && (
                     driverReviews.reviews.length === 0
                       ? <p className="hint">No written reviews yet.</p>
                       : driverReviews.reviews.map((r) => (
@@ -308,8 +308,8 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
                         </blockquote>
                       ))
                   )}
-                </div>
-              ))}
+                </>
+              )}
 
               <fieldset className="plans">
                 <legend>How do you get the car?</legend>
@@ -416,10 +416,10 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
               {verifyBlock && (
                 <p className="notice">
-                  {withDriver
-                    ? 'Upload a government ID before booking. '
-                    : vStatus === 'Pending'
-                      ? 'Your licence is still being checked. You can book with a driver meanwhile. '
+                  {vStatus === 'Pending'
+                    ? 'Your ID and licence are still being checked. You can book once an admin approves them. '
+                    : withDriver
+                      ? 'Trips with a driver need a verified ID. '
                       : 'Self-drive needs a verified driver\'s licence. '}
                   {vStatus !== 'Pending' && <Link to="/verify">Verify now →</Link>}
                 </p>

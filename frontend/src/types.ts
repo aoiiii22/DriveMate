@@ -153,6 +153,21 @@ export interface Driver {
   ratingCount: number;
 }
 
+/** A driver in the booking form's dropdown, with their status for the chosen dates (GET /api/drivers). */
+export interface DriverOption {
+  id: number;
+  fullName: string;
+  profilePhotoUrl: string | null;
+  rating: number;
+  yearsExperience: number;
+  pricePerDay: number;
+  ratingCount: number;
+  /** Free = can be booked; OnTrip = already booked on these dates; Off = not taking trips now. */
+  status: "Free" | "OnTrip" | "Off";
+  /** OnTrip: when their trip ends. */
+  busyUntil: string | null;
+}
+
 export interface Quote {
   days: number;
   vehicleCost: number;
