@@ -90,10 +90,12 @@ async function throwIfError(res: Response): Promise<void> {
 }
 
 /** Builds "?a=1&b=2", skipping empty values. */
-export function queryString(params: Record<string, string | number | undefined | null>): string {
+export function queryString(params: Record<string, string | number | string[] | undefined | null>): string {
   const q = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') q.set(key, String(value));
+    // A list is sent as repeated keys (features=A&features=B), which ASP.NET binds to a List.
+    if (Array.isArray(value)) value.forEach((v) => q.append(key, v));
+    else if (value !== undefined && value !== null && value !== '') q.set(key, String(value));
   }
   const s = q.toString();
   return s ? `?${s}` : '';
@@ -103,7 +105,7 @@ export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
-  del: (path: string) => request<void>('DELETE', path),
+  del: <T = void>(path: string) => request<T>('DELETE', path),
 
   /** Uploads one photo. Pass bookingId for trip photos. Returns the new file's id. */
   upload: (file: Blob, fileName: string, bookingId?: number) => {

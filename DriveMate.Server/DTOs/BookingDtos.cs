@@ -23,9 +23,10 @@ public class QuoteQuery : DateRangeRequest
 {
     [Required] public int? VehicleId { get; set; }
     public int? DriverId { get; set; }
-    public ProtectionPlan Plan { get; set; } = ProtectionPlan.Basic;
     public HandoverType Handover { get; set; } = HandoverType.OwnerLocation;
-    [MaxLength(30)] public string? PromoCode { get; set; }
+
+    /// <summary>Where the customer is going: needed for the out-of-town fee on driver trips.</summary>
+    [MaxLength(100)] public string? DestinationPlaceId { get; set; }
 }
 
 /// <summary>Body for POST /api/bookings.</summary>
@@ -51,14 +52,13 @@ public class CreateBookingRequest : DateRangeRequest
     [Required(ErrorMessage = "Where are you going? Choose a destination."), MaxLength(100)]
     public string? DestinationPlaceId { get; set; }
 
-    public ProtectionPlan ProtectionPlan { get; set; } = ProtectionPlan.Basic;
-
     public HandoverType Handover { get; set; } = HandoverType.OwnerLocation;
-
-    [MaxLength(30)] public string? PromoCode { get; set; }
 
     /// <summary>The customer ticked "I agree to the rental agreement".</summary>
     public bool AcceptAgreement { get; set; }
+
+    /// <summary>The customer ticked "I agree to the Terms and Conditions and the Privacy Policy".</summary>
+    public bool AcceptTerms { get; set; }
 
     public override IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -67,6 +67,8 @@ public class CreateBookingRequest : DateRangeRequest
             yield return new ValidationResult("Choose a driver, or switch off \"with driver\".", [nameof(DriverId)]);
         if (!AcceptAgreement)
             yield return new ValidationResult("Please accept the rental agreement.", [nameof(AcceptAgreement)]);
+        if (!AcceptTerms)
+            yield return new ValidationResult("Please agree to the Terms and Conditions and the Privacy Policy.", [nameof(AcceptTerms)]);
         // Whether the place ids are real is checked in BookingsController (it needs the PlaceCatalog).
         if (Handover != HandoverType.Airport && string.IsNullOrWhiteSpace(PickupPlaceId))
             yield return new ValidationResult(Handover == HandoverType.Delivery ? "Choose the city or town for delivery." : "Choose a meeting point.",
@@ -84,10 +86,10 @@ public class PayRequest
     [Required] public PaymentMethod? Method { get; set; }
 }
 
+/// <summary>Price before booking: car (minus any long-rental discount) + driver + hand-over fee. No protection plans or promo codes.</summary>
 public record QuoteDto(
     int Days, decimal VehicleCost, decimal LongRentalDiscount, decimal LongRentalRate, decimal DriverCost,
-    decimal ProtectionCost, decimal DeliveryFee, decimal Subtotal, string? PromoCode, decimal PromoDiscount,
-    string? PromoError, decimal Total, ProtectionPlan Plan, decimal SecurityDeposit);
+    decimal OutOfTownFee, decimal DeliveryFee, decimal Subtotal, decimal Total, decimal SecurityDeposit);
 
 /// <summary>Body for POST /api/bookings/{id}/review.</summary>
 public class ReviewRequest
@@ -120,4 +122,6 @@ public record BookingDto(
     bool CanPay, bool CanCancel, bool CanCheckIn, bool CanReturn, int InspectionCount,
     bool DriverAccepted, decimal DepositDeduction, string? DepositNote, string? CancellationReason,
     decimal LongRentalDiscount, string? PromoCode, decimal PromoDiscount, HandoverType Handover, decimal DeliveryFee,
-    bool CanReview, int? ReviewStars);
+    bool CanReview, int? ReviewStars, decimal OutOfTownFee, List<DepositCharge> DepositCharges,
+    decimal BookingFee, DateTime? PayBy, decimal CancelFeeNow, decimal CancellationFee, decimal DepositFee);
+

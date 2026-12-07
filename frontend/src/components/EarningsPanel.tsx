@@ -37,6 +37,7 @@ export function EarningsPanel({ path, showDeductions }: { path: string; showDedu
         <p className="hint">
           You receive 85% of the {showDeductions ? 'rental' : 'driver'} price. Money counts as earned when the trip is completed.
           {showDeductions && data.depositDeductions > 0 && ` Includes ${peso(data.depositDeductions)} kept from deposits.`}
+          {data.penalties > 0 && ` ${peso(data.penalties)} was taken off for bookings you cancelled.`}
         </p>
       </section>
     </>

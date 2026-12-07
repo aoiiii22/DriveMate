@@ -2,16 +2,20 @@ import { usePageTitle } from '../lib/usePageTitle';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api } from '../api';
-import { paymentLabel, peso, shortDateTime } from '../format';
+import { depositHandlingFee, paymentLabel, peso, shortDateTime } from '../format';
 import { useToast } from '../toast';
 import type { Booking, PaymentMethod } from '../types';
-import { Banknote, CircleCheck, CreditCard, type LucideIcon, Smartphone } from 'lucide-react';
+import { Banknote, CircleCheck, CreditCard, Landmark, type LucideIcon, Smartphone, Wallet } from 'lucide-react';
+import { PaymentTimeline } from '../components/PaymentTimeline';
 import { CancellationNote } from '../components/CancellationNote';
+import { ReceiptCard } from '../components/ReceiptCard';
 
 const methods: { method: PaymentMethod; icon: LucideIcon; hint: string }[] = [
   { method: 'GCash', icon: Smartphone, hint: 'Pay now with your GCash wallet' },
-  { method: 'Card', icon: CreditCard, hint: 'Visa, Mastercard, JCB' },
-  { method: 'CashOnPickup', icon: Banknote, hint: 'Pay the owner when you get the car' },
+  { method: 'Maya', icon: Wallet, hint: 'Pay now with your Maya wallet' },
+  { method: 'BankTransfer', icon: Landmark, hint: 'InstaPay from any bank app, confirmed right away' },
+  { method: 'Card', icon: CreditCard, hint: 'Visa, Mastercard, JCB. The deposit is only held, not charged, so no deposit fee' },
+  { method: 'CashOnPickup', icon: Banknote, hint: 'Booking fee online now, the rest and the deposit in cash to the owner' },
 ];
 
 /** Simulated checkout at /pay/:id: no real money moves. Loads the booking from the URL, so refresh works. */
@@ -53,6 +57,10 @@ export function PaymentPage() {
   }
 
   const b = paid ?? booking;
+  // Before paying, the timeline follows the method being picked; after, the one used.
+  const shownMethod: PaymentMethod = paid?.paymentMethod ?? method;
+  // Paying the deposit online adds the payment company's fee on it (not refunded).
+  const depositFee = paid ? paid.depositFee : depositHandlingFee(method, booking?.securityDeposit ?? 0);
 
   return (
     <main className="page narrow">
@@ -69,22 +77,29 @@ export function PaymentPage() {
           <dt>Vehicle</dt><dd>{peso(b.vehicleCost)}</dd>
           {b.longRentalDiscount > 0 && <><dt className="discount">Long-rental discount</dt><dd className="discount">−{peso(b.longRentalDiscount)}</dd></>}
           {b.driverCost > 0 && <><dt>Driver</dt><dd>{peso(b.driverCost)}</dd></>}
+          {b.outOfTownFee > 0 && <><dt>Out-of-town (driver meals &amp; lodging)</dt><dd>{peso(b.outOfTownFee)}</dd></>}
           {b.protectionCost > 0 && <><dt>{b.protectionPlan} protection</dt><dd>{peso(b.protectionCost)}</dd></>}
           {b.deliveryFee > 0 && <><dt>{b.handover === 'Airport' ? 'Airport hand-over' : 'Delivery'}</dt><dd>{peso(b.deliveryFee)}</dd></>}
           {b.promoDiscount > 0 && <><dt className="discount">Promo {b.promoCode}</dt><dd className="discount">−{peso(b.promoDiscount)}</dd></>}
           <dt>Rental total</dt><dd>{peso(b.totalPrice)}</dd>
-          {b.securityDeposit > 0 && <><dt>Refundable deposit</dt><dd>{peso(b.securityDeposit)}</dd></>}
-          <dt className="total">To pay</dt><dd className="total">{peso(b.totalPrice + b.securityDeposit)}</dd>
+          {b.securityDeposit > 0 && <><dt>{shownMethod === 'Card' ? 'Deposit (held on card)' : 'Refundable deposit'}</dt><dd>{peso(b.securityDeposit)}</dd></>}
+          {depositFee > 0 && <><dt>Deposit handling fee (not refunded)</dt><dd>{peso(depositFee)}</dd></>}
+          {shownMethod === 'Card'
+            ? <><dt className="total">Charged to card</dt><dd className="total">{peso(b.totalPrice)}</dd></>
+            : <><dt className="total">Total</dt><dd className="total">{peso(b.totalPrice + b.securityDeposit + depositFee)}</dd></>}
         </dl>
-        <p className="hint">The deposit is returned after the vehicle is checked at return.</p>
+        <PaymentTimeline method={shownMethod} rental={b.totalPrice} deposit={b.securityDeposit} bookingFee={b.bookingFee} depositFee={depositFee} />
+        {!paid && b.payBy && <p className="notice">Pay by <strong>{shortDateTime(b.payBy)}</strong>. Unpaid bookings are cancelled after 30 minutes so the car is free for others.</p>}
         {b.status !== 'Cancelled' && <CancellationNote pickup={b.startDate} />}
 
         {paid ? (
           <>
             <p>Paid with <strong>{paymentLabel[paid.paymentMethod ?? '']}</strong>
-              {paid.isPaid ? ' (paid)' : ' — pay the owner (rental + deposit) when you pick up the vehicle.'}</p>
+              {paid.isPaid ? ' (paid)' : ` — booking fee ${peso(paid.bookingFee)} paid online. Pay the owner ${peso(paid.totalPrice - paid.bookingFee + paid.securityDeposit)} in cash at pick-up.`}</p>
+            <h2 className="section-title">Your receipt</h2>
+            <ReceiptCard booking={paid} />
             <ol className="next-steps">
-              <li>On pick-up day, open <strong>My trips</strong> and tap <strong>Start trip</strong> to take the check-in photos.</li>
+              <li>On pick-up day, meet the owner (or your driver). They tap <strong>Start trip</strong> in the app when they hand you the car.</li>
               <li>Questions for the owner? Use <strong>Messages</strong> on the trip.</li>
             </ol>
             <button className="primary" onClick={onDone}>Go to My trips</button>
@@ -101,7 +116,10 @@ export function PaymentPage() {
             <p className="hint">Demo only: payments are simulated.</p>
             {error && <p className="error">{error}</p>}
             <button className="primary" disabled={saving} onClick={pay}>
-              {saving ? 'Processing…' : method === 'CashOnPickup' ? 'Confirm, pay at pick-up' : `Pay ${peso(b.totalPrice + b.securityDeposit)}`}
+              {saving ? 'Processing…'
+                : method === 'CashOnPickup' ? `Pay ${peso(b.bookingFee)} booking fee, rest in cash`
+                : method === 'Card' && b.securityDeposit > 0 ? `Pay ${peso(b.totalPrice)} and hold the deposit`
+                : `Pay ${peso(b.totalPrice + b.securityDeposit + depositFee)}`}
             </button>
             <button className="link" onClick={onDone}>Pay later</button>
           </>

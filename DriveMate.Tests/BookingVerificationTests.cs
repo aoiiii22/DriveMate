@@ -21,7 +21,7 @@ public class BookingVerificationTests(DriveMateFactory factory) : IClassFixture<
         driverId = Paolo,
         start = DateTime.Today.AddDays(dayOffset).AddHours(8),
         end = DateTime.Today.AddDays(dayOffset + 1).AddHours(18),
-        acceptAgreement = true,
+        acceptAgreement = true, acceptTerms = true,
         handover = "OwnerLocation",
         pickupPlaceId = "nueva-ecija/san-jose-city",
         destinationPlaceId = "benguet",

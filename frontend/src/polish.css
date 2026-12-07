@@ -675,3 +675,199 @@ label.compare-toggle input { margin: 0; flex: none; }
 .driver-option-row.unavailable .combo-name, .driver-option-row.unavailable .combo-context { opacity: 0.6; }
 .driver-picker .error-text { color: #B42318; }
 .driver-picker .error-text .link { padding: 0; font-size: inherit; }
+
+/* ---------- Car photo gallery (car page): big swipeable photo, thumbnails, full-screen view ---------- */
+.gallery { margin: 0 0 12px; }
+.gallery-main { position: relative; border-radius: var(--dm-radius-card); overflow: hidden; background: #EEF0F5; }
+/* scroll-snap: the browser itself does the swiping and "clicks" each photo into place. */
+.gallery-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.gallery-track::-webkit-scrollbar { display: none; }
+.gallery-slide { flex: 0 0 100%; scroll-snap-align: center; padding: 0; border: 0; background: none; cursor: zoom-in; aspect-ratio: 16 / 10; }
+.gallery-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-slide:focus-visible { outline: 3px solid var(--dm-accent); outline-offset: -3px; }
+.gallery-arrow, .gallery-expand { position: absolute; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--dm-navy); box-shadow: var(--dm-shadow); cursor: pointer; }
+.gallery-arrow { top: 50%; transform: translateY(-50%); }
+.gallery-arrow.prev { left: 10px; }
+.gallery-arrow.next { right: 10px; }
+.gallery-expand { top: 10px; right: 10px; width: 36px; height: 36px; }
+.gallery-arrow svg, .gallery-expand svg { width: 20px; height: 20px; }
+.gallery-arrow:focus-visible, .gallery-expand:focus-visible { outline: 3px solid var(--dm-accent); }
+.gallery-count { position: absolute; left: 10px; bottom: 10px; padding: 3px 10px; border-radius: var(--dm-radius-pill); background: rgba(11, 30, 63, 0.75); color: #fff; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.gallery-thumbs { display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; padding: 2px; scrollbar-width: thin; }
+.gallery-thumb { flex: 0 0 76px; height: 52px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: #EEF0F5; cursor: pointer; opacity: 0.7; }
+.gallery-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-thumb.on { border-color: var(--dm-accent); opacity: 1; }
+.gallery-thumb:hover, .gallery-thumb:focus-visible { opacity: 1; }
+.gallery .photo-credit { margin: 6px 0 0; }
+@media (hover: none) { .gallery-arrow { display: none; } } /* phones swipe instead */
+@media (max-width: 420px) { .gallery-thumb { flex-basis: 64px; height: 44px; } }
+
+.lightbox-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(5, 10, 20, 0.94); }
+.lightbox { position: fixed; inset: 0; z-index: 91; display: flex; flex-direction: column; outline: 0; color: #fff; }
+.lightbox-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 56px 12px 8px; touch-action: pan-y; user-select: none; }
+.lightbox-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.lightbox-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 16px 16px; font-size: 0.9rem; }
+.lightbox-credit { color: rgba(255, 255, 255, 0.7); font-size: 0.8rem; }
+.lightbox-arrow, .lightbox-close { position: absolute; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
+.lightbox-arrow { top: 50%; transform: translateY(-50%); }
+.lightbox-arrow.prev { left: 12px; }
+.lightbox-arrow.next { right: 12px; }
+.lightbox-close { top: 8px; right: 8px; }
+.lightbox-arrow:hover, .lightbox-close:hover { background: rgba(255, 255, 255, 0.26); }
+.lightbox-arrow:focus-visible, .lightbox-close:focus-visible { outline: 3px solid #fff; }
+.lightbox-arrow svg, .lightbox-close svg { width: 26px; height: 26px; }
+@media (max-width: 600px) { .lightbox-arrow { top: auto; bottom: 64px; transform: none; width: 44px; height: 44px; } }
+
+/* ---------- Feature chips (car page) ---------- */
+.feature-groups { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin: 8px 0 16px; }
+.feature-group h3 { margin: 0 0 6px; font-size: 0.85rem; font-weight: 700; color: #475467; text-transform: uppercase; letter-spacing: 0.04em; }
+.feature-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.feature-chips li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: var(--dm-radius-pill); background: var(--dm-surface); color: var(--dm-navy); font-size: 0.85rem; }
+.feature-chips .ico { color: var(--dm-accent); width: 16px; height: 16px; }
+
+/* ---------- Owner: photo manager and feature checkboxes ---------- */
+.photo-manager, .feature-picker fieldset { border: 1px solid var(--dm-border); border-radius: var(--dm-radius-card); padding: 12px; margin: 0; min-width: 0; }
+.photo-manager legend, .feature-picker legend { padding: 0 6px; font-weight: 600; color: var(--dm-navy); }
+.photo-manager-grid { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.photo-tile { display: grid; gap: 6px; padding: 6px; border: 1px solid var(--dm-border); border-radius: 10px; background: var(--dm-white); }
+.photo-tile.cover { border-color: var(--dm-accent); box-shadow: 0 0 0 1px var(--dm-accent); }
+.photo-tile-img { position: relative; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: #EEF0F5; }
+.photo-tile-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover-badge { position: absolute; left: 6px; top: 6px; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--dm-radius-pill); background: var(--dm-accent); color: #fff; font-size: 0.72rem; font-weight: 600; }
+.cover-badge .ico { width: 12px; height: 12px; }
+.photo-caption input { width: 100%; padding: 6px 8px; font-size: 0.85rem; }
+.photo-tile-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.photo-tile-actions button { min-height: 36px; min-width: 36px; padding: 4px 8px; display: inline-flex; align-items: center; justify-content: center; }
+.photo-tile-actions button:disabled { opacity: 0.35; cursor: default; }
+.photo-tile-actions .ico { margin: 0; }
+.danger-text { color: #B42318; }
+.photo-add { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin-top: 8px; border: 2px dashed #C9D1DE; border-radius: 10px; color: var(--dm-accent); font-weight: 600; cursor: pointer; }
+.photo-add:hover { border-color: var(--dm-accent); background: var(--dm-surface); }
+/* The real file input is hidden; show keyboard focus on the visible "Add photos" box instead. */
+.photo-manager:has(input[type='file']:focus-visible) .photo-add { outline: 3px solid var(--dm-accent); outline-offset: 2px; }
+.photo-manager[disabled] .photo-add { opacity: 0.7; cursor: progress; }
+
+.feature-picker { display: grid; gap: 10px; }
+.feature-picker-title { margin: 4px 0 0; font-weight: 600; color: var(--dm-navy); }
+.feature-picker fieldset { display: grid; gap: 2px 12px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.feature-check { min-height: 40px; }
+.feature-check .ico { color: var(--dm-accent); }
+@media (max-width: 420px) { .photo-manager-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .feature-picker fieldset { grid-template-columns: 1fr; } }
+
+/* ---------- Your details (before the first booking) ---------- */
+.details-form fieldset { border: 0; padding: 0; margin: 0 0 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.details-form legend { font-weight: 700; font-size: 1.05rem; color: var(--dm-navy); margin-bottom: 8px; padding: 0; }
+.details-form fieldset.question { margin: 0; gap: 6px; }
+.details-form fieldset.question legend { font-size: 0.92rem; font-weight: 600; margin-bottom: 6px; }
+.details-photo { display: flex; gap: 16px; align-items: center; }
+.avatar-lg { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; flex: none; }
+.avatar-lg.empty { display: grid; place-items: center; background: var(--dm-surface); color: var(--dm-gray); font-size: 2rem; font-weight: 700; border: 2px dashed var(--dm-border); }
+.photo-btn { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; cursor: pointer; }
+.details-photo input:focus-visible + .hint, .photo-btn:has(+ input:focus-visible) { outline: 2px solid var(--dm-accent); outline-offset: 2px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-row .chip { display: inline-flex; align-items: center; }
+.chip:has(input:focus-visible) { outline: 2px solid var(--dm-accent); outline-offset: 2px; }
+
+/* Renter on the owner's booking card */
+.renter-line { display: flex; align-items: center; gap: 8px; }
+.renter-photo { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; }
+
+/* ---------- Admin: Customer profile ---------- */
+.persona-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 20px; margin-top: 12px; }
+@media (max-width: 760px) { .persona-grid { grid-template-columns: 1fr; } }
+.persona-card { background: var(--dm-accent); color: #fff; border-radius: var(--dm-radius-card); padding: 20px; align-self: start; }
+.persona-card h3 { margin: 0 0 12px; font-size: 1rem; color: #fff; }
+.persona-card dl { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.persona-card dt { font-weight: 700; font-size: 0.85rem; opacity: 0.85; }
+.persona-card dd { margin: 0; font-size: 1rem; }
+.persona-real h3 { margin: 0 0 12px; font-size: 1rem; }
+.persona-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.persona-q { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.persona-match { font-size: 0.85rem; color: var(--dm-gray); display: inline-flex; align-items: center; gap: 4px; }
+.persona-match.yes { color: #067647; font-weight: 600; }
+.bars { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.bars li { display: grid; grid-template-columns: minmax(90px, 160px) 1fr 28px; gap: 8px; align-items: center; font-size: 0.85rem; }
+.bar-track { height: 10px; background: var(--dm-surface); border-radius: 999px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: #98A2B3; border-radius: 999px; }
+.bar-fill.target { background: var(--dm-accent); }
+.bar-value { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Admin → Booking chats → "Renter details": one renter's safety details. */
+.renter-details { margin: 10px 0 14px; padding: 14px; border: 1px solid var(--dm-border); border-radius: 12px; background: var(--dm-surface); }
+.renter-details-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.renter-details-head p { margin: 2px 0 0; }
+.renter-details .avatar-lg { width: 56px; height: 56px; }
+.renter-details dl { margin: 0; display: grid; gap: 8px; }
+.renter-details dt { font-weight: 700; font-size: 0.8rem; color: var(--dm-gray); }
+.renter-details dd { margin: 0; }
+
+/* Admin → Bookings: every trip, with a status filter and the Renter details button. */
+.admin-bookings-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0 14px; }
+.admin-bookings-tools .chat-search { flex: 1 1 240px; }
+.admin-booking-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.admin-booking { padding: 12px 14px; border: 1px solid var(--dm-border); border-radius: 12px; }
+.admin-booking p { margin: 4px 0; }
+.admin-booking-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+/* Admin → Customers → Customer list: photo, name, city, bookings and whether their details are done. */
+.support-thread.customer-row { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.customer-row .renter-photo { width: 40px; height: 40px; }
+.renter-photo.empty { display: grid; place-items: center; background: var(--dm-surface); color: var(--dm-gray); }
+.customer-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.customer-status { display: inline-flex; align-items: center; gap: 4px; color: var(--dm-gray); }
+.customer-status.done { color: #15803d; }
+.customer-status .ico { width: 14px; height: 14px; }
+
+/* Personal information → IDs: the licence and government ID photos. */
+.renter-ids-title { font-size: 0.95rem; margin: 16px 0 8px; padding-top: 12px; border-top: 1px solid var(--dm-border); }
+.renter-id-photos { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 12px; }
+.renter-id-photos figure { margin: 0; }
+.renter-id-photos figcaption { font-size: 0.8rem; color: var(--dm-gray); margin-top: 4px; }
+/* The empty avatar in the customer list stays a circle. */
+.customer-row .renter-photo.empty { width: 40px; height: 40px; flex: none; align-self: center; }
+
+/* Booking receipt (GCash style): the picture is the preview; the button saves it as a PNG. */
+.receipt { margin: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.receipt-img, .booking-item .receipt-img { width: 100%; max-width: 360px; aspect-ratio: auto; object-fit: contain; border-radius: 16px; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.12); background: #F5F3FF; }
+.receipt-download { display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; text-decoration: none; color: #fff; }
+
+/* Admin → Bookings: DriveMate's profit per booking and the total for the list. */
+.admin-profit strong { color: #15803d; }
+.admin-profit-total { display: flex; align-items: center; gap: .5rem; margin: .25rem 0 .75rem; padding: .6rem .8rem;
+  border-radius: .75rem; background: #f0fdf4; color: #14532d; font-size: .9rem; }
+.admin-profit-total .ico { width: 1.1rem; height: 1.1rem; flex: none; }
+
+/* Terms / Privacy read inside the booking form: the whole panel scrolls, the "I've read it" button is at the end. */
+.agreement .read-state { display: inline-flex; align-items: center; gap: .25rem; font-size: .8rem; }
+.agreement .read-state.done { color: #15803d; }
+/* Locked "I agree" box (Terms not read yet): still visible, clearly not clickable. */
+.agreement input[type="checkbox"]:disabled { opacity: .45; cursor: not-allowed; outline: 1px dashed #94a3b8; outline-offset: 1px; }
+/* Long "I agree" labels wrap: keep the box full size and next to the first line. */
+.agreement .checkbox { align-items: flex-start; }
+.agreement .checkbox input[type="checkbox"] { flex: none; margin-top: .2rem; }
+
+/* Car page: number of days instead of a return date */
+.days-field { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; }
+.days-stepper { display: flex; align-items: stretch; border: 1px solid var(--dm-border); border-radius: 10px; overflow: hidden; background: var(--dm-white); }
+.days-stepper button { flex: none; width: 42px; display: flex; align-items: center; justify-content: center; background: none; border: 0; cursor: pointer; color: var(--dm-accent); }
+.days-stepper button:disabled { color: var(--dm-gray); opacity: 0.5; cursor: default; }
+.days-stepper button svg { width: 18px; height: 18px; }
+.days-stepper input { flex: 1; min-width: 0; width: 100%; border: 0; border-radius: 0; text-align: center; font-weight: 700; margin: 0; -moz-appearance: textfield; }
+.days-stepper input::-webkit-inner-spin-button, .days-stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Checkout: "When you pay" timeline */
+.pay-timeline { margin: 16px 0; padding: 16px; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-card); background: var(--dm-surface); }
+.pay-timeline h3 { margin: 0 0 12px; font-size: 0.95rem; }
+.pay-timeline ol { list-style: none; margin: 0; padding: 0; }
+.pay-timeline li { position: relative; display: flex; gap: 12px; padding-bottom: 14px; }
+.pay-timeline li:last-child { padding-bottom: 0; }
+.pay-timeline li:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 32px; bottom: 2px; width: 2px; background: var(--dm-border); }
+.pay-timeline-dot { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--dm-white); border: 2px solid var(--dm-accent); color: var(--dm-accent); }
+.pay-timeline-dot svg { width: 16px; height: 16px; }
+.pay-timeline strong { font-size: 0.85rem; }
+.pay-timeline p { margin: 2px 0 0; font-size: 0.85rem; color: var(--dm-gray); }
+/* Owner: itemised deposit charges */
+.charge-row { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 8px; }
+.charge-row label { flex: 1; margin: 0; }
+.charge-row .amount { flex: 0 0 120px; }
+.charge-list { margin: 4px 0 0; padding-left: 18px; }

@@ -13,7 +13,12 @@ export interface SearchFilters {
   sort: string;
   favorites: boolean;
   delivery: boolean;
+  /** Ticked feature filters, comma-separated in the URL: "AirConditioning,ChildSeat". */
+  features: string;
 }
+
+/** The ticked features as a list ("" → []). */
+export const featureList = (f: Pick<SearchFilters, 'features'>) => f.features.split(',').filter(Boolean);
 
 export function defaultDates(): { start: string; end: string } {
   const tomorrow = addDays(new Date(), 1);
@@ -34,6 +39,7 @@ export function filtersFromParams(p: URLSearchParams): SearchFilters {
     sort: p.get('sort') ?? '',
     favorites: p.get('favorites') === 'true',
     delivery: p.get('delivery') === 'true',
+    features: p.get('features') ?? '',
   };
 }
 

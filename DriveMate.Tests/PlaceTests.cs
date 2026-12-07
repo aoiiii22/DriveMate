@@ -55,7 +55,7 @@ public class PlaceTests(DriveMateFactory factory) : IClassFixture<DriveMateFacto
         withDriver = false,
         start = DateTime.Today.AddDays(dayOffset).AddHours(8),
         end = DateTime.Today.AddDays(dayOffset + 1).AddHours(18),
-        acceptAgreement = true,
+        acceptAgreement = true, acceptTerms = true,
         handover,
         pickupPlaceId,
         pickupDetail,
@@ -73,6 +73,45 @@ public class PlaceTests(DriveMateFactory factory) : IClassFixture<DriveMateFacto
         var body = await res.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("SM City San Jose, main entrance, San Jose City, Nueva Ecija", body.GetProperty("pickupLocation").GetString());
         Assert.Equal("Science City of Muñoz, Nueva Ecija", body.GetProperty("destination").GetString());
+    }
+
+    [Fact]
+    public async Task Meeting_points_are_in_San_Jose_City_only()
+    {
+        var client = await factory.As(Users.Customer);
+        var elsewhere = await client.PostAsJsonAsync("/api/bookings", Booking(230, "OwnerLocation",
+            pickupPlaceId: "nueva-ecija/cabanatuan-city", destinationPlaceId: "benguet"));
+        Assert.Equal(HttpStatusCode.BadRequest, elsewhere.StatusCode);
+
+        var cityHall = await client.PostAsJsonAsync("/api/bookings", Booking(232, "OwnerLocation",
+            pickupPlaceId: "nueva-ecija/san-jose-city", destinationPlaceId: "benguet", pickupDetail: "San Jose City Hall"));
+        Assert.Equal(HttpStatusCode.Created, cityHall.StatusCode);
+        var body = await cityHall.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("San Jose City Hall, San Jose City, Nueva Ecija", body.GetProperty("pickupLocation").GetString());
+
+        // Delivery is in San Jose City only too, and there's no airport pick-up.
+        var delivery = await client.PostAsJsonAsync("/api/bookings", Booking(234, "Delivery",
+            pickupPlaceId: "nueva-ecija/cabanatuan-city", destinationPlaceId: "benguet", pickupDetail: "45 Burgos Ave."));
+        Assert.Equal(HttpStatusCode.BadRequest, delivery.StatusCode);
+        var airport = await client.PostAsJsonAsync("/api/bookings", Booking(236, "Airport",
+            pickupPlaceId: null, destinationPlaceId: "benguet", pickupDetail: "Terminal 3"));
+        Assert.Equal(HttpStatusCode.BadRequest, airport.StatusCode);
+    }
+
+    [Fact]
+    public async Task Owners_cars_are_always_kept_in_San_Jose_City()
+    {
+        var maria = await factory.As(Users.Owner);
+        var res = await maria.PostAsJsonAsync("/api/owner/vehicles", new
+        {
+            name = "Test car", type = "Sedan", seats = 5, transmission = "Automatic", fuelType = "Gasoline",
+            pricePerDay = 1500, plateNumber = "SJC 999", location = "Pasay City, Metro Manila", isAvailable = false,
+            airportFee = 800,
+        });
+        Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+        var car = await res.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("San Jose City, Nueva Ecija", car.GetProperty("location").GetString());
+        Assert.Equal(JsonValueKind.Null, car.GetProperty("airportFee").ValueKind);
     }
 
     [Fact]

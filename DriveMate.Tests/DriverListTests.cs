@@ -27,7 +27,7 @@ public class DriverListTests(DriveMateFactory factory) : IClassFixture<DriveMate
         // Seed: Jose drives the confirmed Fortuner trip in 3-5 days; Paolo has nothing then.
         var later = await List(3, 5);
         Assert.Equal("OnTrip", later["Jose Reyes"].GetProperty("status").GetString());
-        Assert.Equal(DateTime.Today.AddDays(5).AddHours(18), later["Jose Reyes"].GetProperty("busyUntil").GetDateTime());
+        Assert.Equal(DateTime.Today.AddDays(5).AddHours(8), later["Jose Reyes"].GetProperty("busyUntil").GetDateTime());
         Assert.Equal("Free", later["Paolo Santiago"].GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, later["Paolo Santiago"].GetProperty("busyUntil").ValueKind);
 

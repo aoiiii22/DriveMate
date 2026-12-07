@@ -89,7 +89,6 @@ export function ComparePage() {
       cell: (v) => <>{v.ownerName}{v.ownerVerified && <span className="verified-owner"><BadgeCheck className="ico" aria-hidden="true" /> Verified owner</span>}</>,
     },
     { label: 'Delivery to you', cell: (v) => (v.deliveryFee === null ? <span className="muted">Not offered</span> : v.deliveryFee === 0 ? 'Free' : `+${peso(v.deliveryFee)}`) },
-    { label: 'Airport pick-up', cell: (v) => (v.airportFee === null ? <span className="muted">Not offered</span> : `+${peso(v.airportFee)}`) },
   ];
 
   return (
@@ -97,7 +96,7 @@ export function ComparePage() {
       <Link to={backToSearch} className="back-link"><ArrowLeft className="ico" aria-hidden="true" /> Back to results</Link>
       <h1 className="page-heading">Compare cars</h1>
       <p className="muted">
-        Prices are for the car only{withDriver ? '; the driver is added when you book' : ''}. Protection plans and fees are shown before you pay.
+        Prices are for the car only{withDriver ? '; the driver is added when you book' : ''}. Delivery fees and the refundable deposit are shown before you book.
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       {!cars && !error && <p className="muted">Loading…</p>}

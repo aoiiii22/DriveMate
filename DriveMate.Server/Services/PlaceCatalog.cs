@@ -21,10 +21,21 @@ public class PlaceCatalog
 
     public IReadOnlyList<Place> All { get; }
 
-    public PlaceCatalog(IReadOnlyList<Place> places)
+    /// <summary>"Meet the owner" only happens in this city (DriveMate's launch area: San Jose City).</summary>
+    public string MeetingCityId { get; }
+
+    /// <summary>"San Jose City, Nueva Ecija": where every car is kept and every hand-over happens.</summary>
+    public string MeetingCityLabel => Find(MeetingCityId)?.Label ?? "San Jose City, Nueva Ecija";
+
+    /// <summary>Suggested meeting spots in that city (customers can also type another one).</summary>
+    public IReadOnlyList<string> MeetingPoints { get; }
+
+    public PlaceCatalog(IReadOnlyList<Place> places, string meetingCityId = "nueva-ecija/san-jose-city", IReadOnlyList<string>? meetingPoints = null)
     {
         All = places;
         byId = places.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        MeetingCityId = meetingCityId;
+        MeetingPoints = meetingPoints ?? [];
     }
 
     /// <summary>Reads Data/places.json next to the app (copied there by DriveMate.Server.csproj).</summary>
@@ -34,7 +45,7 @@ public class PlaceCatalog
         using var stream = File.OpenRead(path);
         var file = JsonSerializer.Deserialize<PlaceFile>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidOperationException($"{path} is empty.");
-        return new PlaceCatalog(file.Places);
+        return new PlaceCatalog(file.Places, file.MeetingCityId ?? "nueva-ecija/san-jose-city", file.MeetingPoints);
     }
 
     public Place? Find(string? id) => id is not null && byId.TryGetValue(id, out var place) ? place : null;
@@ -51,5 +62,5 @@ public class PlaceCatalog
         return string.Join(", ", new[] { d, place?.Label ?? "" }.Where(s => s.Length > 0));
     }
 
-    private record PlaceFile(List<Place> Places);
+    private record PlaceFile(List<Place> Places, string? MeetingCityId, List<string>? MeetingPoints);
 }

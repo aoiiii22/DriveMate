@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, queryString } from '../api';
-import { addDays, pickupDateTime, returnDateTime, shortDate, toDateInput } from '../format';
+import { addDays, pickupDateTime, shortDate, toDateInput } from '../format';
 import type { CalendarEntry } from '../types';
 import { Ban, ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -41,7 +41,7 @@ export function MonthCalendar({ vehicleId }: { vehicleId: number }) {
     e.preventDefault();
     setError(null);
     try {
-      await api.post(`/owner/vehicles/${vehicleId}/blocks`, { start: pickupDateTime(start), end: returnDateTime(end), reason });
+      await api.post(`/owner/vehicles/${vehicleId}/blocks`, { start: pickupDateTime(start), end: `${end}T18:00:00`, reason });
       setStart(''); setEnd(''); setReason('');
       load();
     } catch (err) {

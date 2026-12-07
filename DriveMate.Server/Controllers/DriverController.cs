@@ -153,7 +153,8 @@ public class DriverController(AppDbContext db, Notifier notifier) : ControllerBa
         var uid = UserId;
         var rows = await db.Bookings.AsNoTracking()
             .Where(b => b.Driver != null && b.Driver.UserId == uid)
-            .Select(b => new EarningRow(b.Status, b.EndDate, b.DriverPayout, b.DriverCost - b.DriverPayout, 0m))
+            .Select(b => new EarningRow(b.Status, b.EndDate, b.DriverPayout, b.DriverCost - b.DriverPayout, 0m,
+                b.Status == BookingStatus.Cancelled && b.DriverPayout > 0))
             .ToListAsync();
         return EarningsCalculator.Summarize(rows, DateTime.Today);
     }

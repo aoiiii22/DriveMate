@@ -10,18 +10,22 @@ import { shortDate, shortDateTime } from '../format';
 import { peso } from '../format';
 import type { AdminVerification, ApplicationStatus, BookingChat, FeaturedCar, PartnerApplication, Promo, SupportThread, VerificationStatus } from '../types';
 import { KpiDashboard } from '../components/KpiDashboard';
+import { CustomerProfilePanel } from '../components/CustomerProfilePanel';
+import { CustomerListPanel } from '../components/CustomerListPanel';
+import { AdminBookingsPanel } from '../components/AdminBookingsPanel';
 import { MessageThread } from '../components/MessageThread';
-import { Car, Eye, Handshake, Headset, MessagesSquare, Search, ShieldCheck, UserCog } from 'lucide-react';
+import { PersonalDetailsPanel } from '../components/PersonalDetailsPanel';
+import { ChartColumn, Car, Eye, Handshake, Headset, MessagesSquare, Search, ShieldCheck, UserCog, UserRoundCheck, UsersRound } from 'lucide-react';
 import { badgeText, useChatBadge } from '../components/shell/useChatBadge';
 import { EmptyState } from '../components/EmptyState';
 
-type AdminTab = 'verifications' | 'partners' | 'chats' | 'promos' | 'featured' | 'kpis';
+type AdminTab = 'verifications' | 'partners' | 'bookings' | 'chats' | 'promos' | 'featured' | 'kpis' | 'customers';
 
 /** Admin: review ID verifications and partner applications, manage promo codes and featured cars. */
 export function AdminPage() {
   usePageTitle('Admin');
-  const [tab, setTab] = useTabParam<AdminTab>(['verifications', 'partners', 'chats', 'promos', 'featured', 'kpis']);
-  const tabs: [AdminTab, string][] = [['verifications', 'ID verifications'], ['partners', 'Partner applications'], ['chats', 'Chats'], ['promos', 'Promo codes'], ['featured', 'Featured cars'], ['kpis', 'KPI dashboard']];
+  const [tab, setTab] = useTabParam<AdminTab>(['verifications', 'partners', 'bookings', 'chats', 'featured', 'kpis', 'customers']); // 'promos' hidden: promo codes are off (code kept below)
+  const tabs: [AdminTab, string][] = [['verifications', 'ID verifications'], ['partners', 'Partner applications'], ['bookings', 'Bookings'], ['chats', 'Chats'], ['featured', 'Featured cars'], ['kpis', 'KPI dashboard'], ['customers', 'Customers']];
   return (
     <main className="page">
       <AdminSummary />
@@ -34,11 +38,37 @@ export function AdminPage() {
       </div>
       {tab === 'verifications' && <VerificationQueue />}
       {tab === 'partners' && <PartnerQueue />}
+      {tab === 'bookings' && <AdminBookingsPanel />}
       {tab === 'chats' && <ChatsPanel />}
       {tab === 'promos' && <PromoManager />}
       {tab === 'featured' && <FeaturedManager />}
       {tab === 'kpis' && <KpiDashboard />}
+      {tab === 'customers' && <CustomersPanel />}
     </main>
+  );
+}
+
+/**
+ * The Customers tab: the customer list (click a name for their personal information) and the survey results
+ * compared with the venture deck. The choice is kept in the URL (?view=survey).
+ */
+function CustomersPanel() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'survey' ? 'survey' : 'list';
+  const show = (next: 'list' | 'survey') =>
+    setParams(next === 'list' ? { tab: 'customers' } : { tab: 'customers', view: 'survey' }, { replace: true });
+  return (
+    <>
+      <div className="toggle mini chat-switch" role="radiogroup" aria-label="Customers view">
+        <button type="button" role="radio" aria-checked={view === 'list'} className={view === 'list' ? 'active' : ''} onClick={() => show('list')}>
+          <UsersRound className="ico" aria-hidden="true" /> Customer list
+        </button>
+        <button type="button" role="radio" aria-checked={view === 'survey'} className={view === 'survey' ? 'active' : ''} onClick={() => show('survey')}>
+          <ChartColumn className="ico" aria-hidden="true" /> Survey vs deck
+        </button>
+      </div>
+      {view === 'list' ? <CustomerListPanel /> : <CustomerProfilePanel />}
+    </>
   );
 }
 
@@ -75,6 +105,8 @@ function ChatsPanel() {
 function BookingChatsInbox() {
   const [chats, setChats] = useState<BookingChat[] | null>(null);
   const [open, setOpen] = useState<BookingChat | null>(null);
+  // Which booking's renter details are shown. Only loaded when the admin clicks (each look is logged).
+  const [renterFor, setRenterFor] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -121,7 +153,12 @@ function BookingChatsInbox() {
           <button type="button" className="link support-back" onClick={() => setOpen(null)}>← All booking chats</button>
           <h2 className="section-title">Booking #{open.bookingId} <span className="muted small-text">· {open.carName} · {shortDate(open.startDate)} – {shortDate(open.endDate)}</span></h2>
           <p className="small-text muted">Customer: <strong>{open.customerName}</strong> · Owner: <strong>{open.ownerName}</strong>{open.driverName && <> · Driver: <strong>{open.driverName}</strong></>}</p>
-          <p className="read-only-note small-text"><Eye className="ico" aria-hidden="true" /> Read only. Opening a booking chat is saved in the activity log.</p>
+          <p className="read-only-note small-text"><Eye className="ico" aria-hidden="true" /> Read only. Opening a booking chat or renter details is saved in the activity log.</p>
+          <button type="button" className="ghost small" aria-expanded={renterFor === open.bookingId}
+            onClick={() => setRenterFor(renterFor === open.bookingId ? null : open.bookingId)}>
+            <UserRoundCheck className="ico" aria-hidden="true" /> {renterFor === open.bookingId ? 'Hide renter details' : 'Renter details'}
+          </button>
+          {renterFor === open.bookingId && <PersonalDetailsPanel path={`/admin/bookings/${open.bookingId}/renter`} />}
           <MessageThread key={open.bookingId} path={`/admin/booking-chats/${open.bookingId}`} readOnly emptyText="No messages in this booking." />
         </section>
       ) : (

@@ -62,6 +62,9 @@ public static class SeedData
             await EnsureDemoExtrasAsync(db);
             await EnsureSuperAdminAsync(userManager);
             await EnsureCarPhotosAsync(db);
+            await EnsureCarGalleriesAndFeaturesAsync(db);
+            await EnsureDemoCustomerDetailsAsync(db, userManager);
+            await EnsureDemoInsuranceAsync(db);
             return;
         }
 
@@ -93,17 +96,18 @@ public static class SeedData
             OwnerId = o.Id, Name = name, Type = type, Seats = seats, Transmission = t, FuelType = f,
             PricePerDay = price, PlateNumber = plate, Location = location, Rating = rating,
             ImageUrl = $"/images/vehicles/{type.ToString().ToLowerInvariant()}.svg",
+            HasInsurance = true, InsuranceParticipationFee = DemoParticipationFee(type),
         };
 
         var vios = V(owner, "Toyota Vios 1.3 XLE", VehicleType.Sedan, 5, Transmission.Automatic, FuelType.Gasoline, 1800, "NBC 1234", "San Jose City, Nueva Ecija", 4.8);
-        var city = V(owner, "Honda City 1.5 V", VehicleType.Sedan, 5, Transmission.Automatic, FuelType.Gasoline, 2000, "NDA 5678", "Science City of Muñoz, Nueva Ecija", 4.7);
+        var city = V(owner, "Honda City 1.5 V", VehicleType.Sedan, 5, Transmission.Automatic, FuelType.Gasoline, 2000, "NDA 5678", "San Jose City, Nueva Ecija", 4.7);
         var mirage = V(owner2, "Mitsubishi Mirage G4 GLX", VehicleType.Sedan, 5, Transmission.Manual, FuelType.Gasoline, 1500, "NFE 2468", "San Jose City, Nueva Ecija", 4.5);
-        var fortuner = V(owner, "Toyota Fortuner 2.4 G", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 2800, "NGH 1357", "Cabanatuan City, Nueva Ecija", 4.9);
-        var montero = V(owner2, "Mitsubishi Montero Sport GLS", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 3000, "NKL 8642", "Talavera, Nueva Ecija", 4.8);
-        var xpander = V(owner, "Mitsubishi Xpander GLS", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Gasoline, 2400, "NJR 4826", "Guimba, Nueva Ecija", 4.6);
-        var everest = V(owner2, "Ford Everest Trend", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 3200, "NMP 9753", "Quezon City, Metro Manila", 4.7);
-        var hiace = V(owner, "Toyota Hiace Commuter", VehicleType.Van, 12, Transmission.Manual, FuelType.Diesel, 3500, "NQR 3141", "Rizal, Nueva Ecija", 4.8);
-        var urvan = V(owner2, "Nissan Urvan NV350", VehicleType.Van, 15, Transmission.Manual, FuelType.Diesel, 3800, "NST 2718", "Pasay City, Metro Manila", 4.6);
+        var fortuner = V(owner, "Toyota Fortuner 2.4 G", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 2800, "NGH 1357", "San Jose City, Nueva Ecija", 4.9);
+        var montero = V(owner2, "Mitsubishi Montero Sport GLS", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 3000, "NKL 8642", "San Jose City, Nueva Ecija", 4.8);
+        var xpander = V(owner, "Mitsubishi Xpander GLS", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Gasoline, 2400, "NJR 4826", "San Jose City, Nueva Ecija", 4.6);
+        var everest = V(owner2, "Ford Everest Trend", VehicleType.SUV, 7, Transmission.Automatic, FuelType.Diesel, 3200, "NMP 9753", "San Jose City, Nueva Ecija", 4.7);
+        var hiace = V(owner, "Toyota Hiace Commuter", VehicleType.Van, 12, Transmission.Manual, FuelType.Diesel, 3500, "NQR 3141", "San Jose City, Nueva Ecija", 4.8);
+        var urvan = V(owner2, "Nissan Urvan NV350", VehicleType.Van, 15, Transmission.Manual, FuelType.Diesel, 3800, "NST 2718", "San Jose City, Nueva Ecija", 4.6);
         db.Vehicles.AddRange(vios, city, mirage, fortuner, montero, xpander, everest, hiace, urvan);
 
         // ---------- Sample bookings for the demo customer (dates relative to today) ----------
@@ -113,7 +117,7 @@ public static class SeedData
                   BookingStatus status, PaymentMethod? pay)
         {
             var start = today.AddDays(startOffset).AddHours(8);  // 8:00 AM pick-up
-            var end = today.AddDays(endOffset).AddHours(18);     // 6:00 PM return
+            var end = today.AddDays(endOffset).AddHours(8);      // 8:00 AM return (a day is 24 hours)
             var q = PricingService.Quote(v.PricePerDay, d?.PricePerDay, start, end);
             return new Booking
             {
@@ -123,7 +127,8 @@ public static class SeedData
                 OwnerPayout = q.OwnerPayout, DriverPayout = q.DriverPayout, PlatformFee = q.PlatformFee,
                 DriverAcceptedAt = d is not null && status != BookingStatus.Cancelled ? DateTime.UtcNow : null,
                 Status = status, PaymentMethod = pay, IsPaid = pay is not null,
-                CreatedAt = DateTime.UtcNow.AddDays(Math.Min(startOffset, 0) - 2),
+                // The unpaid demo booking was "just made" (unpaid bookings expire after 30 minutes).
+                CreatedAt = status == BookingStatus.Pending ? DateTime.UtcNow : DateTime.UtcNow.AddDays(Math.Min(startOffset, 0) - 2),
             };
         }
 
@@ -171,7 +176,85 @@ public static class SeedData
         await EnsureDemoExtrasAsync(db);
         await EnsureSuperAdminAsync(userManager);
         await EnsureCarPhotosAsync(db);
+        await EnsureCarGalleriesAndFeaturesAsync(db);
+        await EnsureDemoCustomerDetailsAsync(db, userManager);
+        await EnsureDemoInsuranceAsync(db);
         logger.LogInformation("Seeding complete.");
+    }
+
+    /// <summary>Extra photos of each demo car after its cover (frontend/public/images/cars, credited on the Photo credits page).</summary>
+    private static readonly Dictionary<string, (string File, string Caption)[]> CarGallery = new()
+    {
+        ["NBC 1234"] = [("toyota-vios-rear", "Rear"), ("toyota-vios-interior", "Dashboard")],
+        ["NDA 5678"] = [("honda-city-rear", "Rear"), ("honda-city-interior", "Dashboard")],
+        ["NFE 2468"] = [("mitsubishi-mirage-g4-front", "Front, another angle"), ("mitsubishi-mirage-g4-rear", "Rear")],
+        ["NGH 1357"] = [("toyota-fortuner-side", "Front, right side"), ("toyota-fortuner-rear", "Rear"), ("toyota-fortuner-interior", "Dashboard")],
+        ["NKL 8642"] = [("mitsubishi-montero-sport-rear", "Rear, right side"), ("mitsubishi-montero-sport-side", "Rear, left side"), ("mitsubishi-montero-sport-interior", "Dashboard")],
+        ["NJR 4826"] = [("mitsubishi-xpander-front", "Front, another angle"), ("mitsubishi-xpander-side", "Front, right side"), ("mitsubishi-xpander-interior", "Dashboard")],
+        ["NMP 9753"] = [("ford-everest-front", "Front, another angle"), ("ford-everest-rear", "Rear")],
+        ["NQR 3141"] = [("toyota-hiace-commuter-front", "Front, another angle"), ("toyota-hiace-commuter-interior", "Dashboard")],
+        ["NST 2718"] = [("nissan-urvan-nv350-front", "Front, another angle"), ("nissan-urvan-nv350-side", "Side")],
+    };
+
+    /// <summary>Realistic details and features of each demo car (Philippine-market specs, rounded).</summary>
+    private static readonly Dictionary<string, (int Year, string Color, decimal? Engine, decimal KmPerLitre, CarFeature[] Features)> CarDetails = new()
+    {
+        ["NBC 1234"] = (2022, "Silver Metallic", 1.3m, 16, [CarFeature.AirConditioning, CarFeature.Bluetooth, CarFeature.UsbCharging,
+            CarFeature.Airbags, CarFeature.Abs, CarFeature.ReverseCamera, CarFeature.TollTag]),
+        ["NDA 5678"] = (2023, "Platinum White Pearl", 1.5m, 17, [CarFeature.AirConditioning, CarFeature.Bluetooth, CarFeature.CarPlayAndroidAuto,
+            CarFeature.UsbCharging, CarFeature.Dashcam, CarFeature.Airbags, CarFeature.Abs, CarFeature.ReverseCamera, CarFeature.TollTag]),
+        ["NFE 2468"] = (2023, "Red Metallic", 1.2m, 20, [CarFeature.AirConditioning, CarFeature.Bluetooth, CarFeature.UsbCharging,
+            CarFeature.Airbags, CarFeature.Abs, CarFeature.TollTag]),
+        ["NGH 1357"] = (2022, "Pearl White", 2.4m, 11, [CarFeature.AirConditioning, CarFeature.ThirdRowSeats, CarFeature.Bluetooth,
+            CarFeature.CarPlayAndroidAuto, CarFeature.UsbCharging, CarFeature.Dashcam, CarFeature.Airbags, CarFeature.Abs,
+            CarFeature.ReverseCamera, CarFeature.ParkingSensors, CarFeature.ChildSeat, CarFeature.RoofRack, CarFeature.LargeTrunk, CarFeature.TollTag]),
+        ["NKL 8642"] = (2024, "Sterling Silver Metallic", 2.4m, 12, [CarFeature.AirConditioning, CarFeature.LeatherSeats, CarFeature.ThirdRowSeats,
+            CarFeature.Bluetooth, CarFeature.CarPlayAndroidAuto, CarFeature.UsbCharging, CarFeature.Gps, CarFeature.Airbags, CarFeature.Abs,
+            CarFeature.ReverseCamera, CarFeature.ParkingSensors, CarFeature.ChildSeat, CarFeature.LargeTrunk, CarFeature.TollTag]),
+        ["NJR 4826"] = (2023, "Red Metallic", 1.5m, 14, [CarFeature.AirConditioning, CarFeature.ThirdRowSeats, CarFeature.Bluetooth,
+            CarFeature.CarPlayAndroidAuto, CarFeature.UsbCharging, CarFeature.Airbags, CarFeature.Abs, CarFeature.ReverseCamera,
+            CarFeature.ChildSeat, CarFeature.PetFriendly, CarFeature.TollTag]),
+        ["NMP 9753"] = (2017, "True Red", 2.2m, 12, [CarFeature.AirConditioning, CarFeature.ThirdRowSeats, CarFeature.Bluetooth,
+            CarFeature.UsbCharging, CarFeature.Gps, CarFeature.Airbags, CarFeature.Abs, CarFeature.ReverseCamera, CarFeature.ParkingSensors,
+            CarFeature.RoofRack, CarFeature.LargeTrunk, CarFeature.PetFriendly, CarFeature.TollTag]),
+        ["NQR 3141"] = (2021, "Silver Mica Metallic", 3.0m, 9, [CarFeature.AirConditioning, CarFeature.UsbCharging, CarFeature.Dashcam,
+            CarFeature.Airbags, CarFeature.Abs, CarFeature.LargeTrunk, CarFeature.TollTag]),
+        ["NST 2718"] = (2019, "White", 2.5m, 10, [CarFeature.AirConditioning, CarFeature.Bluetooth, CarFeature.UsbCharging,
+            CarFeature.Airbags, CarFeature.Abs, CarFeature.ReverseCamera, CarFeature.LargeTrunk, CarFeature.TollTag]),
+    };
+
+    /// <summary>
+    /// Runs at every start (after EnsureCarPhotosAsync): gives demo cars their photo gallery, details and features.
+    /// Only touches what is still untouched: a gallery is added only if the car has no photos or just its stock cover,
+    /// and details/features only while they are all empty. So an owner's own photos and choices are never replaced.
+    /// </summary>
+    private static async Task EnsureCarGalleriesAndFeaturesAsync(AppDbContext db)
+    {
+        var cars = await db.Vehicles.Include(v => v.Photos).Include(v => v.Features)
+            .Where(v => CarPhotos.Keys.Contains(v.PlateNumber)).ToListAsync();
+
+        foreach (var v in cars)
+        {
+            var cover = $"/images/cars/{CarPhotos[v.PlateNumber]}.jpg";
+            var untouched = v.Photos.Count == 0 || (v.Photos.Count == 1 && v.Photos[0].Url == cover);
+            if (untouched)
+            {
+                if (v.Photos.Count == 0) v.Photos.Add(new VehiclePhoto { Url = cover, Position = 0, Caption = "Front" });
+                else v.Photos[0].Caption ??= "Front";
+                var position = 1;
+                foreach (var (file, caption) in CarGallery[v.PlateNumber])
+                    v.Photos.Add(new VehiclePhoto { Url = $"/images/cars/{file}.jpg", Position = position++, Caption = caption });
+                VehicleGallery.SyncCover(v);
+            }
+
+            if (v.Year is null && v.Color is null && v.Features.Count == 0)
+            {
+                var d = CarDetails[v.PlateNumber];
+                (v.Year, v.Color, v.EngineLiters, v.KmPerLitre) = (d.Year, d.Color, d.Engine, d.KmPerLitre);
+                v.Features.AddRange(d.Features.Select(f => new VehicleFeature { Feature = f }));
+            }
+        }
+        await db.SaveChangesAsync();
     }
 
     /// <summary>Real photos of the demo cars (frontend/public/images/cars, credited on the Photo credits page).</summary>
@@ -198,6 +281,22 @@ public static class SeedData
     }
 
     /// <summary>The one demo super admin (has both SuperAdmin and Admin, so the Admin pages work too).</summary>
+    /// <summary>Demo participation fees: what a renter pays towards an insurance claim.</summary>
+    private static decimal DemoParticipationFee(VehicleType type) => type == VehicleType.Sedan ? 3_000m : 5_000m;
+
+    /// <summary>Older demo databases: the demo cars have insurance (so they can still be booked).</summary>
+    private static async Task EnsureDemoInsuranceAsync(AppDbContext db)
+    {
+        var demoPlates = new[] { "NBC 1234", "NDA 5678", "NFE 2468", "NGH 1357", "NKL 8642", "NJR 4826", "NMP 9753", "NQR 3141", "NST 2718" };
+        var cars = await db.Vehicles.Where(v => !v.HasInsurance && demoPlates.Contains(v.PlateNumber)).ToListAsync();
+        foreach (var v in cars)
+        {
+            v.HasInsurance = true;
+            v.InsuranceParticipationFee = DemoParticipationFee(v.Type);
+        }
+        await db.SaveChangesAsync();
+    }
+
     private static async Task EnsureSuperAdminAsync(UserManager<AppUser> userManager)
     {
         const string email = "superadmin@drivemate.local";
@@ -217,15 +316,15 @@ public static class SeedData
             new PromoCode { Code = "ROADTRIP500", Description = "₱500 off trips of ₱5,000 or more", AmountOff = 500, MinSpend = 5000,
                 ValidUntil = DateTime.Today.AddMonths(3), UsageLimit = 100 });
 
-        // A few cars offer delivery; only the Metro Manila cars offer NAIA airport hand-over.
+        // A few cars offer delivery (inside San Jose City). NAIA airport pick-up is turned off.
         var plates = new Dictionary<string, (decimal? Delivery, decimal? Airport)>
         {
-            ["NBC 1234"] = (200, null),  // Vios, San Jose City
-            ["NGH 1357"] = (400, null),  // Fortuner, Cabanatuan City
-            ["NJR 4826"] = (300, null),  // Xpander, Guimba
-            ["NQR 3141"] = (500, null),  // Hiace, Rizal
-            ["NMP 9753"] = (400, 800),   // Everest, Quezon City
-            ["NST 2718"] = (null, 600),  // Urvan, Pasay City
+            ["NBC 1234"] = (200, null),  // Vios
+            ["NGH 1357"] = (400, null),  // Fortuner
+            ["NJR 4826"] = (300, null),  // Xpander
+            ["NQR 3141"] = (500, null),  // Hiace
+            ["NMP 9753"] = (400, null),  // Everest
+            ["NST 2718"] = (null, null), // Urvan
         };
         foreach (var v in await db.Vehicles.Where(v => plates.Keys.Contains(v.PlateNumber)).ToListAsync())
             (v.DeliveryFee, v.AirportFee) = plates[v.PlateNumber];
@@ -236,6 +335,60 @@ public static class SeedData
         foreach (var d in await db.Drivers.Where(d => d.RatingCount == 0 && d.Rating > 0).ToListAsync())
             d.RatingCount = 1;
 
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Both demo customers have filled in their personal details (booking needs them), with a simple initials
+    /// avatar as their photo. Mark matches the venture deck's Customer Profile; Bea answers differently,
+    /// so the admin's "Customer profile" tab shows a real comparison.
+    /// </summary>
+    /// <summary>The deck's persona is 28 (in 2026). Earlier seeds used 1996, which made him 30.</summary>
+    private static readonly DateOnly MarkBirthDate = new(1998, 3, 14), OldMarkBirthDate = new(1996, 3, 14);
+
+    private static async Task EnsureDemoCustomerDetailsAsync(AppDbContext db, UserManager<AppUser> userManager)
+    {
+        (string Email, string Avatar, CustomerProfile Details)[] demo =
+        [
+            ("customer@drivemate.local", "/images/avatars/mark.svg", new CustomerProfile
+            {
+                BirthDate = MarkBirthDate, Address = "123 Maharlika Highway, Brgy. Abar 1st", City = "San Jose City, Nueva Ecija",
+                EmergencyName = "Liza Natividad (mother)", EmergencyPhone = "+63 917 555 0101",
+                Occupation = "Private company employee", HearAbout = "Facebook", Gender = "Male",
+                TripReasons = "Family trip,Out-of-town travel", RentFrequency = "A few times a year", DrivingOption = "Self-drive",
+                CarTypes = "Sedan,SUV", GroupSize = "2–4", DrivingExperience = "More than 5 years", Payment = "GCash",
+            }),
+            ("customer2@drivemate.local", "/images/avatars/bea.svg", new CustomerProfile
+            {
+                BirthDate = new DateOnly(2001, 9, 2), Address = "45 Burgos Street, Brgy. Poblacion", City = "Cabanatuan City, Nueva Ecija",
+                EmergencyName = "Ramon Lim (father)", EmergencyPhone = "+63 925 555 0202",
+                Occupation = "Freelancer", HearAbout = "TikTok", Gender = "Female",
+                TripReasons = "Events,Airport transfer", RentFrequency = "First time", DrivingOption = "With a driver",
+                CarTypes = "Van", GroupSize = "5–7", DrivingExperience = "I don't drive", Payment = "Cash at pick-up",
+            }),
+        ];
+
+        foreach (var (email, avatar, details) in demo)
+        {
+            var user = await userManager.FindByEmailAsync(email);
+            if (user is null) continue;
+            if (string.IsNullOrEmpty(user.ProfilePhotoUrl))
+            {
+                user.ProfilePhotoUrl = avatar;
+                await userManager.UpdateAsync(user);
+            }
+            var existing = await db.CustomerProfiles.FirstOrDefaultAsync(p => p.UserId == user.Id);
+            if (existing is null)
+            {
+                details.UserId = user.Id;
+                db.CustomerProfiles.Add(details);
+            }
+            // Older demo databases: move Mark to the deck's age, unless someone changed his birthday since.
+            else if (existing.BirthDate == OldMarkBirthDate && details.BirthDate == MarkBirthDate)
+            {
+                existing.BirthDate = MarkBirthDate;
+            }
+        }
         await db.SaveChangesAsync();
     }
 

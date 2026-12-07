@@ -6,25 +6,10 @@ import { useAuth } from '../auth';
 import { usePageTitle } from '../lib/usePageTitle';
 import { useToast } from '../toast';
 import type { AuthResponse } from '../types';
+import { squarePhoto } from '../lib/squarePhoto';
 
-const PHOTO_SIDE = 512; // px: a profile picture is shown small, so a small square is enough
-
-/** Crops the middle square of a photo and shrinks it to 512×512 JPEG before uploading. */
-async function squarePhoto(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = Math.min(PHOTO_SIDE, side);
-  canvas.getContext('2d')!.drawImage(bitmap,
-    (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
-  if (!blob) throw new Error('This photo could not be read. Try a JPEG or PNG.');
-  return blob;
-}
-
-/** "/api/files/<id>" → "<id>" */
-const photoIdFromUrl = (url: string | null) => url?.split('/').pop() ?? null;
+/** "/api/files/<id>" → "<id>". Only uploads have an id; the demo accounts' built-in avatars don't. */
+const photoIdFromUrl = (url: string | null) => (url?.startsWith('/api/files/') ? url.split('/').pop() ?? null : null);
 
 /** Account → Profile & password: edit your name, phone and photo, and change your password. */
 export function ProfilePage() {
@@ -54,7 +39,7 @@ export function ProfilePage() {
   if (!user) return null;
   const viewAs = user.impersonatedBy !== null;
   const changed = fullName.trim() !== user.fullName || (phone.trim() || null) !== user.phoneNumber
-    || photoId !== photoIdFromUrl(user.profilePhotoUrl);
+    || photoId !== photoIdFromUrl(user.profilePhotoUrl) || (preview === null) !== (user.profilePhotoUrl === null);
 
   async function choosePhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -79,7 +64,7 @@ export function ProfilePage() {
     setSavingProfile(true);
     setProfileError(null);
     try {
-      const session = await api.put<AuthResponse>('/auth/me', { fullName, phoneNumber: phone.trim() || null, photoId });
+      const session = await api.put<AuthResponse>('/auth/me', { fullName, phoneNumber: phone.trim() || null, photoId, keepPhoto: preview !== null && preview === user?.profilePhotoUrl });
       applySession(session);
       toast('Profile saved.');
     } catch (err) {

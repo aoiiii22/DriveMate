@@ -19,7 +19,13 @@ public record VehicleDetailDto(
     int Id, string Name, VehicleType Type, int Seats, Transmission Transmission, FuelType FuelType,
     decimal PricePerDay, string ImageUrl, string Location, double Rating, string PlateNumber,
     bool IsAvailable, string? Description, string OwnerName, IReadOnlyList<ReviewDto> Reviews, IReadOnlyList<DateRangeDto> BookedDates,
-    int RatingCount, decimal? DeliveryFee, decimal? AirportFee, bool IsFavorite, bool OwnerVerified, bool IsFeatured);
+    int RatingCount, decimal? DeliveryFee, decimal? AirportFee, bool IsFavorite, bool OwnerVerified, bool IsFeatured,
+    IReadOnlyList<VehiclePhotoDto> Photos, IReadOnlyList<CarFeature> Features,
+    int? Year, string? Color, decimal? EngineLiters, decimal? KmPerLitre,
+    bool HasInsurance, decimal? InsuranceParticipationFee);
+
+/// <summary>One gallery photo. The first in a list is the cover.</summary>
+public record VehiclePhotoDto(int Id, string Url, string? Caption);
 
 public record ReviewDto(int Id, int Stars, string? Comment, string CustomerName, DateTime CreatedAt);
 
@@ -47,6 +53,11 @@ public class VehicleQuery : IValidatableObject
 
     /// <summary>Only cars that can be delivered to an address.</summary>
     public bool Delivery { get; set; }
+
+    /// <summary>Only cars with ALL of these features, e.g. ?features=AirConditioning&amp;features=ChildSeat.
+    /// An unknown name gives 400 Bad Request automatically (it can't be turned into a CarFeature).</summary>
+    [MaxLength(10)]
+    public List<CarFeature> Features { get; set; } = [];
 
     /// <summary>Empty = "Recommended" (featured cars first, then cheapest), "price" (cheapest first), "price_desc" or "rating".</summary>
     [RegularExpression("^(price|price_desc|rating)$")]

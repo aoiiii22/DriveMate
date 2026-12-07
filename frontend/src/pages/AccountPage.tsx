@@ -2,7 +2,7 @@ import { usePageTitle } from '../lib/usePageTitle';
 import { Link } from 'react-router';
 import { useAuth } from '../auth';
 import { InstallCard } from '../components/InstallCard';
-import { Briefcase, ChevronRight, Handshake, Headset, Heart, IdCard, LayoutDashboard, LifeBuoy, type LucideIcon, ShieldCheck, Wrench } from 'lucide-react';
+import { Briefcase, ChevronRight, Handshake, Headset, Heart, IdCard, LayoutDashboard, LifeBuoy, type LucideIcon, ShieldCheck, UserRoundCheck, Wrench } from 'lucide-react';
 
 /** "Account" tab: who you are and every place you can go. Mostly for phones, where the top menu is hidden. */
 export function AccountPage({ onLogout }: { onLogout: () => void }) {
@@ -15,6 +15,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
     { to: '/search?favorites=true', icon: Heart, label: 'Favorites', hint: 'Cars you saved' },
   ];
   if (user.role === 'Customer') {
+    links.push({ to: '/account/details', icon: UserRoundCheck, label: 'Your details', hint: 'Needed before your first booking' });
     links.push({ to: '/verify', icon: IdCard, label: 'Verify ID', hint: 'Needed for self-drive' });
     links.push({ to: '/partner', icon: Handshake, label: 'Become a partner', hint: 'List your car or drive for us' });
   }
@@ -22,7 +23,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   links.push({ to: '/help', icon: LifeBuoy, label: 'Help & support', hint: 'FAQ, contact, safety, policies' });
   if (user.role === 'Owner') links.unshift({ to: '/owner', icon: LayoutDashboard, label: 'Owner dashboard', hint: 'Cars, calendar, earnings' });
   if (user.role === 'Driver') links.unshift({ to: '/driver', icon: LayoutDashboard, label: 'Driver dashboard', hint: 'Trips and earnings' });
-  if (user.role === 'Admin' || user.role === 'SuperAdmin') links.unshift({ to: '/admin', icon: Wrench, label: 'Admin', hint: 'Verifications, partners, promos' });
+  if (user.role === 'Admin' || user.role === 'SuperAdmin') links.unshift({ to: '/admin', icon: Wrench, label: 'Admin', hint: 'Verifications, partners, bookings' });
   if (user.role === 'SuperAdmin') links.unshift({ to: '/superadmin', icon: ShieldCheck, label: 'Super admin', hint: 'All accounts, roles, activity log' });
 
   return (

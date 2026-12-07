@@ -1,6 +1,16 @@
 {
   "$comment": "DriveMate place list for the booking form (meeting point, delivery city, destination). Read by the website (frontend/src/places.ts) and the API (Services/PlaceCatalog.cs). Source: PSA Philippine Standard Geographic Code (PSGC), updated for RA 11550 (Maguindanao split, 2022), RA 12000 (Negros Island Region, 2024) and EO 91 (Sulu to Region IX, 2025). Order = dropdown order: San Jose City first (launch area), then A-Z. IDs must never change once bookings use them.",
   "version": "2025-08",
+  "$meetingPoints": "\"Meet the owner\" spots. DriveMate launches in San Jose City, so meeting points are only here. Edit this list freely (names are saved as text on bookings). Customers can also type another place in San Jose City.",
+  "meetingCityId": "nueva-ecija/san-jose-city",
+  "meetingPoints": [
+    "San Jose City Hall",
+    "San Jose City Public Market",
+    "San Jose City bus terminal",
+    "STI College San Jose",
+    "PHINMA Araullo University San Jose Campus",
+    "St. Joseph the Worker Cathedral"
+  ],
   "places": [
     {
       "id": "nueva-ecija/san-jose-city",

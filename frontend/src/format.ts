@@ -18,10 +18,10 @@ export function addDays(d: Date, days: number): Date {
   return copy;
 }
 
-// Like the demo data: pick-up at 8:00 AM, return at 6:00 PM.
+// A rental day is 24 hours: pick-up at 8:00 AM, return by 8:00 AM on the return date.
 // Sent without a time zone, so the server reads it as Philippine local time.
 export const pickupDateTime = (date: string) => `${date}T08:00:00`;
-export const returnDateTime = (date: string) => `${date}T18:00:00`;
+export const returnDateTime = (date: string) => `${date}T08:00:00`;
 
 export const depositLabel: Record<string, string> = {
   None: 'none',
@@ -30,8 +30,42 @@ export const depositLabel: Record<string, string> = {
   Refunded: 'settled',
 };
 
+/**
+ * Deposit handling fee: paying the deposit by GCash, Maya or bank transfer costs the payment company's fee (2.5%),
+ * so the customer pays it. A card only holds the deposit and cash goes to the owner: no fee.
+ * Same as CancellationPolicy.DepositFee on the server.
+ */
+export function depositHandlingFee(method: string | null, deposit: number): number {
+  return method === 'GCash' || method === 'Maya' || method === 'BankTransfer' ? Math.round(deposit * 2.5) / 100 : 0;
+}
+
 export const paymentLabel: Record<string, string> = {
   GCash: 'GCash',
   Card: 'Credit/Debit Card',
   CashOnPickup: 'Cash on pick-up',
+  Maya: 'Maya',
+  BankTransfer: 'Bank transfer (InstaPay)',
 };
+
+/** Deposit status in words. A card deposit is a hold (never charged), so it is "released", not "refunded". */
+export function depositText(b: { depositStatus: string; paymentMethod: string | null }): string {
+  if (b.paymentMethod === 'Card') {
+    if (b.depositStatus === 'Held') return 'held on your card, released after the return check';
+    if (b.depositStatus === 'Refunded') return 'card hold released';
+  }
+  return depositLabel[b.depositStatus] ?? b.depositStatus;
+}
+
+export const chargeLabel: Record<string, string> = {
+  Fuel: 'Fuel top-up',
+  LateReturn: 'Late return',
+  Cleaning: 'Cleaning',
+  TollsParking: 'Tolls and parking',
+  Damage: 'Damage',
+  Other: 'Other',
+};
+
+/** "Fuel top-up ₱500, Cleaning ₱300" */
+export function chargesText(charges: { kind: string; amount: number }[] | null | undefined): string {
+  return (charges ?? []).map((c) => `${chargeLabel[c.kind] ?? c.kind} ${peso(c.amount)}`).join(', ');
+}

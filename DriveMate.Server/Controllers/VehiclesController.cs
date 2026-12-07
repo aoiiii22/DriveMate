@@ -24,7 +24,8 @@ public class VehiclesController(AppDbContext db) : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<VehicleSummaryDto>>> GetVehicles([FromQuery] VehicleQuery query)
     {
-        var vehicles = db.Vehicles.AsNoTracking().Where(v => v.IsAvailable);
+        // Only cars with confirmed insurance can be booked, so only they are shown.
+        var vehicles = db.Vehicles.AsNoTracking().Where(v => v.IsAvailable && v.HasInsurance);
         var nowUtc = DateTime.UtcNow;
         // The search is public, but if a token was sent we know who it is (for the ♥ hearts).
         var uid = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
@@ -37,6 +38,9 @@ public class VehiclesController(AppDbContext db) : ControllerBase
         if (query.Transmission is { } t) vehicles = vehicles.Where(v => v.Transmission == t);
         if (query.FuelType is { } fuel) vehicles = vehicles.Where(v => v.FuelType == fuel);
         if (query.MaxPrice is { } max) vehicles = vehicles.Where(v => v.PricePerDay <= max);
+        // One condition per feature, so a car must have ALL the ticked features.
+        foreach (var feature in query.Features.Distinct())
+            vehicles = vehicles.Where(v => v.Features.Any(f => f.Feature == feature));
         if (!string.IsNullOrWhiteSpace(query.Location))
             vehicles = vehicles.Where(v => EF.Functions.Like(v.Location, $"%{query.Location.Trim()}%"));
 
@@ -111,7 +115,11 @@ public class VehiclesController(AppDbContext db) : ControllerBase
                 // Verified owner: an admin approved their owner application or their ID (written out so EF Core can turn it into SQL).
                 db.PartnerApplications.Any(a => a.UserId == v.OwnerId && a.Type == PartnerType.Owner && a.Status == ApplicationStatus.Approved)
                     || db.UserVerifications.Any(u => u.UserId == v.OwnerId && u.Status == VerificationStatus.Approved),
-                v.FeaturedUntil != null && v.FeaturedUntil > DateTime.UtcNow))
+                v.FeaturedUntil != null && v.FeaturedUntil > DateTime.UtcNow,
+                v.Photos.OrderBy(p => p.Position).Select(p => new VehiclePhotoDto(p.Id, p.Url, p.Caption)).ToList(),
+                v.Features.OrderBy(f => f.Feature).Select(f => f.Feature).ToList(),
+                v.Year, v.Color, v.EngineLiters, v.KmPerLitre,
+                v.HasInsurance, v.InsuranceParticipationFee))
             .FirstOrDefaultAsync();
 
         if (vehicle is null) return NotFound(); // NotFound() → HTTP 404

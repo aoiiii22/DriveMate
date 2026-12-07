@@ -29,7 +29,7 @@ export function AboutPage() {
           <><strong>Car listings with real availability.</strong> See which sedans, SUVs and vans are free on your dates.</>,
           <><strong>Self-drive or with a driver.</strong> Choose on the same car page; drivers are verified too.</>,
           <><strong>Verified owners and renters.</strong> Our team checks owners before they list and renters before they drive.</>,
-          <><strong>Secure booking.</strong> The full price is calculated by DriveMate and shown before you pay; photo check-ins protect both sides.</>,
+          <><strong>Secure booking.</strong> The full price is calculated by DriveMate and shown before you pay, and a refundable deposit protects both sides.</>,
           <><strong>Reviews.</strong> Renters rate the car and driver after every trip.</>,
         ]} />
         <p className="text-sm text-muted-foreground">Planned: GPS and map tracking, and a mobile app (you can already install this website on your phone).</p>
@@ -46,8 +46,9 @@ export function AboutPage() {
       </Section>
       <Section title="Where we are">
         <p>
-          We're starting in <strong>{venture.launchArea}</strong> and nearby towns such as Muñoz, Cabanatuan, Guimba,
-          Talavera and Rizal, then growing to other cities and tourist spots.
+          We're starting in <strong>{venture.launchArea}</strong>: cars are picked up or delivered there, and your trip can go
+          anywhere. Nearby towns such as Muñoz, Cabanatuan, Guimba, Talavera and Rizal come next, then other cities and
+          tourist spots.
         </p>
       </Section>
       <Section title="Who we are">
@@ -82,10 +83,9 @@ export function AboutPage() {
 const steps = [
   { icon: Search, title: 'Search', text: 'Pick your dates, city and car type. Filter by seats, transmission, price and rating.' },
   { icon: IdCard, title: 'Verify your ID', text: 'Upload your driver\'s licence and a government ID once. Our team approves it, usually within a day.' },
-  { icon: ShieldCheck, title: 'Choose protection', text: 'Basic is included; Standard and Premium lower what you pay if the car is damaged.' },
-  { icon: CreditCard, title: 'Book and pay', text: 'Accept the rental agreement and pay by GCash, card, or cash at pick-up.' },
-  { icon: Camera, title: 'Check in with photos', text: 'On pick-up day, take 5 photos plus the odometer and fuel level. This starts your trip.' },
-  { icon: KeyRound, title: 'Drive and return', text: 'Return the car on time with the same fuel. Check out with photos to complete the trip.' },
+  { icon: CreditCard, title: 'Book and pay', text: 'Accept the rental agreement and pay by GCash, Maya, bank transfer, card, or cash at pick-up.' },
+  { icon: Camera, title: 'Start your trip', text: 'On pick-up day, check the car with the owner, then tap Start trip.' },
+  { icon: KeyRound, title: 'Drive and return', text: 'Return the car on time with the same fuel, then tap Return vehicle to complete the trip.' },
   { icon: Star, title: 'Review', text: 'Rate the car (and your driver) to help the next renter.' },
 ];
 
@@ -118,10 +118,9 @@ export function HowItWorksPage() {
         <Bullets items={[
           'Car price per day × number of days (minimum 1 day).',
           'Driver price per day × days, if you booked a driver.',
-          'Protection plan: Basic free, Standard ₱250/day, Premium ₱450/day.',
-          'Delivery or NAIA airport hand-over fee, if the owner offers it and you choose it.',
+          'Out-of-town fee for driver trips outside Nueva Ecija: ₱500 per day. All of it goes to the driver for meals and lodging.',
+          'Delivery fee (within San Jose City), if the owner offers it and you choose it.',
           'Long-rental discount on the car price: 10% off for 7+ days, 25% off for 28+ days.',
-          'Promo codes are applied to the total.',
         ]} />
         <p>The <strong>security deposit</strong> is separate from the total and refundable. See the <TextLink to="/cancellation">cancellation policy</TextLink>.</p>
       </Section>
@@ -129,7 +128,7 @@ export function HowItWorksPage() {
         <p>
           <TextLink to="/partner/owner">List your car</TextLink> or <TextLink to="/partner/drive">apply as a driver</TextLink>.
           After our team approves you, your dashboard shows your bookings, a calendar to block dates, and your earnings.
-          DriveMate keeps a 15% service fee on the car and driver price; owners keep 100% of delivery and airport fees.
+          DriveMate keeps a 15% service fee on the car and driver price; owners keep 100% of delivery fees.
         </p>
       </Section>
     </InfoLayout>
@@ -141,23 +140,27 @@ const faqs: { group: string; items: [string, ReactNode][] }[] = [
     group: 'Booking',
     items: [
       ['Do I need an account to search?', 'No. Anyone can search and see prices. You need an account to book.'],
-      ['How is a "day" counted?', 'Days are calendar days between pick-up and return, with a minimum of 1. Pick-up is from 8:00 AM and return by 6:00 PM unless you agree otherwise with the owner.'],
+      ['How is a "day" counted?', 'A day is 24 hours, with a minimum of 1. Pick up at 8:00 AM and return by 8:00 AM on your return date. Each hour late costs 10% of a day (up to a full day), taken from your deposit.'],
       ['Can I book a car with a driver?', 'Yes. Turn on "With driver" on the car page and choose from the drivers who are free on your dates.'],
-      ['Are there discounts for long trips?', '10% off the car price for 7 days or more, and 25% off for 28 days or more. Promo codes can be added at checkout.'],
+      ['Are there discounts for long trips?', '10% off the car price for 7 days or more, and 25% off for 28 days or more.'],
     ],
   },
   {
     group: 'Payment and deposit',
     items: [
-      ['How can I pay?', 'GCash, card, or cash at pick-up. In this demo, payments are simulated and no real money moves.'],
+      ['How can I pay?', 'GCash, Maya, bank transfer (InstaPay), card, or cash at pick-up. Online methods pay the rental when you book; with a card the deposit is only held, not charged. With cash, you pay the DriveMate booking fee online when you book and the rest to the owner at pick-up. Paying the deposit by GCash, Maya or bank transfer adds a deposit handling fee (2.5% of the deposit, which the payment company charges); it is not refunded. A card hold or cash has no such fee. Pay within 30 minutes of booking or the car is released. In this demo, payments are simulated and no real money moves.'],
+      ['When do I get my deposit back?', 'After the return check. The owner can keep part of it only for listed charges (fuel top-up, late return, cleaning, tolls and parking, or damage), and you see each charge with its amount. If the owner does not settle it within 3 days of the return, it is refunded to you automatically (minus any late return charge). A card hold is simply released.'],
       ['What is the security deposit?', <>A refundable amount (₱3,000 self-drive, ₱1,000 with a driver) held during your trip. It's returned after the return check, minus any agreed charges like missing fuel. It is not part of your total.</>],
+      ['What if the car gets damaged?', 'Every car on DriveMate has comprehensive insurance. If it is damaged on your trip, you pay at most the insurance participation fee shown on the car page; the insurance covers the rest.'],
       ['Why is there a service fee?', 'DriveMate keeps 15% of the car and driver price to run the platform, verify members and provide support. It is already included in the price you see.'],
     ],
   },
   {
     group: 'Cancellations and changes',
     items: [
-      ['Can I cancel?', <>Yes, for free, any time before the trip starts. Paid amounts and the deposit are refunded. See the <TextLink to="/cancellation">cancellation policy</TextLink>.</>],
+      ['Can I cancel?', <>Yes. It's free until 48 hours before pick-up (only the 2.5% payment fee is kept). After that, 50% of the car and driver price is kept (for cash bookings, the booking fee). The deposit is always refunded. See the <TextLink to="/cancellation">cancellation policy</TextLink>.</>],
+      ['What if I do not show up?', 'If the trip has not started 6 hours after the pick-up time, it counts as a late cancellation: 50% of the car and driver price is kept and the deposit is refunded.'],
+      ['What if the owner cancels?', 'You get a full refund, including the deposit and every fee, and you see the reason the owner gave. The owner pays a ₱500 penalty plus the payment fee.'],
       ['What if my driver declines?', 'We automatically find another free driver at the same or lower rate, so your price never changes. If no one is free, the booking is cancelled and refunded.'],
     ],
   },
@@ -172,8 +175,8 @@ const faqs: { group: string; items: [string, ReactNode][] }[] = [
   {
     group: 'Owners and drivers',
     items: [
-      ['How do I list my car?', <>Apply on the <TextLink to="/partner/owner">List your car</TextLink> page. After approval, add your car, a photo and your price in the owner dashboard.</>],
-      ['How much do I earn?', 'Owners get 85% of the car price plus 100% of delivery and airport fees. Drivers get 85% of their daily rate.'],
+      ['How do I list my car?', <>Apply on the <TextLink to="/partner/owner">List your car</TextLink> page. After approval, add your car, a photo and your price in the owner dashboard. Confirm the car has comprehensive insurance and enter its participation fee, or customers cannot book it.</>],
+      ['How much do I earn?', 'Owners get 85% of the car price plus 100% of delivery fees. Drivers get 85% of their daily rate.'],
       ['Can I block dates?', 'Yes. Owners can block dates on each car\'s calendar; blocked dates can\'t be booked.'],
     ],
   },
@@ -249,7 +252,7 @@ export function SafetyPage() {
       </Section>
       <Section title="At pick-up">
         <Bullets items={[
-          'Walk around the car with the owner and take all five check-in photos, plus the odometer and fuel gauge.',
+          'Walk around the car with the owner and agree on any existing scratches and the fuel level before you tap Start trip.',
           'Photograph any existing scratch or dent up close and mention it in the notes.',
           'Check the tyres, lights, wipers, seatbelts and the spare tyre before leaving.',
           'Make sure the OR/CR (registration papers) are in the car.',
@@ -286,22 +289,23 @@ export function CancellationPage() {
     <InfoLayout title="Cancellation policy" intro="Plans change. Here's exactly what happens when a booking is cancelled." updated={legalUpdated}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-primary/30 bg-accent p-4">
-          <p className="font-semibold text-primary">Before the trip starts</p>
-          <p className="mt-1 text-sm">Free cancellation. Anything you paid online and your security deposit are refunded in full.</p>
+          <p className="font-semibold text-primary">48 hours or more before pick-up</p>
+          <p className="mt-1 text-sm">Free cancellation. Anything you paid online and your security deposit are refunded, except the payment company&apos;s fee (2.5% of what you paid online), which they don&apos;t give back. The deposit handling fee is not refunded either.</p>
         </div>
         <div className="rounded-xl border bg-card p-4">
-          <p className="font-semibold">After the pick-up time</p>
-          <p className="mt-1 text-sm text-muted-foreground">The booking can no longer be cancelled in the app. Contact the owner through the booking chat or email support.</p>
+          <p className="font-semibold">Less than 48 hours before pick-up</p>
+          <p className="mt-1 text-sm text-muted-foreground">50% of the car and driver price is kept and paid to the owner and driver for the days they held for you. Delivery and out-of-town fees and the deposit are refunded. For cash bookings, only the booking fee is kept.</p>
         </div>
       </div>
+      <p className="mt-3 text-sm text-muted-foreground">After the pick-up time the booking can no longer be cancelled in the app. Contact the owner through the booking chat or email support. Unpaid bookings are cancelled automatically 30 minutes after booking, at no cost.</p>
       <Section title="How to cancel">
         <p>Go to <TextLink to="/trips">My trips</TextLink>, open the upcoming booking and choose <strong>Cancel booking</strong>. The owner (and driver) are notified straight away.</p>
       </Section>
       <Section title="Refunds">
         <Bullets items={[
-          <><strong>GCash or card:</strong> the rental total and the deposit are refunded to the same account.</>,
-          <><strong>Cash on pick-up:</strong> nothing was paid yet, so nothing is charged.</>,
-          <><strong>Promo codes:</strong> a code used on a cancelled booking is not given back.</>,
+          <><strong>GCash, Maya or bank transfer:</strong> the rental total and the deposit are refunded to the same account.</>,
+          <><strong>Card:</strong> the rental is refunded to the card and the deposit hold is released.</>,
+          <><strong>Cash on pick-up:</strong> the booking fee paid online is refunded (minus the 2.5% payment fee) if you cancel 48 hours or more before pick-up.</>,
           'In this demo version payments are simulated, so refunds are shown in the app but no real money moves.',
         ]} />
       </Section>
@@ -322,14 +326,15 @@ export function CancellationPage() {
   );
 }
 
-export function TermsPage() {
+/** bare: just the text, for reading inside the booking form. */
+export function TermsPage({ bare = false }: { bare?: boolean }) {
   const [agreement, setAgreement] = useState<Agreement | null>(null);
   useEffect(() => {
     api.get<Agreement>('/bookings/agreement').then(setAgreement).catch(() => setAgreement(null));
   }, []);
 
   return (
-    <InfoLayout title="Terms of Service" intro="The rules for using DriveMate. Please read them before you book, list a car or drive." updated={legalUpdated}>
+    <InfoLayout bare={bare} title="Terms of Service" intro="The rules for using DriveMate. Please read them before you book, list a car or drive." updated={legalUpdated}>
       <Section title="1. About these terms">
         <p>These terms are an agreement between you and DriveMate. By creating an account or using the site you accept them. DriveMate is a student project; bookings and payments on this website are simulated.</p>
       </Section>
@@ -364,7 +369,7 @@ export function TermsPage() {
         <Bullets items={[
           'Owners must list only cars they are allowed to rent out, with true details and a valid registration.',
           'Drivers must hold a valid professional licence and follow traffic laws.',
-          'DriveMate keeps 15% of the car and driver price. Owners keep 100% of delivery and airport fees.',
+          'DriveMate keeps 15% of the car and driver price. Owners keep 100% of delivery fees.',
           'Deposit deductions need a written reason and must match the trip photos.',
         ]} />
       </Section>
@@ -380,7 +385,7 @@ export function TermsPage() {
         <p>Reviews must be honest and about the trip. We may remove reviews that are abusive, off-topic or contain personal information.</p>
       </Section>
       <Section title="9. Liability">
-        <p>Damage to a car during a trip is covered up to the liability of the protection plan you chose (Basic ₱20,000, Standard ₱5,000, Premium ₱0). Traffic fines, tolls and parking are the renter's responsibility. Nothing in these terms limits rights you have under Philippine consumer law (Republic Act 7394).</p>
+        <p>Damage to a car during a trip is the renter's responsibility and may be deducted from the security deposit. Traffic fines, tolls and parking are the renter's responsibility. Nothing in these terms limits rights you have under Philippine consumer law (Republic Act 7394).</p>
       </Section>
       <Section title="10. Changes and contact">
         <p>We may update these terms; the date at the top shows the latest version. Questions: <TextLink to="/help">Contact & support</TextLink>. These terms are governed by the laws of the Republic of the Philippines.</p>
@@ -389,9 +394,11 @@ export function TermsPage() {
   );
 }
 
-export function PrivacyPage() {
+/** bare: just the text, for reading inside the booking form. */
+export function PrivacyPage({ bare = false }: { bare?: boolean }) {
   return (
     <InfoLayout
+      bare={bare}
       title="Privacy Policy"
       intro="How DriveMate collects, uses and protects your personal data, following the Data Privacy Act of 2012 (Republic Act 10173)."
       updated={legalUpdated}
@@ -403,7 +410,7 @@ export function PrivacyPage() {
         <Bullets items={[
           <><strong>Account:</strong> full name, email, phone number, password (stored only as a secure hash, never readable).</>,
           <><strong>Verification:</strong> driver's licence number and expiry, photos of your licence and a government ID.</>,
-          <><strong>Bookings:</strong> dates, pick-up and destination, chosen car, driver and protection plan, payment method, agreement acceptance.</>,
+          <><strong>Bookings:</strong> dates, pick-up and destination, chosen car, driver, payment method, agreement acceptance.</>,
           <><strong>Trips:</strong> pick-up and return photos of the car, odometer, fuel level and notes.</>,
           <><strong>Communication:</strong> booking chat messages, reviews and notifications.</>,
           <><strong>Owners and drivers:</strong> car details and plate number, driver's licence number, experience and earnings.</>,

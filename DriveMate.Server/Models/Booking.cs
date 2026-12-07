@@ -75,10 +75,30 @@ public class Booking
     [MaxLength(500)]
     public string? DepositNote { get; set; }
     public DateTime? DepositSettledAt { get; set; }
+    /// <summary>Each thing the deposit was kept for (fuel, late return...). Adds up to DepositDeduction. Saved as JSON.</summary>
+    public List<DepositCharge> DepositCharges { get; set; } = [];
 
     /// <summary>Why it was cancelled, shown to the customer (e.g. "No driver available").</summary>
     [MaxLength(300)]
     public string? CancellationReason { get; set; }
+
+    /// <summary>Kept from the customer for a late cancellation (see CancellationPolicy). 0 = fully refunded.</summary>
+    public decimal CancellationFee { get; set; }
+
+    /// <summary>When it was cancelled (by anyone).</summary>
+    public DateTime? CancelledAt { get; set; }
+
+    /// <summary>The owner cancelled a paid booking: the lost payment fee + ₱500, taken from their earnings.</summary>
+    public decimal OwnerPenalty { get; set; }
+
+    /// <summary>Deposit handling fee paid with an online deposit (see CancellationPolicy.DepositFee).</summary>
+    public decimal DepositFee { get; set; }
+
+    /// <summary>When the owner or driver confirmed the car is back (local time, like StartDate/EndDate).</summary>
+    public DateTime? ReturnedAt { get; set; }
+
+    /// <summary>Worked out at return: 10% of the daily rate per started hour late (see PricingService.LateReturnFee).</summary>
+    public decimal LateReturnFee { get; set; }
 
     public List<DriverDecline> DriverDeclines { get; set; } = [];
 
@@ -94,6 +114,9 @@ public class Booking
     public HandoverType Handover { get; set; } = HandoverType.OwnerLocation;
     public decimal DeliveryFee { get; set; }
 
+    /// <summary>Driver trips outside Nueva Ecija: ₱/day × days for the driver's meals and lodging (all goes to the driver).</summary>
+    public decimal OutOfTownFee { get; set; }
+
     public List<Message> Messages { get; set; } = [];
 
     public BookingStatus Status { get; set; } = BookingStatus.Pending;
@@ -104,4 +127,21 @@ public class Booking
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public Review? Review { get; set; }
+}
+
+/// <summary>One line kept from the deposit at return, e.g. Fuel ₱500.</summary>
+public class DepositCharge
+{
+    public DepositChargeKind Kind { get; set; }
+    public decimal Amount { get; set; }
+
+    public static string Label(DepositChargeKind kind) => kind switch
+    {
+        DepositChargeKind.Fuel => "Fuel top-up",
+        DepositChargeKind.LateReturn => "Late return",
+        DepositChargeKind.Cleaning => "Cleaning",
+        DepositChargeKind.TollsParking => "Tolls and parking",
+        DepositChargeKind.Damage => "Damage",
+        _ => "Other",
+    };
 }

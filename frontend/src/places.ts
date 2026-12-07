@@ -15,6 +15,10 @@ export interface Place {
 /** All places, already in dropdown order: San Jose City (launch area) first, then A-Z. */
 export const places = data.places as Place[];
 
+/** "Meet the owner" happens only in this city (San Jose City, the launch area), at one of these spots or another typed place. */
+export const meetingCityId: string = data.meetingCityId;
+export const meetingPoints: string[] = data.meetingPoints;
+
 const byId = new Map(places.map((p) => [p.id, p]));
 export const findPlace = (id: string | null | undefined): Place | undefined => (id ? byId.get(id) : undefined);
 

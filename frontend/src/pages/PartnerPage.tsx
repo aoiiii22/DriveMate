@@ -29,7 +29,7 @@ const content: Record<Kind, {
     why: [
       { title: 'Set your own rate', text: 'You choose your daily rate when you apply, anywhere from ₱100 to ₱20,000.' },
       { title: 'Keep 85%', text: 'You keep 85% of every booking. Your payout is fixed when the booking is made, so there are no surprises.' },
-      { title: 'Everything in one app', text: 'Bookings, check-in photos, messages and your earnings live in your driver dashboard.' },
+      { title: 'Everything in one app', text: 'Bookings, messages and your earnings live in your driver dashboard.' },
     ],
     steps: [
       'Create a DriveMate account or log in.',
@@ -44,14 +44,14 @@ const content: Record<Kind, {
       'A DriveMate account, ideally with your government ID verified',
     ],
     faqs: [
-      { q: 'How much do I keep from each booking?', a: 'You keep 85% of every booking. DriveMate pays for promo codes, so your payout does not drop when a customer uses one.' },
+      { q: 'How much do I keep from each booking?', a: 'You keep 85% of every booking.' },
       { q: 'What happens after I am approved?', a: 'Your account gets the Driver role and a driver dashboard where you manage your bookings and see your earnings.' },
       { q: 'What if my application is rejected?', a: 'You will see the reason on this page, so you know what to fix.' },
     ],
     cta: 'Start your journey as a driver-partner.',
     benefits: [
       { title: 'Take control of your earnings', bullets: ['Choose your own daily rate when you apply', 'Keep 85% of every booking', 'Your payout is fixed when the booking is made'] },
-      { title: 'Everything in one place', bullets: ['See your bookings and message customers', 'Take check-in photos at hand-over', 'Get notified about new bookings and track your earnings'] },
+      { title: 'Everything in one place', bullets: ['See your bookings and message customers', 'Start the trip with one tap at hand-over', 'Get notified about new bookings and track your earnings'] },
     ],
     photo: '/images/cars/toyota-hiace-commuter.jpg', photoAlt: 'A Toyota HiAce van ready for passengers',
     band: '/images/cars/toyota-vios.jpg', bandAlt: 'A Toyota Vios sedan',
@@ -60,7 +60,7 @@ const content: Record<Kind, {
     type: 'Owner',
     eyebrow: 'Car owner',
     title: 'Turn your car into income',
-    intro: 'List your car for trusted renters. You keep 85% of every booking, and photo check-ins protect your car.',
+    intro: 'List your car for trusted renters. You keep 85% of every booking, and a refundable deposit protects your car.',
     why: [
       { title: 'Keep 85%', text: 'You keep 85% of every booking. Your payout is fixed when the booking is made.' },
       { title: 'Verified renters', text: 'Renters upload a licence and ID that an admin approves before they can self-drive.' },
@@ -79,7 +79,7 @@ const content: Record<Kind, {
       'A DriveMate account, ideally with your government ID verified',
     ],
     faqs: [
-      { q: 'How much do I keep from each booking?', a: 'You keep 85% of every booking. DriveMate pays for promo codes, so your payout does not drop when a renter uses one.' },
+      { q: 'How much do I keep from each booking?', a: 'You keep 85% of every booking.' },
       { q: 'What if my car is damaged?', a: 'Renters pay a refundable security deposit. After the return you can keep part of it, with a reason.' },
       { q: 'Can I block dates when I need the car?', a: 'Yes. Your owner dashboard has a calendar where you block dates. Blocked dates cannot be booked.' },
     ],

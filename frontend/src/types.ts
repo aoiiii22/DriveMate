@@ -5,12 +5,39 @@ export type VehicleType = 'Sedan' | 'SUV' | 'Van' | 'Motorcycle';
 export type Transmission = 'Automatic' | 'Manual';
 export type FuelType = 'Gasoline' | 'Diesel' | 'Hybrid' | 'Electric';
 export type BookingStatus = 'Pending' | 'Confirmed' | 'Ongoing' | 'Completed' | 'Cancelled';
-export type PaymentMethod = 'GCash' | 'Card' | 'CashOnPickup';
+export type PaymentMethod = 'GCash' | 'Card' | 'CashOnPickup' | 'Maya' | 'BankTransfer';
+export type DepositChargeKind = 'Fuel' | 'LateReturn' | 'Cleaning' | 'TollsParking' | 'Damage' | 'Other';
+/** One thing kept from the deposit at return. */
+export interface DepositCharge { kind: DepositChargeKind; amount: number }
 export type ProtectionPlan = 'Basic' | 'Standard' | 'Premium';
 export type DepositStatus = 'None' | 'Unpaid' | 'Held' | 'Refunded';
 export type VerificationStatus = 'Pending' | 'Approved' | 'Rejected';
 export type InspectionStage = 'PickUp' | 'Return';
 export type PhotoAngle = 'Front' | 'Back' | 'Left' | 'Right' | 'Dashboard' | 'Interior' | 'Damage';
+
+/** The fixed list of car features (C# enum CarFeature). Labels, icons and groups are in features.ts. */
+export type CarFeature =
+  | 'AirConditioning' | 'LeatherSeats' | 'Sunroof' | 'ThirdRowSeats'
+  | 'Bluetooth' | 'CarPlayAndroidAuto' | 'UsbCharging' | 'Dashcam' | 'Gps'
+  | 'Airbags' | 'Abs' | 'ReverseCamera' | 'ParkingSensors' | 'ChildSeat'
+  | 'RoofRack' | 'LargeTrunk' | 'PetFriendly' | 'TollTag';
+
+/** One gallery photo. The first in a list is the cover. */
+export interface VehiclePhoto {
+  id: number;
+  url: string;
+  caption: string | null;
+}
+
+/** Details and features shared by the car page and the owner's "My cars" list. */
+export interface VehicleSpecs {
+  photos: VehiclePhoto[];
+  features: CarFeature[];
+  year: number | null;
+  color: string | null;
+  engineLiters: number | null;
+  kmPerLitre: number | null;
+}
 
 export interface ProtectionPlanInfo {
   plan: ProtectionPlan;
@@ -33,6 +60,83 @@ export interface MyVerification {
   idPhotoId: string | null;
   rejectionReason: string | null;
   submittedAt: string | null;
+}
+
+/** One "About you" question (deck basics + how they rent on DriveMate). */
+export interface ProfileQuestion {
+  key: string;
+  label: string;
+  multi: boolean;
+  options: string[];
+}
+
+/** GET /api/me/details: personal details needed before booking. */
+export interface MyDetails {
+  phoneNumber: string | null;
+  profilePhotoUrl: string | null;
+  birthDate: string | null; // "yyyy-mm-dd"
+  address: string | null;
+  city: string | null;
+  emergencyName: string | null;
+  emergencyPhone: string | null;
+  answers: Record<string, string[]>;
+  questions: ProfileQuestion[];
+  missing: string[];
+  isComplete: boolean;
+}
+
+/** An admin's view of one customer's personal details (GET /api/admin/bookings/{id}/renter or /api/admin/customers/{id}). */
+export interface PersonalDetails {
+  userId: string;
+  fullName: string;
+  email: string;
+  phoneNumber: string | null;
+  profilePhotoUrl: string | null;
+  birthDate: string | null;
+  age: number | null;
+  address: string | null;
+  city: string | null;
+  emergencyName: string | null;
+  emergencyPhone: string | null;
+  isComplete: boolean;
+  /** Their ID verification (licence + government ID), or null if they never sent one. */
+  ids: {
+    status: VerificationStatus;
+    licenseNumber: string;
+    licenseExpiry: string;
+    licensePhotoId: string | null;
+    idPhotoId: string | null;
+    submittedAt: string;
+    reviewedAt: string | null;
+    rejectionReason: string | null;
+  } | null;
+}
+
+/** One row in the admin customer list (GET /api/admin/customers). */
+export interface CustomerListItem {
+  userId: string;
+  fullName: string;
+  profilePhotoUrl: string | null;
+  city: string | null;
+  detailsComplete: boolean;
+  bookings: number;
+}
+
+/** GET /api/admin/customer-profile: real customers' answers next to the deck's target. */
+export interface CustomerProfileStats {
+  responses: number;
+  fullMatches: number;
+  ageGroups: { option: string; count: number }[];
+  questions: {
+    key: string;
+    label: string;
+    multi: boolean;
+    target: string[];
+    answered: number;
+    matchCount: number;
+    topAnswer: string | null;
+    counts: { option: string; count: number }[];
+  }[];
 }
 
 export interface AdminVerification {
@@ -130,7 +234,7 @@ export interface Review {
   createdAt: string;
 }
 
-export interface VehicleDetail extends Omit<VehicleSummary, 'reviewCount' | 'offersDelivery' | 'offersAirport'> {
+export interface VehicleDetail extends Omit<VehicleSummary, 'reviewCount' | 'offersDelivery' | 'offersAirport'>, VehicleSpecs {
   ratingCount: number;
   deliveryFee: number | null;
   airportFee: number | null;
@@ -140,6 +244,9 @@ export interface VehicleDetail extends Omit<VehicleSummary, 'reviewCount' | 'off
   reviews: Review[];
   bookedDates: { start: string; end: string }[];
   description: string | null;
+  /** The owner confirmed comprehensive insurance; the renter pays up to the participation fee for damage. */
+  hasInsurance: boolean;
+  insuranceParticipationFee: number | null;
 }
 
 export interface Driver {
@@ -174,14 +281,11 @@ export interface Quote {
   longRentalDiscount: number;
   longRentalRate: number;
   driverCost: number;
-  protectionCost: number;
+  /** Extra per day for driver trips outside Nueva Ecija (all goes to the driver). */
+  outOfTownFee: number;
   deliveryFee: number;
   subtotal: number;
-  promoCode: string | null;
-  promoDiscount: number;
-  promoError: string | null;
   total: number;
-  plan: ProtectionPlan;
   securityDeposit: number;
 }
 
@@ -227,6 +331,18 @@ export interface Booking {
   deliveryFee: number;
   canReview: boolean;
   reviewStars: number | null;
+  outOfTownFee: number;
+  depositCharges: DepositCharge[];
+  /** DriveMate's 15%. For cash bookings this part is paid online when booking. */
+  bookingFee: number;
+  /** Unpaid bookings: pay before this time (UTC) or the car is released. */
+  payBy: string | null;
+  /** What would be kept if cancelled right now (0 = free). */
+  cancelFeeNow: number;
+  /** What was kept for a late cancellation. */
+  cancellationFee: number;
+  /** Deposit handling fee paid with an online deposit (not refunded). */
+  depositFee: number;
 }
 
 /** The few booking fields the check-in screen needs (customer, owner and driver views all have them). */
@@ -239,7 +355,7 @@ export interface InspectionTarget {
 
 // ---------- Owner & driver tools ----------
 
-export interface OwnerVehicle {
+export interface OwnerVehicle extends VehicleSpecs {
   id: number;
   name: string;
   type: VehicleType;
@@ -247,8 +363,8 @@ export interface OwnerVehicle {
   transmission: Transmission;
   fuelType: FuelType;
   pricePerDay: number;
+  /** The cover photo (or the type drawing when there are no photos). */
   imageUrl: string;
-  photoId: string | null;
   plateNumber: string;
   location: string;
   description: string | null;
@@ -260,6 +376,8 @@ export interface OwnerVehicle {
   deliveryFee: number | null;
   airportFee: number | null;
   ratingCount: number;
+  hasInsurance: boolean;
+  insuranceParticipationFee: number | null;
 }
 
 export interface CalendarEntry {
@@ -288,9 +406,29 @@ export interface OwnerBooking extends InspectionTarget {
   securityDeposit: number;
   depositDeduction: number;
   depositNote: string | null;
+  depositCharges: DepositCharge[] | null;
+  canReturn: boolean;
+  /** Cash on pick-up: what the owner collects at hand-over (rental minus the booking fee paid online, plus the deposit). */
+  cashToCollect: number;
+  cancellationFee: number;
+  /** Started hours late at return x 10% of a day, capped at a full day per day late. */
+  lateReturnFee: number;
+  returnedAt: string | null;
+  /** If the owner does not settle the deposit by then, it is refunded automatically (minus the late fee). */
+  settleBy: string | null;
+  canCancel: boolean;
+  cancellationReason: string | null;
+  /** What the owner was charged for cancelling (payment fee + ₱500). */
+  ownerPenalty: number;
+  /** What cancelling now would cost the owner (0 if the booking is unpaid). */
+  cancelPenalty: number;
   inspectionCount: number;
   canCheckIn: boolean;
   canSettleDeposit: boolean;
+  /** The renter, so owners know who they rent to (never their full address). */
+  customerPhotoUrl: string | null;
+  customerAge: number | null;
+  customerCity: string | null;
 }
 
 export interface Earnings {
@@ -298,6 +436,8 @@ export interface Earnings {
   upcoming: number;
   thisMonth: number;
   platformFees: number;
+  /** Charges for bookings the owner cancelled, already taken off. */
+  penalties: number;
   depositDeductions: number;
   completedTrips: number;
   months: { month: string; earned: number; trips: number }[];
@@ -359,16 +499,15 @@ export interface BookingDraft {
   pickup: string;
   /** Destination: an id from places.json. */
   destinationPlaceId: string | null;
-  plan: ProtectionPlan;
   acceptAgreement: boolean;
+  /** Ticked "I agree to the Terms and Conditions and the Privacy Policy". */
+  acceptTerms: boolean;
   handover: HandoverType;
-  /** The promo code the customer applied (empty = none). */
-  promoCode: string;
 }
 
 export const emptyDraft: BookingDraft = {
-  withDriver: false, driverId: null, pickupPlaceId: null, pickup: '', destinationPlaceId: null, plan: 'Basic', acceptAgreement: false,
-  handover: 'OwnerLocation', promoCode: '',
+  withDriver: false, driverId: null, pickupPlaceId: null, pickup: '', destinationPlaceId: null, acceptAgreement: false, acceptTerms: false,
+  handover: 'OwnerLocation',
 };
 
 export interface User {
@@ -443,6 +582,24 @@ export interface FeaturedCar {
 }
 
 /** One conversation in the admin support inbox. */
+/** One booking in the admin Bookings tab (GET /api/admin/bookings). */
+export interface AdminBooking {
+  id: number;
+  carName: string;
+  customerName: string;
+  ownerName: string;
+  driverName: string | null;
+  status: BookingStatus;
+  startDate: string;
+  endDate: string;
+  withDriver: boolean;
+  totalPrice: number;
+  ownerPayout: number;
+  driverPayout: number;
+  /** DriveMate's share: 15% of car + driver cost, plus protection, minus promo. 0 when cancelled. */
+  profit: number;
+}
+
 /** A booking's chat in the admin "Booking chats" list (admins can only read these). */
 export interface BookingChat {
   bookingId: number;

@@ -48,6 +48,7 @@ public class InspectionsController(AppDbContext db, Notifier notifier) : Control
             .InvolvingUser(uid)
             .FirstOrDefaultAsync(b => b.Id == bookingId);
         if (booking is null) return NotFound();
+        if (booking.CustomerId == uid) return CustomerCantConfirm();
 
         var stage = request.Stage!.Value;
         if (booking.Inspections.Any(i => i.Stage == stage))
@@ -100,15 +101,15 @@ public class InspectionsController(AppDbContext db, Notifier notifier) : Control
         }
         else
         {
-            // The deposit stays Held until the owner checks the return photos (Owner tools, next phase).
-            booking.Status = BookingStatus.Completed;
+            // The deposit stays Held until the owner settles it (or BookingTimers does after 3 days).
+            RecordReturn(booking);
         }
 
         notifier.BookingParties(await db.Bookings.Parties(bookingId).FirstAsync(), uid,
             stage == InspectionStage.PickUp ? "Trip started" : "Vehicle returned",
             stage == InspectionStage.PickUp
                 ? $"Pick-up photos for #{bookingId} are in. Have a safe trip!"
-                : $"Return photos for #{bookingId} are in. Owner: please check them and settle the deposit.");
+                : $"Return photos for #{bookingId} are in{LateText(booking)}. Owner: settle the deposit within {BookingTimers.SettleDepositWithin.Days} days.");
         await db.SaveChangesAsync();
 
         return CreatedAtAction(nameof(List), new { bookingId }, new InspectionDto(
@@ -116,4 +117,61 @@ public class InspectionsController(AppDbContext db, Notifier notifier) : Control
             User.FindFirstValue(ClaimTypes.Name) ?? "", inspection.CreatedAt,
             inspection.Photos.OrderBy(p => p.Angle).Select(p => new InspectionPhotoDto(p.FileId, p.Angle)).ToList()));
     }
+
+    /// <summary>
+    /// One-tap Start trip / Return vehicle, with no photos, odometer or fuel (the app uses this now; the photo
+    /// check-in above is kept but hidden). Same rules and status changes, it just doesn't save an inspection.
+    /// </summary>
+    [HttpPost("/api/bookings/{bookingId:int}/trip/{stage}")]
+    public async Task<IActionResult> QuickStage(int bookingId, InspectionStage stage)
+    {
+        var uid = UserId;
+        var booking = await db.Bookings.InvolvingUser(uid).FirstOrDefaultAsync(b => b.Id == bookingId);
+        if (booking is null) return NotFound();
+        if (booking.CustomerId == uid) return CustomerCantConfirm();
+
+        if (stage == InspectionStage.PickUp)
+        {
+            if (booking.Status != BookingStatus.Confirmed)
+                return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Only confirmed bookings can be picked up. Pay first.");
+            if (booking.StartDate.Date > DateTime.Today)
+                return Problem(statusCode: StatusCodes.Status400BadRequest, title: "You can start the trip on the day of pick-up.");
+            booking.Status = BookingStatus.Ongoing;
+            // Cash on pick-up: rental and deposit are handed over now.
+            booking.IsPaid = true;
+            if (booking.DepositStatus == DepositStatus.Unpaid)
+                booking.DepositStatus = DepositStatus.Held;
+        }
+        else
+        {
+            if (booking.Status != BookingStatus.Ongoing)
+                return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Only ongoing trips can be returned.");
+            RecordReturn(booking);
+        }
+
+        notifier.BookingParties(await db.Bookings.Parties(bookingId).FirstAsync(), uid,
+            stage == InspectionStage.PickUp ? "Trip started" : "Vehicle returned",
+            stage == InspectionStage.PickUp
+                ? $"Trip #{bookingId} has started. Have a safe trip!"
+                : $"The vehicle for #{bookingId} was returned{LateText(booking)}. Owner: settle the deposit within {BookingTimers.SettleDepositWithin.Days} days.");
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Only the owner or the driver confirms the hand-over and the return. Otherwise a customer could mark a cash
+    /// booking as paid without paying, or "return" a car they still have.
+    /// </summary>
+    /// <summary>Completes the trip and works out the late-return fee from the time the car is back.</summary>
+    private static void RecordReturn(Booking booking)
+    {
+        booking.Status = BookingStatus.Completed;
+        booking.ReturnedAt = DateTime.Now;
+        booking.LateReturnFee = PricingService.LateReturnFee(booking.VehicleCost, booking.StartDate, booking.EndDate, booking.ReturnedAt.Value);
+    }
+
+    private static string LateText(Booking b) => b.LateReturnFee > 0 ? $" late (late-return fee {b.LateReturnFee:N0} pesos)" : "";
+
+    private ObjectResult CustomerCantConfirm() => Problem(statusCode: StatusCodes.Status403Forbidden,
+        title: "The owner (or your driver) confirms the hand-over and the return in the app.");
 }

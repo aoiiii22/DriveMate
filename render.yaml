@@ -6,7 +6,7 @@ services:
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: free                   # free plan sleeps when idle and resets its disk; see README for a persistent disk
-    healthCheckPath: /api/bookings/plans
+    healthCheckPath: /api/bookings/agreement
     envVars:
       - key: PORT
         value: "8080"

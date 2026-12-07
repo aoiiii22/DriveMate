@@ -12,7 +12,7 @@ import type { DriverProfile, DriverTrip, InspectionStage, InspectionTarget } fro
 import { MessageSquare, Star, User } from 'lucide-react';
 
 interface Props {
-  onInspect: (target: InspectionTarget, stage: InspectionStage) => void;
+  onInspect: (target: InspectionTarget, stage: InspectionStage) => Promise<boolean>;
 }
 
 /** Driver dashboard: go online/offline, set the daily rate, accept or decline trips, see earnings. */
@@ -130,8 +130,8 @@ export function DriverPage({ onInspect }: Props) {
               <div className="actions">
                 {t.canRespond && <button className="primary small" onClick={() => respond(t, true)}>Accept</button>}
                 {t.canRespond && <button className="ghost small" onClick={() => respond(t, false)}>Decline</button>}
-                {t.canCheckIn && <button className="primary small" onClick={() => onInspect(t, 'PickUp')}>Start trip</button>}
-                {t.canReturn && <button className="primary small" onClick={() => onInspect(t, 'Return')}>End trip</button>}
+                {t.canCheckIn && <button className="primary small" onClick={() => void onInspect(t, 'PickUp').then((ok) => { if (ok) loadTrips(); })}>Start trip</button>}
+                {t.canReturn && <button className="primary small" onClick={() => void onInspect(t, 'Return').then((ok) => { if (ok) loadTrips(); })}>End trip</button>}
                 {t.inspectionCount > 0 && (
                   <button className="ghost small" onClick={() => setOpenPhotos(openPhotos === t.id ? null : t.id)}>
                     {openPhotos === t.id ? 'Hide trip photos' : 'Trip photos'}

@@ -12,12 +12,13 @@ public class ListingTests(DriveMateFactory factory) : IClassFixture<DriveMateFac
         (await client.GetFromJsonAsync<JsonElement>($"/api/vehicles{query}")).EnumerateArray().ToList();
 
     [Fact]
-    public async Task Demo_cars_are_mostly_in_Nueva_Ecija()
+    public async Task All_cars_are_in_San_Jose_City_with_no_airport_pick_up()
     {
         var cars = await Cars(factory.Anonymous());
         Assert.Equal(9, cars.Count);
-        Assert.Equal(7, cars.Count(c => c.GetProperty("location").GetString()!.EndsWith("Nueva Ecija")));
-        Assert.Equal(2, (await Cars(factory.Anonymous(), "?location=San%20Jose%20City")).Count);
+        Assert.All(cars, c => Assert.Equal("San Jose City, Nueva Ecija", c.GetProperty("location").GetString()));
+        Assert.All(cars, c => Assert.False(c.GetProperty("offersAirport").GetBoolean()));
+        Assert.Equal(9, (await Cars(factory.Anonymous(), "?location=San%20Jose%20City")).Count);
     }
 
     [Fact]

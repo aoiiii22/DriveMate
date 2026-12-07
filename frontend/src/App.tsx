@@ -1,7 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { api } from './api';
 import { useAuth } from './auth';
+import { useConfirm } from './confirm';
+import { useToast } from './toast';
 import { BottomTabs } from './components/shell/BottomTabs';
 import { SiteFooter } from './components/shell/SiteFooter';
 import { SiteHeader } from './components/shell/SiteHeader';
@@ -25,6 +28,7 @@ import { OwnerPage } from './pages/OwnerPage';
 import { PartnerPage, PartnerRedirect } from './pages/PartnerPage';
 import { PaymentPage } from './pages/PaymentPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { DetailsPage } from './pages/DetailsPage';
 import { SearchPage } from './pages/SearchPage';
 import { SupportPage } from './pages/SupportPage';
 import { SuperAdminPage } from './pages/SuperAdminPage';
@@ -53,9 +57,34 @@ function App() {
   // Half-filled booking forms, one per car, so going to the login page and back keeps them.
   const [drafts, setDrafts] = useState<Record<number, BookingDraft>>({});
 
-  /** Opens the check-in screen; the booking info travels in the navigation "state". */
-  const openInspection = (target: InspectionTarget, stage: InspectionStage) =>
-    navigate(`/inspect/${target.id}/${stage}`, { state: { target } });
+  const { confirm } = useConfirm();
+  const toast = useToast();
+
+  /**
+   * One-tap Start trip / Return vehicle: asks "are you sure?", then just changes the booking's status.
+   * (The old photo check-in screen at /inspect is kept in the code but no longer opened.)
+   * Resolves true when it worked, so the page can reload its list.
+   */
+  const openInspection = async (target: InspectionTarget, stage: InspectionStage): Promise<boolean> => {
+    const start = stage === 'PickUp';
+    const ok = await confirm({
+      title: start ? `Start the trip with the ${target.vehicleName}?` : `Return the ${target.vehicleName}?`,
+      description: start
+        ? `Booking #${target.id} (${target.vehiclePlate}) becomes an ongoing trip. Do this when the car is handed over.`
+        : `Booking #${target.id} (${target.vehiclePlate}) will be marked as completed. Do this when the car is back with you. Then settle the deposit.`,
+      confirmLabel: start ? 'Start trip' : 'Return vehicle',
+      cancelLabel: 'Not yet',
+    });
+    if (!ok) return false;
+    try {
+      await api.post(`/bookings/${target.id}/trip/${stage}`);
+      toast(start ? 'Trip started. Have a safe trip!' : 'Vehicle returned. Thanks for riding with DriveMate!', 'success');
+      return true;
+    } catch (err) {
+      toast((err as Error).message, 'error');
+      return false;
+    }
+  };
 
   return (
     // reducedMotion="user": people who turned on "reduce motion" in their device settings get no movement.
@@ -83,7 +112,7 @@ function App() {
                 <Route path="/login" element={<AuthPage mode="login" />} />
                 <Route path="/register" element={<AuthPage mode="register" />} />
 
-                <Route path="/trips" element={<RequireAuth><BookingsPage onInspect={openInspection} /></RequireAuth>} />
+                <Route path="/trips" element={<RequireAuth><BookingsPage /></RequireAuth>} />
                 <Route path="/pay/:id" element={<RequireAuth><PaymentPage /></RequireAuth>} />
                 <Route path="/inspect/:id/:stage" element={<RequireAuth><InspectionRoute /></RequireAuth>} />
                 <Route path="/verify" element={<RequireAuth><VerifyPage /></RequireAuth>} />
@@ -93,6 +122,7 @@ function App() {
                 <Route path="/support" element={<RequireAuth><SupportPage /></RequireAuth>} />
                 <Route path="/account" element={<RequireAuth><AccountPage onLogout={() => { logout(); navigate('/'); }} /></RequireAuth>} />
                 <Route path="/account/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+                <Route path="/account/details" element={<RequireAuth><DetailsPage /></RequireAuth>} />
                 <Route path="/owner"element={<RequireAuth role="Owner"><OwnerPage onInspect={openInspection} /></RequireAuth>} />
                 <Route path="/driver" element={<RequireAuth role="Driver"><DriverPage onInspect={openInspection} /></RequireAuth>} />
                 <Route path="/admin" element={<RequireAuth role={['Admin', 'SuperAdmin']}><AdminPage /></RequireAuth>} />

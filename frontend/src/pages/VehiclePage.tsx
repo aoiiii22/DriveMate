@@ -3,22 +3,39 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api, queryString } from '../api';
 import { useAuth } from '../auth';
-import { peso, pickupDateTime, returnDateTime, shortDate, toDateInput } from '../format';
-import { creditFor } from '../photoCredits';
+import { addDays, peso, pickupDateTime, returnDateTime, shortDate, toDateInput } from '../format';
 import { defaultDates } from '../search';
 import { useToast } from '../toast';
 import type {
-  Agreement, Booking, BookingDraft, DriverOption, HandoverType, MyVerification, ProtectionPlanInfo, Quote, Review, VehicleDetail,
+  Agreement, Booking, BookingDraft, DriverOption, HandoverType, MyDetails, MyVerification, Quote, Review, VehicleDetail,
 } from '../types';
-import { ArrowLeft, BadgeCheck, BadgePercent, Car, CarFront, Check, Fuel, Heart, MapPin, Plane, Settings2, Star, Truck, UserRound, Users } from 'lucide-react';
+import {
+  ArrowLeft, BadgeCheck, BadgePercent, Calendar, Car, CarFront, Check, Droplet, Fuel, Gauge, Heart, MapPin, Palette, Settings2,
+  Minus, Plus, Star, Truck, UserRound, Users,
+} from 'lucide-react';
+
+/** Longest trip a customer can pick with the days stepper. */
+const MAX_DAYS = 90;
+
+/** Whole days between two yyyy-mm-dd dates (the server counts days the same way). */
+function daysBetween(start: string, end: string): number {
+  return Math.round((new Date(`${end}T00:00`).getTime() - new Date(`${start}T00:00`).getTime()) / 86_400_000);
+}
+
+function plusDays(date: string, days: number): string {
+  return toDateInput(addDays(new Date(`${date}T00:00`), days));
+}
+import { CarGallery } from '../components/CarGallery';
+import { FeatureChips } from '../components/FeatureChips';
 import { Stars } from '../components/Stars';
 import { CancellationNote } from '../components/CancellationNote';
 import { PlaceCombobox } from '../components/PlaceCombobox';
 import { DriverPicker } from '../components/DriverPicker';
-import { describePickup, findPlace, placeLabel } from '../places';
+import { LegalReader, type LegalDoc } from '../components/LegalReader';
+import { describePickup, findPlace, meetingCityId, meetingPoints, placeLabel } from '../places';
+import { withSpecs } from '../features';
 
-const terminals = ['NAIA Terminal 1', 'NAIA Terminal 2', 'NAIA Terminal 3'];
-const stepNames = ['Trip details', 'Protection & extras', 'Review & book'];
+const stepNames = ['Trip details', 'Review & book'];
 
 interface Props {
   vehicleId: number;
@@ -28,7 +45,7 @@ interface Props {
 }
 
 /**
- * Car details + a 3-step booking (like Turo's checkout): 1 trip, 2 protection & extras, 3 review.
+ * Car details + a 2-step booking: 1 trip details, 2 review & book.
  * The price summary is always visible; on phones it's a sticky bar at the bottom.
  */
 export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props) {
@@ -46,32 +63,39 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   // The driver list and which dates it was loaded for. list = null means loading failed.
   const [driverLoad, setDriverLoad] = useState<{ key: string; list: DriverOption[] | null }>({ key: '', list: [] });
   const [driverRetry, setDriverRetry] = useState(0);
-  const [plans, setPlans] = useState<ProtectionPlanInfo[]>([]);
   const [agreement, setAgreement] = useState<Agreement | null>(null);
   const [showTerms, setShowTerms] = useState(false);
+  // Terms and Privacy Policy must be read to the end (in the panel) before "I agree" can be ticked.
+  const [reading, setReading] = useState<LegalDoc | null>(null);
+  const [read, setRead] = useState<Record<LegalDoc, boolean>>({ terms: false, privacy: false });
   const [verification, setVerification] = useState<MyVerification | null>(null);
+  const [detailsComplete, setDetailsComplete] = useState<boolean | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  // ?step=3 is used when coming back from the login page, so the visitor lands where they left off.
-  const [step, setStep] = useState(() => Math.min(3, Math.max(1, Number(params.get('step')) || 1)));
+  // ?step=2 is used when coming back from the login page, so the visitor lands where they left off.
+  const [step, setStep] = useState(() => Math.min(2, Math.max(1, Number(params.get('step')) || 1)));
   const [tried, setTried] = useState(false); // show field errors only after "Continue" was pressed
   const formRef = useRef<HTMLFormElement>(null);
 
-  const { withDriver, driverId, pickupPlaceId, pickup, destinationPlaceId, plan, acceptAgreement, handover, promoCode } = draft;
+  const { withDriver, driverId, pickupPlaceId, pickup, destinationPlaceId, acceptAgreement, acceptTerms, handover } = draft;
   const update = (changes: Partial<BookingDraft>) => onDraftChange({ ...draft, ...changes });
-  const [promoInput, setPromoInput] = useState(promoCode);
   const [driverReviews, setDriverReviews] = useState<{ driverId: number; reviews: Review[] } | null>(null);
 
   const datesOk = Boolean(start && end && start < end);
   const setDates = (s: string, e: string) => setParams((p) => { p.set('start', s); p.set('end', e); return p; }, { replace: true });
+  // The customer picks a number of days; the return date is worked out from it.
+  const days = datesOk ? daysBetween(start, end) : 1;
+  const setDays = (n: number) => {
+    if (!start || !Number.isFinite(n)) return;
+    setDates(start, plusDays(start, Math.min(MAX_DAYS, Math.max(1, Math.round(n)))));
+  };
 
   useEffect(() => {
-    api.get<VehicleDetail>(`/vehicles/${vehicleId}`).then(setVehicle).catch((e: Error) => setError(e.message));
+    api.get<VehicleDetail>(`/vehicles/${vehicleId}`).then((v) => setVehicle(withSpecs(v))).catch((e: Error) => setError(e.message));
   }, [vehicleId]);
 
   useEffect(() => {
-    api.get<ProtectionPlanInfo[]>('/bookings/plans').then(setPlans).catch(() => setPlans([]));
     api.get<Agreement>('/bookings/agreement').then(setAgreement).catch(() => setAgreement(null));
   }, []);
 
@@ -80,6 +104,8 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   useEffect(() => {
     if (!userId) return;
     api.get<MyVerification>('/verification/me').then(setVerification).catch(() => setVerification(null));
+    // Personal details must be complete before booking (checked again on the server).
+    api.get<MyDetails>('/me/details').then((d) => setDetailsComplete(d.isComplete)).catch(() => setDetailsComplete(null));
   }, [userId]);
 
   // Every driver, labelled Free / On a trip / Not taking trips for the chosen dates (free ones first).
@@ -104,10 +130,10 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   useEffect(() => {
     if (!datesOk) return;
     api.get<Quote>(`/bookings/quote${queryString({
-      vehicleId, driverId: chosenDriver, plan, handover, promoCode,
+      vehicleId, driverId: chosenDriver, handover, destinationPlaceId,
       start: pickupDateTime(start), end: returnDateTime(end),
     })}`).then(setQuote).catch(() => setQuote(null));
-  }, [vehicleId, chosenDriver, plan, handover, promoCode, datesOk, start, end]);
+  }, [vehicleId, chosenDriver, handover, destinationPlaceId, datesOk, start, end]);
 
   async function showDriverReviews(id: number) {
     if (driverReviews?.driverId === id) { setDriverReviews(null); return; }
@@ -128,21 +154,21 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   }
 
   function chooseHandover(h: HandoverType) {
-    // The detail field means something different per option, so clear it (or preset the terminal).
-    // The chosen city/town is kept: switching between "meet the owner" and "deliver" usually means the same area.
-    update({ handover: h, pickup: h === 'Airport' ? terminals[2] : '' });
+    // The detail field means something different per option, so clear it.
+    // Both meeting and delivery are in San Jose City only, so the place is fixed for delivery.
+    update({ handover: h, pickup: '', pickupPlaceId: h === 'Delivery' ? meetingCityId : null });
   }
 
   // ---------- Step rules ----------
-  const credit = vehicle ? creditFor(vehicle.imageUrl) : undefined;
   const isCustomer = !user || user.role === 'Customer';
   // Same rule as the server: self-drive and with-driver trips both need an admin-approved account.
   const vStatus = verification?.status ?? null;
   const verifyBlock = Boolean(user && verification && vStatus !== 'Approved');
 
   const step1Problems = [
-    !datesOk && 'Choose a return date after the pick-up date.',
-    handover !== 'Airport' && !pickupPlaceId && (handover === 'Delivery' ? 'Choose the city or town for delivery.' : 'Choose a meeting point.'),
+    !datesOk && 'Choose a pick-up date and how many days.',
+    handover === 'OwnerLocation' && pickupPlaceId !== meetingCityId && 'Choose a meeting point.',
+    handover === 'OwnerLocation' && pickupPlaceId === meetingCityId && !pickup.trim() && "Type where in San Jose City you'll meet.",
     handover === 'Delivery' && !pickup.trim() && 'Enter your delivery address (house no., street, barangay).',
     !destinationPlaceId && 'Where are you going? Choose a destination.',
     withDriver && !chosenDriver && 'Choose a driver (or switch to self-drive).',
@@ -156,11 +182,20 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  // Where to come back to after logging in or filling in details: this car, on the Review step.
+  function backHere() {
+    const back = new URLSearchParams(location.search);
+    back.set('step', '2');
+    return encodeURIComponent(`${location.pathname}?${back}`);
+  }
+
   async function book() {
     if (!user) {
-      const back = new URLSearchParams(location.search);
-      back.set('step', '3');
-      navigate(`/login?next=${encodeURIComponent(`${location.pathname}?${back}`)}`);
+      navigate(`/login?next=${backHere()}`);
+      return;
+    }
+    if (needsDetails) {
+      navigate(`/account/details?next=${backHere()}`);
       return;
     }
     setSaving(true);
@@ -170,12 +205,10 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
         vehicleId, withDriver, driverId: chosenDriver,
         start: pickupDateTime(start), end: returnDateTime(end),
         // Place ids from places.json; the server checks them and writes the readable text itself.
-        pickupPlaceId: handover === 'Airport' ? null : pickupPlaceId,
+        pickupPlaceId: handover === 'Delivery' ? meetingCityId : pickupPlaceId,
         pickupDetail: pickup.trim() || null,
         destinationPlaceId,
-        protectionPlan: plan, acceptAgreement, handover,
-        // Only send a code the quote accepted, so a typo doesn't block the booking.
-        promoCode: quote?.promoError ? null : promoCode || null,
+        acceptAgreement, acceptTerms, handover,
       });
       onBooked();
       toast('Booked! Now choose how to pay.');
@@ -187,8 +220,11 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
     }
   }
 
-  const canBook = datesOk && isCustomer && !verifyBlock && (!user || acceptAgreement) && step1Problems.length === 0;
-  const primary = step < 3
+  // Logged-in customers without complete personal details fill them in first (Book now takes them there).
+  const needsDetails = Boolean(user && isCustomer && detailsComplete === false);
+  const canBook = datesOk && isCustomer && step1Problems.length === 0
+    && (needsDetails || (!verifyBlock && (!user || (acceptAgreement && acceptTerms))));
+  const primary = step < 2
     ? { label: 'Continue', onClick: next, disabled: false }
     : { label: saving ? 'Booking…' : user ? 'Book now' : 'Log in to book', onClick: book, disabled: saving || !canBook };
 
@@ -206,12 +242,7 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
       <div className="detail">
         {/* ---------------- Car info ---------------- */}
         <section className="card detail-info">
-          <img src={vehicle.imageUrl} alt={vehicle.name} />
-          {credit && (
-            <p className="photo-credit">
-              Photo: {credit.photographer}, <a href={credit.source} target="_blank" rel="noreferrer">{credit.license}</a> via Wikimedia Commons
-            </p>
-          )}
+          <CarGallery carName={vehicle.name} photos={vehicle.photos} fallbackUrl={vehicle.imageUrl} />
           <div className="title-row">
             <h1 className="car-title">{vehicle.name}</h1>
             {user && (
@@ -234,13 +265,23 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
             <li><Users className="ico" aria-hidden="true" />{vehicle.seats} seats</li>
             <li><Settings2 className="ico" aria-hidden="true" />{vehicle.transmission}</li>
             <li><Fuel className="ico" aria-hidden="true" />{vehicle.fuelType}</li>
+            {vehicle.year !== null && <li><Calendar className="ico" aria-hidden="true" />{vehicle.year} model</li>}
+            {vehicle.color && <li><Palette className="ico" aria-hidden="true" />{vehicle.color}</li>}
+            {vehicle.engineLiters !== null && <li><Gauge className="ico" aria-hidden="true" />{vehicle.engineLiters} L engine</li>}
+            {vehicle.kmPerLitre !== null && <li><Droplet className="ico" aria-hidden="true" />{vehicle.kmPerLitre} km/L</li>}
             {vehicle.deliveryFee !== null && <li><Truck className="ico" aria-hidden="true" />Delivers</li>}
-            {vehicle.airportFee !== null && <li><Plane className="ico" aria-hidden="true" />NAIA pick-up</li>}
           </ul>
 
           <p className="price">{peso(vehicle.pricePerDay)}<span className="muted">/day</span></p>
           <p className="hint"><BadgePercent className="ico" aria-hidden="true" /> 10% off for 7+ days · 25% off for 28+ days</p>
           {vehicle.description && <p>{vehicle.description}</p>}
+
+          {vehicle.features.length > 0 && (
+            <>
+              <h2 className="sub">Features</h2>
+              <FeatureChips features={vehicle.features} />
+            </>
+          )}
 
           {vehicle.bookedDates.length > 0 && (
             <>
@@ -277,13 +318,24 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
             <>
               <div className="row">
                 <label>Pick-up date
-                  <input type="date" required min={toDateInput(new Date())} value={start} onChange={(e) => setDates(e.target.value, end)} />
+                  <input type="date" required min={toDateInput(new Date())} value={start}
+                    onChange={(e) => e.target.value && setDates(e.target.value, plusDays(e.target.value, days))} />
                 </label>
-                <label>Return date
-                  <input type="date" required min={start} value={end} onChange={(e) => setDates(start, e.target.value)} />
-                </label>
+                <div className="days-field">
+                  <span id="days-label">How many days</span>
+                  <div className="days-stepper" role="group" aria-labelledby="days-label">
+                    <button type="button" aria-label="One day less" disabled={days <= 1} onClick={() => setDays(days - 1)}><Minus aria-hidden="true" /></button>
+                    <input type="number" inputMode="numeric" min={1} max={MAX_DAYS} value={days} aria-labelledby="days-label"
+                      onChange={(e) => setDays(Number(e.target.value))} />
+                    <button type="button" aria-label="One day more" disabled={days >= MAX_DAYS} onClick={() => setDays(days + 1)}><Plus aria-hidden="true" /></button>
+                  </div>
+                </div>
               </div>
-              <p className="hint">Pick-up 8:00 AM · Return 6:00 PM</p>
+              <p className="hint">
+                {datesOk
+                  ? <>Pick-up {shortDate(pickupDateTime(start))}, 8:00 AM · Return by <strong>{shortDate(returnDateTime(end))}, 8:00 AM</strong></>
+                  : 'Pick-up 8:00 AM · Return by 8:00 AM (a day is 24 hours)'}
+              </p>
 
               <div className="toggle" role="radiogroup" aria-label="Driving option">
                 <button type="button" role="radio" aria-checked={!withDriver} className={!withDriver ? 'active' : ''} onClick={() => update({ withDriver: false })}><Car className="ico" aria-hidden="true" /> Self-drive</button>
@@ -321,45 +373,23 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
                 {vehicle.deliveryFee !== null && (
                   <label className={`driver-option ${handover === 'Delivery' ? 'selected' : ''}`}>
                     <input type="radio" name="handover" checked={handover === 'Delivery'} onChange={() => chooseHandover('Delivery')} />
-                    <span><strong><Truck className="ico" aria-hidden="true" /> Deliver to me</strong><br /><span className="muted small-text">The owner brings it to your address</span></span>
+                    <span><strong><Truck className="ico" aria-hidden="true" /> Deliver to me</strong><br /><span className="muted small-text">The owner brings it to your address in San Jose City</span></span>
                     <span>{peso(vehicle.deliveryFee)}</span>
-                  </label>
-                )}
-                {vehicle.airportFee !== null && (
-                  <label className={`driver-option ${handover === 'Airport' ? 'selected' : ''}`}>
-                    <input type="radio" name="handover" checked={handover === 'Airport'} onChange={() => chooseHandover('Airport')} />
-                    <span><strong><Plane className="ico" aria-hidden="true" /> Airport pick-up</strong><br /><span className="muted small-text">Meet at NAIA arrivals</span></span>
-                    <span>{peso(vehicle.airportFee)}</span>
                   </label>
                 )}
               </fieldset>
 
-              {handover === 'Airport' ? (
-                <label>Terminal
-                  <select value={pickup} onChange={(e) => update({ pickup: e.target.value })}>
-                    {terminals.map((t) => <option key={t}>{t}</option>)}
-                  </select>
-                </label>
-              ) : (
+              {handover === 'Delivery' ? (
                 <>
-                  <PlaceCombobox
-                    label={handover === 'Delivery' ? 'Delivery city or town' : 'Meeting point'}
-                    value={pickupPlaceId}
-                    onChange={(id) => update({ pickupPlaceId: id })}
-                    invalid={tried && !pickupPlaceId}
-                  />
-                  {handover === 'Delivery' ? (
-                    <label>House no., street, barangay
-                      <input maxLength={120} value={pickup} aria-invalid={tried && !pickup.trim()} autoComplete="street-address"
-                        onChange={(e) => update({ pickup: e.target.value })} placeholder="e.g. 123 Rizal St., Brgy. Abar 1st" />
-                    </label>
-                  ) : (
-                    <label>Meeting point details (optional)
-                      <input maxLength={120} value={pickup} onChange={(e) => update({ pickup: e.target.value })}
-                        placeholder="e.g. SM City San Jose, main entrance" />
-                    </label>
-                  )}
+                  <p className="hint"><MapPin className="ico" aria-hidden="true" /> Delivery is within San Jose City, Nueva Ecija only.</p>
+                  <label>House no., street, barangay
+                    <input maxLength={120} value={pickup} aria-invalid={tried && !pickup.trim()} autoComplete="street-address"
+                      onChange={(e) => update({ pickup: e.target.value })} placeholder="e.g. 123 Rizal St., Brgy. Abar 1st" />
+                  </label>
                 </>
+              ) : (
+                <MeetingPointPicker placeId={pickupPlaceId} spot={pickup} tried={tried}
+                  onChange={(spot) => update({ pickupPlaceId: meetingCityId, pickup: spot })} />
               )}
               <PlaceCombobox
                 label="Destination"
@@ -376,45 +406,29 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
           {step === 2 && (
             <>
-              <fieldset className="plans">
-                <legend>Protection plan</legend>
-                {plans.map((p) => (
-                  <label key={p.plan} className={`driver-option ${plan === p.plan ? 'selected' : ''}`}>
-                    <input type="radio" name="plan" checked={plan === p.plan} onChange={() => update({ plan: p.plan })} />
-                    <span><strong>{p.name}</strong>{p.plan === 'Standard' && <span className="tag"> Popular</span>}<br />
-                      <span className="muted small-text">{p.description}</span></span>
-                    <span>{p.pricePerDay ? `${peso(p.pricePerDay)}/day` : 'Free'}</span>
-                  </label>
-                ))}
-              </fieldset>
-
-              <div className="promo">
-                <label>Promo code
-                  <input value={promoInput} maxLength={30} placeholder="e.g. WELCOME10" onChange={(e) => setPromoInput(e.target.value.toUpperCase())} />
-                </label>
-                {promoCode && promoCode === promoInput
-                  ? <button type="button" className="ghost small" onClick={() => { setPromoInput(''); update({ promoCode: '' }); }}>Remove</button>
-                  : <button type="button" className="ghost small" disabled={!promoInput.trim()} onClick={() => update({ promoCode: promoInput.trim() })}>Apply</button>}
-              </div>
-              {promoCode && quote?.promoError && <p className="error small-text">{quote.promoError}</p>}
-              {promoCode && quote && !quote.promoError && quote.promoDiscount > 0 && <p className="discount small-text"><Check className="ico" aria-hidden="true" /> {quote.promoCode} saves you {peso(quote.promoDiscount)}</p>}
-            </>
-          )}
-
-          {step === 3 && (
-            <>
               <dl className="review-list">
-                <dt>Dates</dt><dd>{shortDate(pickupDateTime(start))} 8:00 AM → {shortDate(returnDateTime(end))} 6:00 PM</dd>
-                <dt>{handover === 'Delivery' ? 'Delivered to' : handover === 'Airport' ? 'Airport' : 'Meet at'}</dt><dd>{describePickup(handover, pickupPlaceId, pickup)}</dd>
+                <dt>Dates</dt><dd>{shortDate(pickupDateTime(start))} 8:00 AM → {shortDate(returnDateTime(end))} 8:00 AM</dd>
+                <dt>{handover === 'Delivery' ? 'Delivered to' : 'Meet at'}</dt><dd>{describePickup(handover, pickupPlaceId, pickup)}</dd>
                 <dt>Destination</dt><dd>{destinationPlace ? placeLabel(destinationPlace) : ''}</dd>
                 <dt>Driving</dt><dd>{withDriver ? `With ${driver?.fullName ?? 'driver'}` : 'Self-drive'}</dd>
-                <dt>Protection</dt><dd>{plan}</dd>
               </dl>
               <button type="button" className="link small-text" onClick={() => setStep(1)}>Edit trip details</button>
 
               <CancellationNote pickup={datesOk ? pickupDateTime(start) : undefined} />
 
-              {verifyBlock && (
+              <p className="notice">
+                <strong>Return on time:</strong> each hour late costs 10% of a day&apos;s rate (up to a full day), taken from the deposit.
+                {vehicle.insuranceParticipationFee != null && <> <strong>Insured car:</strong> if it gets damaged, you pay at most {peso(vehicle.insuranceParticipationFee)} (the insurance participation fee). The insurance covers the rest.</>}
+              </p>
+
+              {needsDetails && (
+                <p className="notice">
+                  For everyone's safety, owners need to know who they're renting to. Book now first asks for your
+                  personal details (photo, mobile number, address, emergency contact and a few questions). You only do this once.
+                </p>
+              )}
+
+              {verifyBlock && !needsDetails && (
                 <p className="notice">
                   {vStatus === 'Pending'
                     ? 'Your ID and licence are still being checked. You can book once an admin approves them. '
@@ -437,6 +451,27 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
                       <li className="hint">Version {agreement.version}</li>
                     </ol>
                   )}
+                  {/* The documents open in a panel on this page, so the booking choices aren't lost. Already ticked
+                      (e.g. coming back from the login page) counts as read. */}
+                  <label className="checkbox">
+                    <input type="checkbox" checked={acceptTerms} disabled={!acceptTerms && !(read.terms && read.privacy)}
+                      onChange={(e) => update({ acceptTerms: e.target.checked })} />
+                    <span>
+                      I agree to the <button type="button" className="link" onClick={() => setReading('terms')}>Terms and Conditions</button> and
+                      the <button type="button" className="link" onClick={() => setReading('privacy')}>Privacy Policy</button>, including how DriveMate
+                      uses my personal details for this booking.
+                    </span>
+                  </label>
+                  {!acceptTerms && read.terms && read.privacy && <p className="hint read-state done"><Check className="ico" aria-hidden="true" /> Both read. You can tick the box now.</p>}
+                  {!acceptTerms && !(read.terms && read.privacy) && (
+                    <p className="hint">
+                      Open and read both to the end first:{' '}
+                      <span className={`read-state ${read.terms ? 'done' : ''}`}>{read.terms ? <Check className="ico" aria-hidden="true" /> : null}Terms {read.terms ? 'read' : 'not read yet'}</span>
+                      {' · '}
+                      <span className={`read-state ${read.privacy ? 'done' : ''}`}>{read.privacy ? <Check className="ico" aria-hidden="true" /> : null}Privacy Policy {read.privacy ? 'read' : 'not read yet'}</span>
+                    </p>
+                  )}
+                  {!(acceptAgreement && acceptTerms) && <p className="hint">Tick both boxes to book.</p>}
                 </div>
               )}
               {!user && <p className="hint">You'll log in (or sign up) next. Your choices are kept.</p>}
@@ -444,7 +479,7 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
             </>
           )}
 
-          <PriceSummary quote={datesOk ? quote : null} handover={handover} />
+          <PriceSummary quote={datesOk ? quote : null} />
 
           {error && <p className="error">{error}</p>}
           <div className="step-actions">
@@ -455,6 +490,14 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
         </form>
       </div>
 
+      <LegalReader doc={reading} read={read} onClose={() => setReading(null)} onSwitch={setReading}
+        onRead={(doc) => {
+          const next = { ...read, [doc]: true };
+          setRead(next);
+          // Reading both to the end ticks "I agree" for the customer (they can still untick it).
+          if (next.terms && next.privacy) update({ acceptTerms: true });
+        }} />
+
       {/* Phones: the total and the next action are always one thumb away. */}
       <div className="sticky-book mobile-only">
         <div>
@@ -463,14 +506,45 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
         </div>
         <button className="primary" disabled={primary.disabled}
           onClick={() => { formRef.current?.scrollIntoView({ behavior: 'smooth' }); primary.onClick(); }}>
-          {step < 3 ? `Continue (${step}/3)` : primary.label}
+          {step < 2 ? 'Continue (1/2)' : primary.label}
         </button>
       </div>
     </main>
   );
 }
 
-function PriceSummary({ quote, handover }: { quote: Quote | null; handover: HandoverType }) {
+const OTHER = '__other';
+
+/**
+ * Meet the owner: only in San Jose City (the launch area). Pick a well-known spot, or "Other" and type one.
+ * The choice is saved as the pick-up text, e.g. "San Jose City Hall, San Jose City, Nueva Ecija".
+ */
+function MeetingPointPicker({ placeId, spot, tried, onChange }: {
+  placeId: string | null; spot: string; tried: boolean; onChange: (spot: string) => void;
+}) {
+  const chosen = placeId === meetingCityId;
+  const isListed = meetingPoints.includes(spot);
+  const selectValue = !chosen ? '' : isListed ? spot : OTHER;
+  return (
+    <>
+      <label>Meeting point <span className="muted small-text">(San Jose City only)</span>
+        <select value={selectValue} aria-invalid={tried && !chosen} onChange={(e) => onChange(e.target.value === OTHER ? '' : e.target.value)}>
+          <option value="" disabled>Choose a place in San Jose City</option>
+          {meetingPoints.map((p) => <option key={p} value={p}>{p}</option>)}
+          <option value={OTHER}>Other place in San Jose City…</option>
+        </select>
+      </label>
+      {chosen && !isListed && (
+        <label>Where in San Jose City?
+          <input maxLength={120} value={spot} aria-invalid={tried && !spot.trim()} autoFocus
+            onChange={(e) => onChange(e.target.value)} placeholder="e.g. Brgy. Abar 1st covered court" />
+        </label>
+      )}
+    </>
+  );
+}
+
+function PriceSummary({ quote }: { quote: Quote | null }) {
   if (!quote) return null;
   return (
     <dl className="summary">
@@ -480,9 +554,8 @@ function PriceSummary({ quote, handover }: { quote: Quote | null; handover: Hand
         <dd className="discount">−{peso(quote.longRentalDiscount)}</dd>
       </>}
       {quote.driverCost > 0 && <><dt>Driver</dt><dd>{peso(quote.driverCost)}</dd></>}
-      {quote.protectionCost > 0 && <><dt>{quote.plan} protection</dt><dd>{peso(quote.protectionCost)}</dd></>}
-      {quote.deliveryFee > 0 && <><dt>{handover === 'Airport' ? 'Airport hand-over' : 'Delivery'}</dt><dd>{peso(quote.deliveryFee)}</dd></>}
-      {quote.promoDiscount > 0 && <><dt className="discount">Promo {quote.promoCode}</dt><dd className="discount">−{peso(quote.promoDiscount)}</dd></>}
+      {quote.outOfTownFee > 0 && <><dt>Out-of-town (driver meals &amp; lodging)</dt><dd>{peso(quote.outOfTownFee)}</dd></>}
+      {quote.deliveryFee > 0 && <><dt>{'Delivery'}</dt><dd>{peso(quote.deliveryFee)}</dd></>}
       <dt className="total">Total</dt><dd className="total">{peso(quote.total)}</dd>
       <dt className="muted">Refundable deposit</dt><dd className="muted">{peso(quote.securityDeposit)}</dd>
     </dl>
