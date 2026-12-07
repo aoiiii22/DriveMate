@@ -10,8 +10,11 @@ public record PriceQuote(
     /// <summary>Set with `quote with { PromoDiscount = ... }` after checking a promo code.</summary>
     public decimal PromoDiscount { get; init; }
 
+    /// <summary>Driver trips leaving Nueva Ecija: a daily fee for the driver's meals and lodging (see PricingService).</summary>
+    public decimal OutOfTownFee { get; init; }
+
     /// <summary>Everything before the promo code.</summary>
-    public decimal Subtotal => VehicleCost - LongRentalDiscount + DriverCost + ProtectionCost + DeliveryFee;
+    public decimal Subtotal => VehicleCost - LongRentalDiscount + DriverCost + OutOfTownFee + ProtectionCost + DeliveryFee;
 
     /// <summary>What the customer pays (the deposit is separate because it's refunded).</summary>
     public decimal Total => Subtotal - PromoDiscount;
@@ -19,8 +22,8 @@ public record PriceQuote(
     /// <summary>Owner's share: 85% of the (discounted) vehicle cost, plus the full delivery fee (they do the driving).</summary>
     public decimal OwnerPayout => PricingService.Payout(VehicleCost - LongRentalDiscount) + DeliveryFee;
 
-    /// <summary>Driver's share of the driver cost.</summary>
-    public decimal DriverPayout => PricingService.Payout(DriverCost);
+    /// <summary>Driver's share of the driver cost, plus the whole out-of-town fee (it pays for their meals and lodging).</summary>
+    public decimal DriverPayout => PricingService.Payout(DriverCost) + OutOfTownFee;
 
     /// <summary>DriveMate keeps the rest. Promo codes are paid by DriveMate, so they lower this, not the partners' share.</summary>
     public decimal PlatformFee => Total - OwnerPayout - DriverPayout;
@@ -56,6 +59,18 @@ public static class PricingService
     /// </summary>
     public const decimal PlatformFeeRate = 0.15m;
 
+    /// <summary>
+    /// Out-of-town fee: trips WITH A DRIVER whose destination is outside the home province (Nueva Ecija) cost this
+    /// much more per day. It goes fully to the driver for meals and lodging, so DriveMate takes no 15% from it.
+    /// Self-drive trips don't pay it (the renter covers their own fuel and tolls).
+    /// </summary>
+    public const decimal OutOfTownFeePerDay = 500m;
+    public const string HomeProvince = "Nueva Ecija";
+
+    /// <summary>True when a driver trip goes outside the home province.</summary>
+    public static bool IsOutOfTown(bool withDriver, Place? destination) =>
+        withDriver && destination is not null && destination.Province != HomeProvince;
+
     /// <summary>Long rentals are cheaper per day, like on Turo: 7+ days = weekly, 28+ days = monthly.</summary>
     public const int WeeklyDays = 7, MonthlyDays = 28;
     public const decimal WeeklyDiscountRate = 0.10m, MonthlyDiscountRate = 0.25m;
@@ -68,16 +83,35 @@ public static class PricingService
 
     public static ProtectionPlanInfo PlanInfo(ProtectionPlan plan) => Plans.First(p => p.Plan == plan);
 
-    /// <summary>Days = EndDate − StartDate in calendar days, minimum 1.</summary>
+    /// <summary>
+    /// Days = started 24-hour periods from pick-up to return, minimum 1. 8 AM to 8 AM two days later is 2 days;
+    /// returning at 6 PM instead would start a third day (before, calendar days gave those hours away for free).
+    /// </summary>
     public static int CalculateDays(DateTime start, DateTime end) =>
-        Math.Max(1, (end.Date - start.Date).Days);
+        Math.Max(1, (int)Math.Ceiling((end - start).TotalHours / 24));
+
+    /// <summary>Late return: each started hour costs this share of the daily rate, up to a full day per day late.</summary>
+    public const decimal LateHourRate = 0.10m;
+
+    /// <summary>
+    /// The late-return fee for a car returned at <paramref name="returnedAt"/> instead of <paramref name="end"/>.
+    /// The daily rate is the booked car price per day. Every full day late costs a full day.
+    /// </summary>
+    public static decimal LateReturnFee(decimal vehicleCost, DateTime start, DateTime end, DateTime returnedAt)
+    {
+        if (returnedAt <= end) return 0m;
+        var dailyRate = vehicleCost / CalculateDays(start, end);
+        var hours = (int)Math.Ceiling((returnedAt - end).TotalHours);
+        var fee = hours / 24 * dailyRate + Math.Min(hours % 24 * LateHourRate, 1m) * dailyRate;
+        return Math.Round(fee, 2);
+    }
 
     /// <summary>
     /// Total = vehicle cost − long-rental discount + driver + protection + delivery (− promo, applied later).
     /// The discount only applies to the vehicle: drivers are paid their full daily rate.
     /// </summary>
     public static PriceQuote Quote(decimal vehiclePricePerDay, decimal? driverPricePerDay, DateTime start, DateTime end,
-        ProtectionPlan plan = ProtectionPlan.Basic, decimal deliveryFee = 0m)
+        ProtectionPlan plan = ProtectionPlan.Basic, decimal deliveryFee = 0m, bool outOfTown = false)
     {
         var days = CalculateDays(start, end);
         var vehicleCost = vehiclePricePerDay * days;
@@ -85,6 +119,9 @@ public static class PricingService
         var driverCost = (driverPricePerDay ?? 0m) * days;
         var protectionCost = PlanInfo(plan).PricePerDay * days;
         var deposit = driverPricePerDay is null ? SelfDriveDeposit : WithDriverDeposit;
-        return new PriceQuote(days, vehicleCost, longDiscount, driverCost, protectionCost, deliveryFee, plan, deposit);
+        return new PriceQuote(days, vehicleCost, longDiscount, driverCost, protectionCost, deliveryFee, plan, deposit)
+        {
+            OutOfTownFee = outOfTown && driverPricePerDay is not null ? OutOfTownFeePerDay * days : 0m,
+        };
     }
 }

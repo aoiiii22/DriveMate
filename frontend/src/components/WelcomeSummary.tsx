@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { motion } from 'motion/react';
 import {
-  CalendarClock, Car, ChevronRight, ClipboardCheck, CreditCard, Handshake, Inbox, ShieldCheck, TicketPercent, Trophy, Wallet,
+  CalendarClock, Car, ChevronRight, ClipboardCheck, CreditCard, Handshake, Inbox, ShieldCheck, Trophy, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api';
@@ -10,7 +10,7 @@ import { useAuth } from '../auth';
 import { peso, shortDate } from '../format';
 import { cn } from '@/lib/utils';
 import type {
-  AdminVerification, Booking, DriverTrip, Earnings, OwnerBooking, OwnerVehicle, PartnerApplication, Promo,
+  AdminVerification, Booking, DriverTrip, Earnings, OwnerBooking, OwnerVehicle, PartnerApplication,
 } from '../types';
 
 /** One big summary card. "to" makes the whole card a one-tap shortcut. */
@@ -168,16 +168,14 @@ export function AdminSummary() {
   const data = useLoad(() => Promise.all([
     api.get<AdminVerification[]>('/admin/verifications?status=Pending'),
     api.get<PartnerApplication[]>('/admin/partners?status=Pending'),
-    api.get<Promo[]>('/admin/promos'),
   ]));
   let stats: Stat[] | null = null;
   if (data === 'error') stats = [];
   else if (data) {
-    const [ids, partners, promos] = data;
+    const [ids, partners] = data;
     stats = [
       { label: 'IDs to review', value: String(ids.length), hint: ids.length ? 'Customers are waiting' : 'All caught up', icon: ShieldCheck, to: '/admin', tone: ids.length ? 'attention' : 'normal' },
       { label: 'Partner applications', value: String(partners.length), hint: partners.length ? 'Owners & drivers to approve' : 'All caught up', icon: Handshake, to: '/admin?tab=partners', tone: partners.length ? 'attention' : 'normal' },
-      { label: 'Active promo codes', value: String(promos.filter((p) => p.isActive).length), hint: `${promos.length} in total`, icon: TicketPercent, to: '/admin?tab=promos' },
     ];
   }
   return <WelcomeSummary subtitle="Here's what needs your attention today." stats={stats} />;

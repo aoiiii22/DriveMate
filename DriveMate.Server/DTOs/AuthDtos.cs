@@ -37,6 +37,12 @@ public class UpdateProfileRequest
 
     /// <summary>An uploaded photo (POST /api/files) to show as the profile picture. Null = no photo.</summary>
     public Guid? PhotoId { get; set; }
+
+    /// <summary>
+    /// Keep the current photo when it isn't an upload (the demo accounts' built-in avatars).
+    /// Ignored when PhotoId is set.
+    /// </summary>
+    public bool KeepPhoto { get; set; }
 }
 
 /// <summary>Body for POST /api/auth/change-password.</summary>

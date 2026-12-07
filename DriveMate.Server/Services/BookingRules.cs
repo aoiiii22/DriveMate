@@ -15,9 +15,14 @@ public static class BookingRules
     /// <summary>
     /// Active bookings whose dates overlap [start, end).
     /// Two ranges overlap when each one starts before the other ends.
+    /// Unpaid bookings stop holding the car after 30 minutes (BookingTimers.PayWithin), even before the job cancels them.
     /// </summary>
-    public static IQueryable<Booking> ActiveOverlapping(this IQueryable<Booking> bookings, DateTime start, DateTime end) =>
-        bookings.Where(b => BlockingStatuses.Contains(b.Status) && b.StartDate < end && start < b.EndDate);
+    public static IQueryable<Booking> ActiveOverlapping(this IQueryable<Booking> bookings, DateTime start, DateTime end)
+    {
+        var payCutoff = DateTime.UtcNow - BookingTimers.PayWithin;
+        return bookings.Where(b => BlockingStatuses.Contains(b.Status) && b.StartDate < end && start < b.EndDate
+            && !(b.Status == BookingStatus.Pending && b.CreatedAt <= payCutoff));
+    }
 
     /// <summary>Owner-blocked periods overlapping [start, end).</summary>
     public static IQueryable<VehicleBlock> Overlapping(this IQueryable<VehicleBlock> blocks, DateTime start, DateTime end) =>

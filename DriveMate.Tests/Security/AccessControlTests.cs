@@ -21,10 +21,10 @@ public class AccessControlTests(DriveMateFactory factory) : IClassFixture<DriveM
         return all.First(b => b.GetProperty("status").GetString() == status).GetProperty("id").GetInt32();
     }
 
-    private static object Listing(string plate, Guid? photoId = null) => new
+    private static object Listing(string plate) => new
     {
         name = "Test car", type = "Sedan", seats = 5, transmission = "Automatic", fuelType = "Gasoline",
-        pricePerDay = 1500, plateNumber = plate, location = "Manila", isAvailable = true, photoId,
+        pricePerDay = 1500, plateNumber = plate, location = "Manila", isAvailable = true, hasInsurance = true, insuranceParticipationFee = 3000,
     };
 
     [Fact]
@@ -150,7 +150,9 @@ public class AccessControlTests(DriveMateFactory factory) : IClassFixture<DriveM
 
         // ...and Ramon can't publish it as a car photo (that would make it public).
         var ramon = await factory.As(Users.OtherOwner);
-        Assert.Equal(HttpStatusCode.BadRequest, (await ramon.PostAsJsonAsync("/api/owner/vehicles", Listing("ZZZ 999", fileId))).StatusCode);
+        var ramonsCar = (await ramon.GetFromJsonAsync<List<JsonElement>>("/api/owner/vehicles", Json))!.First().GetProperty("id").GetInt32();
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await ramon.PostAsJsonAsync($"/api/owner/vehicles/{ramonsCar}/photos", new { fileId })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await factory.Anonymous().GetAsync($"/api/files/{fileId}")).StatusCode);
     }
 

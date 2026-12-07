@@ -1,5 +1,8 @@
 import { usePageTitle } from '../lib/usePageTitle';
-import { photoCredits } from '../photoCredits';
+import { photoCredits, viewOf } from '../photoCredits';
+
+// Grouped by car (stable sort keeps each car's cover first).
+const rows = [...photoCredits].sort((a, b) => a.model.localeCompare(b.model));
 
 /** Photo credits. The car pictures are free-licence photos from Wikimedia Commons; the licence asks us to name the photographer. */
 export function CreditsPage() {
@@ -15,9 +18,9 @@ export function CreditsPage() {
         <table className="table">
           <thead><tr><th>Car</th><th>Photographer</th><th>Licence</th></tr></thead>
           <tbody>
-            {photoCredits.map((c) => (
+            {rows.map((c) => (
               <tr key={c.file}>
-                <td><a href={c.source} target="_blank" rel="noreferrer">{c.model}</a></td>
+                <td><a href={c.source} target="_blank" rel="noreferrer">{c.model}</a> <span className="muted">({viewOf(c)})</span></td>
                 <td>{c.photographer}</td>
                 <td><a href={c.licenseUrl} target="_blank" rel="noreferrer">{c.license}</a></td>
               </tr>

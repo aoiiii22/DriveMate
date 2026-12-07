@@ -23,13 +23,33 @@ public class Vehicle
     /// <summary>Rental price per day in Philippine pesos (PHP).</summary>
     public decimal PricePerDay { get; set; }
 
-    /// <summary>Either a placeholder ("/images/vehicles/suv.svg") or an uploaded photo ("/api/files/{id}").</summary>
+    /// <summary>
+    /// The cover photo: a copy of the first gallery photo's Url, or a placeholder ("/images/vehicles/suv.svg")
+    /// when there are no photos. Kept in sync by VehicleGallery.SyncCover, so lists never need to join the gallery.
+    /// </summary>
     [MaxLength(300)]
     public string ImageUrl { get; set; } = string.Empty;
 
-    /// <summary>The uploaded photo, if the owner added one. Uploaded car photos are public.</summary>
+    /// <summary>The cover's uploaded file, if it is an upload (null for placeholders and demo photos).</summary>
     public Guid? PhotoId { get; set; }
     public StoredFile? Photo { get; set; }
+
+    /// <summary>The gallery, in the owner's order (Position 0 = cover).</summary>
+    public List<VehiclePhoto> Photos { get; set; } = [];
+
+    public List<VehicleFeature> Features { get; set; } = [];
+
+    /// <summary>Model year, e.g. 2022. Null = not given (older listings).</summary>
+    public int? Year { get; set; }
+
+    [MaxLength(30)]
+    public string? Color { get; set; }
+
+    /// <summary>Engine size in litres, e.g. 1.5. Null for electric cars or when not given.</summary>
+    public decimal? EngineLiters { get; set; }
+
+    /// <summary>Fuel efficiency in km per litre, e.g. 18.5.</summary>
+    public decimal? KmPerLitre { get; set; }
 
     [MaxLength(1000)]
     public string? Description { get; set; }
@@ -52,6 +72,15 @@ public class Vehicle
 
     /// <summary>Fee to deliver the car to the customer's address. Null = owner doesn't deliver.</summary>
     public decimal? DeliveryFee { get; set; }
+
+    /// <summary>The owner confirmed the car has comprehensive insurance. Uninsured cars can't be booked or found in search.</summary>
+    public bool HasInsurance { get; set; }
+
+    /// <summary>
+    /// The insurance "participation fee" (deductible): what the renter pays towards a claim. The renter pays repairs
+    /// the insurance doesn't cover up to this amount (more only if they broke the rental agreement).
+    /// </summary>
+    public decimal? InsuranceParticipationFee { get; set; }
 
     /// <summary>Fee to hand over the car at NAIA airport. Null = no airport pick-up.</summary>
     public decimal? AirportFee { get; set; }

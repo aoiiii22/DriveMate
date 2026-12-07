@@ -8,7 +8,7 @@ import { peso, shortDate } from '../format';
 import { useToast } from '../toast';
 import { useConfirm } from '../confirm';
 import type { AuditEntry, AuthResponse, UserDetail, UserListItem } from '../types';
-import { BadgeCheck, BadgeX, CircleX, Eye, Handshake, KeyRound, Lock, LockOpen, MessagesSquare, ScrollText, SearchX, Star, Ticket, UserCog, Users, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BadgeX, CircleX, Eye, Handshake, KeyRound, Lock, LockOpen, MessagesSquare, ScrollText, SearchX, Star, Ticket, UserCog, UserRoundSearch, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 
 type Tab = 'users' | 'activity';
@@ -284,6 +284,8 @@ const actionLabels: Record<string, string> = {
   PromoCreated: 'Promo created',
   PromoUpdated: 'Promo updated',
   BookingChatViewed: 'Booking chat read',
+  RenterDetailsViewed: 'Renter details opened',
+  CustomerDetailsViewed: 'Customer details opened',
 };
 
 type Tone = 'neutral' | 'good' | 'bad';
@@ -302,6 +304,8 @@ const actionStyle: Record<string, { verb: string; icon: LucideIcon; tone: Tone }
   PromoCreated: { verb: 'created a promo', icon: Ticket, tone: 'neutral' },
   PromoUpdated: { verb: 'updated a promo', icon: Ticket, tone: 'neutral' },
   BookingChatViewed: { verb: 'read a booking chat of', icon: MessagesSquare, tone: 'neutral' },
+  RenterDetailsViewed: { verb: 'opened the renter details of', icon: UserRoundSearch, tone: 'neutral' },
+  CustomerDetailsViewed: { verb: 'opened the personal details of', icon: UserRoundSearch, tone: 'neutral' },
 };
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });

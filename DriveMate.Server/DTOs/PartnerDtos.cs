@@ -6,7 +6,7 @@ namespace DriveMate.Server.DTOs;
 // ===================== Owner: listings =====================
 
 /// <summary>Body for creating or editing a listing. PlateNumber and Type can't change after creation.</summary>
-public class VehicleListingRequest
+public class VehicleListingRequest : IValidatableObject
 {
     [Required, MaxLength(100)] public string Name { get; set; } = string.Empty;
     [Required] public VehicleType? Type { get; set; }
@@ -18,27 +18,81 @@ public class VehicleListingRequest
     [Required, MaxLength(20), RegularExpression(@"^[A-Za-z0-9 ]+$", ErrorMessage = "Plate number may only contain letters, numbers and spaces.")]
     public string PlateNumber { get; set; } = string.Empty;
 
-    [Required, MaxLength(100)] public string Location { get; set; } = string.Empty;
+    /// <summary>Ignored: every car is kept in San Jose City. Kept so older app versions can still send it.</summary>
+    [MaxLength(100)] public string? Location { get; set; }
     [MaxLength(1000)] public string? Description { get; set; }
 
     /// <summary>Fee to deliver to the customer's address. Null = no delivery.</summary>
     [Range(0, 20_000)] public decimal? DeliveryFee { get; set; }
 
-    /// <summary>Fee to hand over at NAIA airport. Null = no airport pick-up.</summary>
+    /// <summary>Ignored: NAIA airport pick-up is turned off. Kept so older app versions can still send it.</summary>
     [Range(0, 20_000)] public decimal? AirportFee { get; set; }
 
-    /// <summary>An uploaded photo (POST /api/files). Null keeps the type placeholder.</summary>
-    public Guid? PhotoId { get; set; }
-
     public bool IsAvailable { get; set; } = true;
+
+    /// <summary>The owner confirms the car has comprehensive insurance (required to offer it for booking).</summary>
+    public bool HasInsurance { get; set; }
+
+    /// <summary>The insurance participation fee (deductible): the most a renter pays towards a claim.</summary>
+    [Range(0, 100_000)] public decimal? InsuranceParticipationFee { get; set; }
+
+    // Photos are managed separately: /api/owner/vehicles/{id}/photos.
+
+    /// <summary>
+    /// Feature names from the fixed list (CarFeature), e.g. ["AirConditioning", "Bluetooth"].
+    /// Strings rather than the enum, so an unknown name gets a clear message instead of a JSON error.
+    /// </summary>
+    [MaxLength(30)] public List<string> Features { get; set; } = [];
+
+    [Range(1980, 2100)] public int? Year { get; set; }
+    [MaxLength(30)] public string? Color { get; set; }
+
+    /// <summary>Litres, e.g. 1.5. Leave empty for electric cars.</summary>
+    [Range(0.6, 8.0)] public decimal? EngineLiters { get; set; }
+
+    [Range(1, 60)] public decimal? KmPerLitre { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (IsAvailable && !HasInsurance)
+            yield return new ValidationResult("Confirm the car has comprehensive insurance before offering it for booking.", [nameof(HasInsurance)]);
+        if (HasInsurance && InsuranceParticipationFee is null)
+            yield return new ValidationResult("Enter the insurance participation fee (what a renter pays towards a claim).", [nameof(InsuranceParticipationFee)]);
+        if (Year > DateTime.Today.Year + 1)
+            yield return new ValidationResult($"Year can be at most {DateTime.Today.Year + 1}.", [nameof(Year)]);
+        var (_, unknown) = CarFeatures.Parse(Features);
+        if (unknown.Count > 0)
+            yield return new ValidationResult($"Unknown feature: {string.Join(", ", unknown)}. Choose from the list.", [nameof(Features)]);
+    }
 }
 
 /// <summary>A car on the owner's "My cars" tab.</summary>
 public record OwnerVehicleDto(
     int Id, string Name, VehicleType Type, int Seats, Transmission Transmission, FuelType FuelType,
-    decimal PricePerDay, string ImageUrl, Guid? PhotoId, string PlateNumber, string Location, string? Description,
+    decimal PricePerDay, string ImageUrl, string PlateNumber, string Location, string? Description,
     bool IsAvailable, double Rating, int CompletedTrips, decimal Earned, DateTime? NextTripStart,
-    decimal? DeliveryFee, decimal? AirportFee, int RatingCount);
+    decimal? DeliveryFee, decimal? AirportFee, int RatingCount,
+    IReadOnlyList<VehiclePhotoDto> Photos, IReadOnlyList<CarFeature> Features,
+    int? Year, string? Color, decimal? EngineLiters, decimal? KmPerLitre,
+    bool HasInsurance, decimal? InsuranceParticipationFee);
+
+/// <summary>Add an uploaded photo (POST /api/files first) to a car's gallery.</summary>
+public class AddVehiclePhotoRequest
+{
+    [Required] public Guid? FileId { get; set; }
+    [MaxLength(100)] public string? Caption { get; set; }
+}
+
+/// <summary>New gallery order: every photo id of the car, exactly once. The first becomes the cover.</summary>
+public class ReorderPhotosRequest
+{
+    [Required, MaxLength(VehiclePhoto.MaxPerVehicle)] public List<int> PhotoIds { get; set; } = [];
+}
+
+public class UpdatePhotoRequest
+{
+    [MaxLength(100)] public string? Caption { get; set; }
+}
 
 public class BlockDatesRequest : DateRangeRequest
 {
@@ -56,18 +110,49 @@ public record OwnerBookingDto(
     string PickupLocation, string Destination, ProtectionPlan ProtectionPlan,
     decimal VehicleCost, decimal OwnerPayout, decimal SecurityDeposit, DepositStatus DepositStatus,
     decimal DepositDeduction, string? DepositNote, int InspectionCount,
-    bool CanCheckIn, bool CanSettleDeposit);
+    bool CanCheckIn, bool CanSettleDeposit,
+    string? CustomerPhotoUrl = null, int? CustomerAge = null, string? CustomerCity = null,
+    List<DepositCharge>? DepositCharges = null, bool CanReturn = false, decimal CashToCollect = 0m,
+    decimal CancellationFee = 0m, decimal LateReturnFee = 0m, DateTime? ReturnedAt = null, DateTime? SettleBy = null,
+    bool CanCancel = false, string? CancellationReason = null, decimal OwnerPenalty = 0m, decimal CancelPenalty = 0m);
 
+/// <summary>The owner cancels a booking before the trip starts (e.g. the car broke down). The customer is fully refunded.</summary>
+public class OwnerCancelRequest
+{
+    [Required, MinLength(5, ErrorMessage = "Tell the customer why (at least 5 characters)."), MaxLength(200)]
+    public string Reason { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// The owner lists what they keep from the deposit (fuel, late return, cleaning, tolls, damage...).
+/// An empty list refunds it all. (Deduction is the older single amount; it's kept for old app versions.)
+/// </summary>
 public class SettleDepositRequest : IValidatableObject
 {
+    [MaxLength(10)] public List<DepositChargeRequest> Charges { get; set; } = [];
     [Range(0, 1_000_000)] public decimal Deduction { get; set; }
     [MaxLength(500)] public string? Note { get; set; }
 
+    /// <summary>The charges to save: the list, or the old single amount as one "Other" line.</summary>
+    public List<DepositCharge> ToCharges() => Charges.Count > 0
+        ? Charges.Select(c => new DepositCharge { Kind = c.Kind!.Value, Amount = c.Amount }).ToList()
+        : Deduction > 0 ? [new DepositCharge { Kind = DepositChargeKind.Other, Amount = Deduction }] : [];
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (Deduction > 0 && string.IsNullOrWhiteSpace(Note))
-            yield return new ValidationResult("Explain why part of the deposit is kept (e.g. \"Fuel ½ tank short\").", [nameof(Note)]);
+        if (Charges.Count > 0 && Deduction > 0)
+            yield return new ValidationResult("Send the charges or one amount, not both.", [nameof(Deduction)]);
+        // Damage and "other" need a reason; fuel, late return, cleaning and tolls explain themselves.
+        var needsNote = Deduction > 0 || Charges.Any(c => c.Kind is DepositChargeKind.Damage or DepositChargeKind.Other);
+        if (needsNote && string.IsNullOrWhiteSpace(Note))
+            yield return new ValidationResult("Explain the damage or other charge (e.g. \"Scratch on the rear bumper\").", [nameof(Note)]);
     }
+}
+
+public class DepositChargeRequest
+{
+    [Required] public DepositChargeKind? Kind { get; set; }
+    [Range(1, 1_000_000)] public decimal Amount { get; set; }
 }
 
 // ===================== Earnings (owner and driver) =====================
@@ -76,7 +161,7 @@ public record MonthEarningsDto(string Month, decimal Earned, int Trips);
 
 public record EarningsDto(
     decimal Earned, decimal Upcoming, decimal ThisMonth, decimal PlatformFees, decimal DepositDeductions,
-    int CompletedTrips, IReadOnlyList<MonthEarningsDto> Months);
+    int CompletedTrips, IReadOnlyList<MonthEarningsDto> Months, decimal Penalties = 0m);
 
 // ===================== Driver =====================
 

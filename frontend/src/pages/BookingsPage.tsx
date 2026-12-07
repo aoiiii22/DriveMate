@@ -7,40 +7,34 @@ import { MessageThread } from '../components/MessageThread';
 import { ScaleInput } from '../components/ScaleInput';
 import { StarInput } from '../components/StarInput';
 import { TripPhotos } from '../components/TripPhotos';
-import { depositLabel, paymentLabel, peso, shortDateTime } from '../format';
+import { ReceiptCard } from '../components/ReceiptCard';
+import { chargesText, depositText, paymentLabel, peso, shortDateTime } from '../format';
 import { useToast } from '../toast';
 import { useConfirm } from '../confirm';
-import type { Booking, InspectionStage } from '../types';
-import { Briefcase, CalendarPlus, Camera, CircleX, CreditCard, History, MessageSquare, Plane, ShieldCheck, Star, Truck } from 'lucide-react';
+import type { Booking } from '../types';
+import { Briefcase, CalendarPlus, CircleX, CreditCard, History, MessageSquare, Plane, ReceiptText, ShieldCheck, Star, Truck } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 import { Stars } from '../components/Stars';
 
-interface Props {
-  onInspect: (booking: Booking, stage: InspectionStage) => void;
-}
-
 /** Which extra panel is open under a booking (only one at a time). */
-type Panel = { id: number; kind: 'photos' | 'chat' | 'review' } | null;
+type Panel = { id: number; kind: 'photos' | 'chat' | 'review' | 'receipt' } | null;
 type Tab = 'upcoming' | 'past' | 'cancelled';
 
 const tabOf = (b: Booking): Tab =>
   b.status === 'Cancelled' ? 'cancelled' : b.status === 'Completed' ? 'past' : 'upcoming';
 
 /** The single most useful thing to do next, shown on top (like the "Trip" card in rental apps). */
-function nextAction(list: Booking[]): { booking: Booking; text: string; action: 'pay' | 'checkin' | 'return' | 'review' } | null {
+/** (Start trip and Return are tapped by the owner or driver, so they aren't here.) */
+function nextAction(list: Booking[]): { booking: Booking; text: string; action: 'pay' | 'review' } | null {
   const find = (f: (b: Booking) => boolean) => list.find(f);
-  const b1 = find((b) => b.canReturn);
-  if (b1) return { booking: b1, text: `You're on a trip with the ${b1.vehicleName}. Return it with photos when you're done.`, action: 'return' };
-  const b2 = find((b) => b.canCheckIn);
-  if (b2) return { booking: b2, text: `Pick-up day! Take the check-in photos for the ${b2.vehicleName}.`, action: 'checkin' };
   const b3 = find((b) => b.canPay);
-  if (b3) return { booking: b3, text: `Pay for the ${b3.vehicleName} to confirm your booking.`, action: 'pay' };
+  if (b3) return { booking: b3, text: `Pay for the ${b3.vehicleName}${b3.payBy ? ` by ${shortDateTime(b3.payBy)}` : ''} to confirm your booking. Unpaid bookings are cancelled after 30 minutes.`, action: 'pay' };
   const b4 = find((b) => b.canReview);
   if (b4) return { booking: b4, text: `How was the ${b4.vehicleName}? Your review helps other renters.`, action: 'review' };
   return null;
 }
 
-export function BookingsPage({ onInspect }: Props) {
+export function BookingsPage() {
   usePageTitle('My trips');
   const navigate = useNavigate();
   const toast = useToast();
@@ -61,9 +55,19 @@ export function BookingsPage({ onInspect }: Props) {
   const isOpen = (id: number, kind: NonNullable<Panel>['kind']) => panel?.id === id && panel.kind === kind;
 
   async function cancel(b: Booking) {
+    // What was paid so far: everything online, the booking fee for cash, nothing if unpaid.
+    const paidSoFar = b.isPaid ? b.totalPrice : b.status === 'Confirmed' ? b.bookingFee : 0;
+    const fee = b.cancelFeeNow;
+    // Free cancellation still keeps the payment company's fee; a late one keeps 50%.
+    const late = new Date(b.startDate).getTime() - Date.now() < 48 * 3600_000;
+    const deposit = b.depositStatus === 'Held' ? ` plus your ${peso(b.securityDeposit)} deposit` : '';
     const ok = await confirm({
       title: `Cancel your ${b.vehicleName} booking?`,
-      description: `Booking #${b.id} will be cancelled. Anything you paid, including the deposit, is refunded in full.`,
+      description: fee > 0 && !late
+        ? `Free cancellation: only the payment company's fee of ${peso(fee)}${b.depositFee > 0 ? ` (and the ${peso(b.depositFee)} deposit handling fee)` : ''} is kept. You get back ${peso(paidSoFar - fee)}${deposit}.`
+        : fee > 0
+        ? `It's less than 48 hours before pick-up, so ${peso(fee)} is kept (see the cancellation policy). You get back ${peso(paidSoFar - fee)}${deposit}.`
+        : `Booking #${b.id} will be cancelled for free. Anything you paid${deposit ? ', including the deposit,' : ''} is refunded in full.`,
       confirmLabel: 'Cancel booking',
       cancelLabel: 'Keep booking',
       tone: 'danger',
@@ -71,7 +75,7 @@ export function BookingsPage({ onInspect }: Props) {
     if (!ok) return;
     try {
       await api.post(`/bookings/${b.id}/cancel`);
-      toast('Booking cancelled. Any deposit paid is refunded.');
+      toast(fee > 0 ? `Booking cancelled. ${peso(paidSoFar - fee)}${deposit} is refunded.` : 'Booking cancelled and fully refunded.');
       load();
     } catch (err) {
       setError((err as Error).message);
@@ -87,8 +91,6 @@ export function BookingsPage({ onInspect }: Props) {
     if (!next) return;
     const b = next.booking;
     if (next.action === 'pay') onPay(b);
-    else if (next.action === 'checkin') onInspect(b, 'PickUp');
-    else if (next.action === 'return') onInspect(b, 'Return');
     else { setTab('past'); setPanel({ id: b.id, kind: 'review' }); }
   }
 
@@ -102,11 +104,11 @@ export function BookingsPage({ onInspect }: Props) {
       {next && (
         <section className="card next-card">
           <span aria-hidden="true" className="next-icon">
-            {next.action === 'pay' ? <CreditCard className="ico" aria-hidden="true" /> : next.action === 'review' ? <Star className="ico" aria-hidden="true" /> : <Camera className="ico" aria-hidden="true" />}
+            {next.action === 'pay' ? <CreditCard className="ico" aria-hidden="true" /> : <Star className="ico" aria-hidden="true" />}
           </span>
           <p>{next.text}</p>
           <button className="primary small" onClick={doNext}>
-            {next.action === 'pay' ? 'Pay now' : next.action === 'checkin' ? 'Start trip' : next.action === 'return' ? 'Return vehicle' : 'Rate trip'}
+            {next.action === 'pay' ? 'Pay now' : 'Rate trip'}
           </button>
         </section>
       )}
@@ -162,20 +164,25 @@ export function BookingsPage({ onInspect }: Props) {
                 {(b.longRentalDiscount > 0 || b.promoDiscount > 0) && (
                   <span className="discount"> · saved {peso(b.longRentalDiscount + b.promoDiscount)}{b.promoCode && ` with ${b.promoCode}`}</span>
                 )}
-                {b.paymentMethod && <span className="muted"> · {paymentLabel[b.paymentMethod]}{b.isPaid ? ' (paid)' : ' (unpaid)'}</span>}
+                {b.paymentMethod && <span className="muted"> · {paymentLabel[b.paymentMethod]}{b.isPaid ? ' (paid)'
+                  : b.paymentMethod === 'CashOnPickup' && b.status === 'Confirmed' ? ` (booking fee ${peso(b.bookingFee)} paid, ${peso(b.totalPrice - b.bookingFee)} + deposit in cash at pick-up)`
+                  : ' (unpaid)'}</span>}
+                {b.canPay && b.payBy && <span className="muted"> · pay by {shortDateTime(b.payBy)}</span>}
               </p>
               <p className="muted small-text">
-                <ShieldCheck className="ico" aria-hidden="true" /> {b.protectionPlan} protection
-                {b.securityDeposit > 0 && <> · Deposit {peso(b.securityDeposit)}: {depositLabel[b.depositStatus]}</>}
-                {b.depositDeduction > 0 && <> ({peso(b.depositDeduction)} kept: {b.depositNote})</>}
+                {b.securityDeposit > 0 && <><ShieldCheck className="ico" aria-hidden="true" /> Deposit {peso(b.securityDeposit)}: {depositText(b)}</>}
+                {b.depositDeduction > 0 && <> ({peso(b.depositDeduction)} kept: {chargesText(b.depositCharges) || b.depositNote}{b.depositCharges.length > 0 && b.depositNote && `. ${b.depositNote}`})</>}
                 {b.agreementAcceptedAt && <> · Agreement v{b.agreementVersion} accepted</>}
               </p>
               <div className="actions">
                 {b.canPay && <button className="primary small" onClick={() => onPay(b)}>Pay now</button>}
-                {b.canCheckIn && <button className="primary small" onClick={() => onInspect(b, 'PickUp')}>Start trip</button>}
-                {b.canReturn && <button className="primary small" onClick={() => onInspect(b, 'Return')}>Return vehicle</button>}
                 {b.canReview && <button className="primary small" onClick={() => toggle(b.id, 'review')}><Star className="ico" aria-hidden="true" /> Rate your trip</button>}
                 <button className="ghost small" onClick={() => toggle(b.id, 'chat')}>{isOpen(b.id, 'chat') ? 'Hide messages' : <><MessageSquare className="ico" aria-hidden="true" /> Messages</>}</button>
+                {b.paymentMethod && (
+                  <button className="ghost small" onClick={() => toggle(b.id, 'receipt')}>
+                    {isOpen(b.id, 'receipt') ? 'Hide receipt' : <><ReceiptText className="ico" aria-hidden="true" /> Receipt</>}
+                  </button>
+                )}
                 {b.inspectionCount > 0 && (
                   <button className="ghost small" onClick={() => toggle(b.id, 'photos')}>
                     {isOpen(b.id, 'photos') ? 'Hide trip photos' : 'Trip photos'}
@@ -183,6 +190,7 @@ export function BookingsPage({ onInspect }: Props) {
                 )}
                 {b.canCancel && <button className="ghost small" onClick={() => cancel(b)}>Cancel</button>}
               </div>
+              {isOpen(b.id, 'receipt') && <ReceiptCard booking={b} />}
               {isOpen(b.id, 'photos') && <TripPhotos bookingId={b.id} />}
               {isOpen(b.id, 'chat') && <MessageThread path={`/bookings/${b.id}/messages`} />}
               {isOpen(b.id, 'review') && <ReviewForm booking={b} onDone={() => { setPanel(null); toast('Thanks for your review!'); load(); }} />}

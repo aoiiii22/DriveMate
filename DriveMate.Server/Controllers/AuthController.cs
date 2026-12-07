@@ -6,6 +6,7 @@ using DriveMate.Server.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace DriveMate.Server.Controllers;
@@ -21,6 +22,7 @@ public class AuthController(UserManager<AppUser> userManager, TokenService token
         title: "You're viewing as this user. Return to your own account to change profile details or passwords.");
 
     /// <summary>Create a Customer account and sign it in straight away.</summary>
+    [EnableRateLimiting(RateLimits.Auth)]
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
     {
@@ -46,6 +48,7 @@ public class AuthController(UserManager<AppUser> userManager, TokenService token
         return await BuildResponse(user);
     }
 
+    [EnableRateLimiting(RateLimits.Auth)]
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
     {
@@ -53,16 +56,35 @@ public class AuthController(UserManager<AppUser> userManager, TokenService token
 
         // Same message for "no such user" and "wrong password", so attackers can't
         // find out which emails are registered.
-        if (user is null || !await userManager.CheckPasswordAsync(user, request.Password))
+        if (user is null)
             return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Wrong email or password.");
 
-        // Checked AFTER the password, so a locked message only appears to someone who knows it.
-        if (await userManager.IsLockedOutAsync(user))
+        // Too many wrong passwords: refused for 15 minutes, even with the right one (that's what stops guessing).
+        // A ban by the super admin is a lockout "forever"; that message is only shown with the right password.
+        var banned = user.LockoutEnd is { } until && until > DateTimeOffset.UtcNow.AddYears(1);
+        if (!banned && await userManager.IsLockedOutAsync(user))
+            return TooManyTries();
+
+        if (!await userManager.CheckPasswordAsync(user, request.Password))
+        {
+            if (!banned)
+            {
+                await userManager.AccessFailedAsync(user); // counts the miss; the 5th locks the account
+                if (await userManager.IsLockedOutAsync(user)) return TooManyTries();
+            }
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Wrong email or password.");
+        }
+
+        if (banned)
             return Problem(statusCode: StatusCodes.Status403Forbidden,
                 title: "This account is locked. Please contact DriveMate support.");
+        await userManager.ResetAccessFailedCountAsync(user);
 
         return await BuildResponse(user);
     }
+
+    private ObjectResult TooManyTries() => Problem(statusCode: StatusCodes.Status429TooManyRequests,
+        title: "Too many wrong passwords. For your safety this account is locked for 15 minutes. Try again later or reset your password.");
 
     /// <summary>Who am I? Used by React on page load to check the saved token is still valid.</summary>
     [Authorize]
@@ -108,7 +130,8 @@ public class AuthController(UserManager<AppUser> userManager, TokenService token
         var user = await userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         if (user is null) return Unauthorized();
 
-        var photoUrl = request.PhotoId is { } id ? $"/api/files/{id}" : null;
+        var photoUrl = request.PhotoId is { } id ? $"/api/files/{id}"
+            : request.KeepPhoto ? user.ProfilePhotoUrl : null;
         if (photoUrl != user.ProfilePhotoUrl && request.PhotoId is { } photoId)
         {
             // Only your own plain upload; never a licence/ID or a trip photo (those must stay private).
@@ -136,6 +159,7 @@ public class AuthController(UserManager<AppUser> userManager, TokenService token
 
     /// <summary>Change your password. The current one is required, so someone using an unlocked phone can't do it.</summary>
     [Authorize]
+    [EnableRateLimiting(RateLimits.Auth)]
     [HttpPost("change-password")]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
     {

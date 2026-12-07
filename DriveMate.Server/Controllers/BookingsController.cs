@@ -17,22 +17,18 @@ namespace DriveMate.Server.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public class BookingsController(AppDbContext db, PromoService promos, Notifier notifier, PlaceCatalog places) : ControllerBase
+public class BookingsController(AppDbContext db, Notifier notifier, PlaceCatalog places) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
-    /// <summary>The hand-over fee for this car, or null if the owner doesn't offer that option.</summary>
+    /// <summary>The hand-over fee for this car, or null if it isn't offered. NAIA airport pick-up is turned off
+    /// (DriveMate only operates in San Jose City); the code and the AirportFee column are kept.</summary>
     private static decimal? HandoverFee(decimal? deliveryFee, decimal? airportFee, HandoverType handover) => handover switch
     {
         HandoverType.Delivery => deliveryFee,
-        HandoverType.Airport => airportFee,
+        HandoverType.Airport => null,
         _ => 0m,
     };
-
-    /// <summary>The protection plans customers can pick from.</summary>
-    [AllowAnonymous]
-    [HttpGet("plans")]
-    public IReadOnlyList<ProtectionPlanInfo> Plans() => PricingService.Plans;
 
     /// <summary>The current rental agreement text.</summary>
     [AllowAnonymous]
@@ -59,14 +55,12 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
         if (HandoverFee(vehicle.DeliveryFee, vehicle.AirportFee, query.Handover) is not { } fee)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "This car doesn't offer that pick-up option.");
 
-        var q = PricingService.Quote(vehicle.PricePerDay, driverPrice, query.Start!.Value, query.End!.Value, query.Plan, fee);
-        // Guests can try codes too; the "already used" check needs a login, so it's skipped for them.
-        var customerId = User.Identity?.IsAuthenticated == true ? UserId : null;
-        var promo = await promos.CheckAsync(query.PromoCode, q.Subtotal, customerId);
-        q = q with { PromoDiscount = promo.Discount };
+        // No protection plans or promo codes any more: the price is car + driver + hand-over fee.
+        var outOfTown = PricingService.IsOutOfTown(driverPrice is not null, places.Find(query.DestinationPlaceId));
+        var q = PricingService.Quote(vehicle.PricePerDay, driverPrice, query.Start!.Value, query.End!.Value, deliveryFee: fee, outOfTown: outOfTown);
 
         return new QuoteDto(q.Days, q.VehicleCost, q.LongRentalDiscount, PricingService.LongRentalRate(q.Days), q.DriverCost,
-            q.ProtectionCost, q.DeliveryFee, q.Subtotal, promo.Code, q.PromoDiscount, promo.Error, q.Total, q.Plan, q.SecurityDeposit);
+            q.OutOfTownFee, q.DeliveryFee, q.Subtotal, q.Total, q.SecurityDeposit);
     }
 
     /// <summary>Book a vehicle (optionally with a driver). Starts as Pending until paid.</summary>
@@ -81,14 +75,27 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
         var destination = places.Find(request.DestinationPlaceId);
         if (destination is null)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Choose a destination from the list.");
-        Place? pickupPlace = null;
-        if (request.Handover != HandoverType.Airport)
-        {
-            pickupPlace = places.Find(request.PickupPlaceId);
-            if (pickupPlace is null)
-                return Problem(statusCode: StatusCodes.Status400BadRequest,
-                    title: request.Handover == HandoverType.Delivery ? "Choose the delivery city or town from the list." : "Choose a meeting point from the list.");
-        }
+        // DriveMate operates in San Jose City only: meet-ups and deliveries both happen there; no airport pick-up.
+        if (request.Handover == HandoverType.Airport)
+            return Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: $"Airport pick-up isn't offered. Meet the owner or get the car delivered in {places.MeetingCityLabel}.");
+        Place? pickupPlace = places.Find(request.PickupPlaceId);
+        if (pickupPlace is null)
+            return Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: request.Handover == HandoverType.Delivery ? "Choose the delivery city or town from the list." : "Choose a meeting point from the list.");
+        if (pickupPlace.Id != places.MeetingCityId)
+            return Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: request.Handover == HandoverType.Delivery
+                    ? $"Delivery is in {places.MeetingCityLabel} only. Enter an address there."
+                    : $"Meeting points are in {places.MeetingCityLabel} only.");
+
+        // Trust & safety: the customer's personal details (photo, phone, 18+, address, emergency contact,
+        // "About you") must be filled in first, so owners know who they're renting to.
+        var me = await db.Users.AsNoTracking().FirstAsync(u => u.Id == UserId);
+        var details = await db.CustomerProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == UserId);
+        if (CustomerDetails.Missing(me, details).Count > 0)
+            return Problem(statusCode: StatusCodes.Status403Forbidden,
+                title: "Please complete your personal details before booking.");
 
         // Trust & safety: every booking needs an admin-approved account.
         // Self-drive also needs the licence to be valid for the whole trip.
@@ -118,6 +125,9 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
         var vehicle = await db.Vehicles.FirstOrDefaultAsync(v => v.Id == request.VehicleId);
         if (vehicle is null || !vehicle.IsAvailable)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "This vehicle can't be booked right now.");
+        // Damage cover: only cars whose owner confirmed comprehensive insurance can be booked.
+        if (!vehicle.HasInsurance)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "This car can't be booked until its owner confirms its insurance.");
         if (await db.Bookings.ActiveOverlapping(start, end).AnyAsync(b => b.VehicleId == vehicle.Id)
             || await db.VehicleBlocks.Overlapping(start, end).AnyAsync(b => b.VehicleId == vehicle.Id))
             return Problem(statusCode: StatusCodes.Status409Conflict, title: "This vehicle is already booked for those dates.");
@@ -138,11 +148,9 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "This car doesn't offer that pick-up option.");
 
         // The server always calculates the price itself. Never trust a price sent by the browser.
-        var quote = PricingService.Quote(vehicle.PricePerDay, driver?.PricePerDay, start, end, request.ProtectionPlan, handoverFee);
-        var promo = await promos.CheckAsync(request.PromoCode, quote.Subtotal, UserId);
-        if (promo.Error is not null)
-            return Problem(statusCode: StatusCodes.Status400BadRequest, title: promo.Error);
-        quote = quote with { PromoDiscount = promo.Discount };
+        // No protection plan (stored as Basic, which costs nothing) and no promo code.
+        var quote = PricingService.Quote(vehicle.PricePerDay, driver?.PricePerDay, start, end, deliveryFee: handoverFee,
+            outOfTown: PricingService.IsOutOfTown(driver is not null, destination));
 
         var booking = new Booking
         {
@@ -171,10 +179,9 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
             AgreementAcceptedAt = DateTime.UtcNow,
             Status = BookingStatus.Pending,
             LongRentalDiscount = quote.LongRentalDiscount,
-            PromoCode = promo.Code,
-            PromoDiscount = quote.PromoDiscount,
             Handover = request.Handover,
             DeliveryFee = quote.DeliveryFee,
+            OutOfTownFee = quote.OutOfTownFee,
         };
         db.Bookings.Add(booking);
         await db.SaveChangesAsync(); // first save gives the booking its Id for the notifications
@@ -186,49 +193,64 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
         await db.SaveChangesAsync();
         await tx.CommitAsync();
 
-        var dto = await MyBookings().Where(b => b.Id == booking.Id).Select(ToDto()).FirstAsync();
+        var dto = await MyBookings().Where(b => b.Id == booking.Id).AsNoTracking().Select(ToDto()).FirstAsync();
         return CreatedAtAction(nameof(GetOne), new { id = booking.Id }, dto);
     }
 
     /// <summary>The signed-in customer's bookings, newest trip first.</summary>
     [HttpGet("mine")]
     public async Task<ActionResult<List<BookingDto>>> Mine() =>
-        await MyBookings().OrderByDescending(b => b.StartDate).Select(ToDto()).ToListAsync();
+        await MyBookings().OrderByDescending(b => b.StartDate).AsNoTracking().Select(ToDto()).ToListAsync();
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<BookingDto>> GetOne(int id)
     {
-        var dto = await MyBookings().Where(b => b.Id == id).Select(ToDto()).FirstOrDefaultAsync();
+        var dto = await MyBookings().Where(b => b.Id == id).AsNoTracking().Select(ToDto()).FirstOrDefaultAsync();
         return dto is null ? NotFound() : dto;
     }
 
     /// <summary>
-    /// Simulated payment. GCash/Card pay the rental and the deposit now.
-    /// Cash on pick-up confirms the booking; both are paid at pick-up (see InspectionsController).
-    /// No real money moves (see README).
+    /// Simulated payment. GCash, Maya, bank transfer and Card pay the rental now; the deposit is paid too
+    /// (for Card it is a hold on the card, released after return).
+    /// Cash on pick-up: DriveMate's booking fee (its 15%) is paid online now, so DriveMate never has to chase owners
+    /// for it; the rest and the deposit are paid to the owner at pick-up (see InspectionsController).
+    /// Bookings must be paid within 30 minutes (BookingTimers). No real money moves (see README).
     /// </summary>
     [HttpPost("{id:int}/pay")]
     public async Task<ActionResult<BookingDto>> Pay(int id, PayRequest request)
     {
         var booking = await MyBookings().FirstOrDefaultAsync(b => b.Id == id);
         if (booking is null) return NotFound();
+        // Too late to pay (whether or not the background job has cancelled it yet).
+        var expired = booking.Status == BookingStatus.Pending && BookingTimers.IsExpired(booking.CreatedAt, DateTime.UtcNow);
+        if (expired || (booking.Status == BookingStatus.Cancelled && booking.PaymentMethod is null
+                && BookingTimers.IsExpired(booking.CreatedAt, DateTime.UtcNow)))
+        {
+            if (expired) await BookingTimers.ExpireUnpaidAsync(db, notifier, DateTime.UtcNow);
+            return Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Time ran out: bookings must be paid within 30 minutes, so the car was released. Please book again.");
+        }
         if (booking.Status != BookingStatus.Pending)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Only pending bookings can be paid.");
 
         var paysNow = request.Method != PaymentMethod.CashOnPickup;
         booking.PaymentMethod = request.Method;
         booking.IsPaid = paysNow;
+        booking.DepositFee = CancellationPolicy.DepositFee(request.Method, booking.SecurityDeposit);
         if (booking.SecurityDeposit > 0)
             booking.DepositStatus = paysNow ? DepositStatus.Held : DepositStatus.Unpaid;
         booking.Status = BookingStatus.Confirmed;
         notifier.BookingParties(await db.Bookings.Parties(id).FirstAsync(), UserId, "Booking confirmed",
-            $"Booking #{id} is confirmed ({(paysNow ? "paid online" : "cash on pick-up")}).");
+            $"Booking #{id} is confirmed ({(paysNow ? "paid online" : "booking fee paid online, the rest in cash at pick-up")}).");
         await db.SaveChangesAsync();
 
         return await GetOne(id);
     }
 
-    /// <summary>Cancel a Pending or Confirmed booking before the trip starts. A held deposit is refunded.</summary>
+    /// <summary>
+    /// Cancel a Pending or Confirmed booking before the trip starts. A held deposit is always refunded.
+    /// Late cancellations (under 48 hours before pick-up) keep part of the price (see CancellationPolicy).
+    /// </summary>
     [HttpPost("{id:int}/cancel")]
     public async Task<ActionResult<BookingDto>> Cancel(int id)
     {
@@ -237,11 +259,21 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
         if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed) || booking.StartDate <= DateTime.Now)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "This booking can no longer be cancelled.");
 
-        booking.Status = BookingStatus.Cancelled;
-        if (booking.DepositStatus == DepositStatus.Held)
-            booking.DepositStatus = DepositStatus.Refunded;
-        notifier.BookingParties(await db.Bookings.Parties(id).FirstAsync(), UserId,
-            "Booking cancelled", $"The customer cancelled booking #{id}.");
+        var split = CancellationPolicy.Apply(booking, DateTime.Now);
+        if (split is not null)
+        {
+            booking.CancellationReason = split.Late
+                ? $"Cancelled less than {CancellationPolicy.FreeHours} hours before pick-up, so {split.Kept:N0} pesos was kept."
+                : $"Cancelled for free. Only the payment company's fee ({split.Kept:N2} pesos) was kept; everything else is refunded.";
+        }
+        var parties = await db.Bookings.Parties(id).FirstAsync();
+        notifier.Send(parties.OwnerId, "Booking cancelled", split is { OwnerPayout: > 0 }
+            ? $"The customer cancelled booking #{id} late. You still get {split.OwnerPayout:N0} pesos."
+            : $"The customer cancelled booking #{id}.", "owner", id);
+        if (parties.DriverUserId is { } driverUser)
+            notifier.Send(driverUser, "Booking cancelled", split is { DriverPayout: > 0 }
+                ? $"The customer cancelled booking #{id} late. You still get {split.DriverPayout:N0} pesos."
+                : $"The customer cancelled booking #{id}.", "driver", id);
         await db.SaveChangesAsync();
 
         return await GetOne(id);
@@ -300,6 +332,7 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
     private static Expression<Func<Booking, BookingDto>> ToDto()
     {
         var now = DateTime.Now;
+        var payWithin = BookingTimers.PayWithin;
         var endOfToday = DateTime.Today.AddDays(1);
         return b => new BookingDto(
             b.Id, b.Status, b.StartDate, b.EndDate, b.PickupLocation, b.Destination, b.WithDriver,
@@ -310,13 +343,22 @@ public class BookingsController(AppDbContext db, PromoService promos, Notifier n
             b.PaymentMethod, b.IsPaid, b.CreatedAt,
             b.Status == BookingStatus.Pending,
             (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed) && b.StartDate > now,
-            b.Status == BookingStatus.Confirmed && b.StartDate < endOfToday
-                && !b.Inspections.Any(i => i.Stage == InspectionStage.PickUp),
-            b.Status == BookingStatus.Ongoing && !b.Inspections.Any(i => i.Stage == InspectionStage.Return),
+            // Start / return are confirmed by the owner or driver, never the customer (see InspectionsController).
+            false,
+            false,
             b.Inspections.Count,
             b.DriverAcceptedAt != null, b.DepositDeduction, b.DepositNote, b.CancellationReason,
             b.LongRentalDiscount, b.PromoCode, b.PromoDiscount, b.Handover, b.DeliveryFee,
             b.Status == BookingStatus.Completed && b.Review == null,
-            b.Review != null ? b.Review.Stars : null);
+            b.Review != null ? b.Review.Stars : null, b.OutOfTownFee,
+            b.DepositCharges,
+            b.PlatformFee,
+            // CreatedAt is saved in UTC; marking it UTC makes the JSON end in "Z" so browsers show the right local time.
+            b.Status == BookingStatus.Pending ? DateTime.SpecifyKind(b.CreatedAt + payWithin, DateTimeKind.Utc) : null,
+            (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed) && b.StartDate > now
+                ? CancellationPolicy.FeeIfCancelled(b, now)
+                : 0m,
+            b.CancellationFee,
+            b.DepositFee);
     }
 }

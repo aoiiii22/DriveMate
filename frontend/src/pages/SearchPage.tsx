@@ -5,7 +5,8 @@ import { api, queryString } from '../api';
 import { useAuth } from '../auth';
 import { VehicleCard, VehicleCardSkeleton } from '../components/VehicleCard';
 import { pickupDateTime, returnDateTime, toDateInput } from '../format';
-import { carLink, compareLink, filtersFromParams, filtersToParams, MAX_COMPARE, type SearchFilters } from '../search';
+import { featureInfo, searchFeatures } from '../features';
+import { carLink, compareLink, featureList, filtersFromParams, filtersToParams, MAX_COMPARE, type SearchFilters } from '../search';
 import { useToast } from '../toast';
 import type { VehicleSummary } from '../types';
 import { CarFront, Heart, Scale, SlidersHorizontal, Truck, X } from 'lucide-react';
@@ -40,6 +41,7 @@ export function SearchPage() {
       sort: filters.sort,
       favorites: filters.favorites ? 'true' : undefined,
       delivery: filters.delivery ? 'true' : undefined,
+      features: featureList(filters),
     })}`)
       .then((v) => { if (!cancelled) { setVehicles(v); setError(null); } })
       .catch((e: Error) => { if (!cancelled) setError(e.message); });
@@ -70,9 +72,16 @@ export function SearchPage() {
     }
   }
 
+  const chosenFeatures = featureList(filters);
+  const toggleFeature = (key: string) => update({
+    features: (chosenFeatures.includes(key) ? chosenFeatures.filter((f) => f !== key) : [...chosenFeatures, key]).join(','),
+  });
+
   const activeCount = [filters.type, filters.seats, filters.transmission, filters.fuelType, filters.maxPrice]
-    .filter(Boolean).length + (filters.delivery ? 1 : 0) + (filters.favorites ? 1 : 0);
-  const clearFilters = () => update({ type: '', seats: '', transmission: '', fuelType: '', maxPrice: '', delivery: false, favorites: false });
+    .filter(Boolean).length + (filters.delivery ? 1 : 0) + (filters.favorites ? 1 : 0) + chosenFeatures.length;
+  const clearFilters = () => update({
+    type: '', seats: '', transmission: '', fuelType: '', maxPrice: '', delivery: false, favorites: false, features: '',
+  });
 
   return (
     <main className="page search-page">
@@ -129,6 +138,15 @@ export function SearchPage() {
         </select>
         <button type="button" className={filters.delivery ? 'chip on' : 'chip'} aria-pressed={filters.delivery}
           onClick={() => update({ delivery: !filters.delivery })}><Truck className="ico" aria-hidden="true" /> Delivers to you</button>
+        {searchFeatures.map(({ key, label }) => {
+          const on = chosenFeatures.includes(key);
+          const Icon = featureInfo(key)?.icon;
+          return (
+            <button key={key} type="button" className={on ? 'chip on' : 'chip'} aria-pressed={on} onClick={() => toggleFeature(key)}>
+              {Icon && <Icon className="ico" aria-hidden="true" />} {label}
+            </button>
+          );
+        })}
         {user && (
           <button type="button" className={filters.favorites ? 'chip on' : 'chip'} aria-pressed={filters.favorites}
             onClick={() => update({ favorites: !filters.favorites })}><Heart className="ico" aria-hidden="true" /> Favorites</button>

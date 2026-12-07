@@ -8,13 +8,33 @@ import { infoPages } from './infoNav';
  * Shared frame for the help and legal pages: a side menu of all of them (a scrolling row on phones)
  * and a readable text column.
  */
-export function InfoLayout({ title, intro, updated, children }: {
+type InfoLayoutProps = {
   title: string;
   intro?: string;
   /** "Last updated" date for legal pages. */
   updated?: string;
+  /** Just the text, no page frame or side menu: used when the Terms or Privacy Policy is read inside the booking form. */
+  bare?: boolean;
   children: ReactNode;
-}) {
+};
+
+export function InfoLayout(props: InfoLayoutProps) {
+  return props.bare ? <InfoText {...props} /> : <InfoPageFrame {...props} />;
+}
+
+/** The text only (title, intro, sections), for showing a page inside a panel. */
+function InfoText({ title, intro, updated, children }: InfoLayoutProps) {
+  return (
+    <article className="tw min-w-0">
+      <h2 className="text-2xl font-extrabold tracking-tight">{title}</h2>
+      {intro && <p className="mt-2 text-muted-foreground">{intro}</p>}
+      {updated && <p className="mt-1 text-sm text-muted-foreground">Last updated: {updated}</p>}
+      <div className="mt-6 space-y-8">{children}</div>
+    </article>
+  );
+}
+
+function InfoPageFrame({ title, intro, updated, children }: InfoLayoutProps) {
   usePageTitle(title, intro);
   // On phones the menu is a sideways-scrolling row: bring the current page's link into view.
   const navRef = useRef<HTMLElement>(null);

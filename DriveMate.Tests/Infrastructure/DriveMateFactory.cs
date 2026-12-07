@@ -15,6 +15,9 @@ public class DriveMateFactory : WebApplicationFactory<Program>
 {
     public const string DemoPassword = "DriveMate123!";
 
+    /// <summary>Login/register tries per minute. High for normal tests; RateLimitTests uses a low one.</summary>
+    protected virtual int AuthPerMinute => 10_000;
+
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "drivemate-tests", Guid.NewGuid().ToString("N"));
     private readonly ConcurrentDictionary<string, string> _tokens = new();
 
@@ -24,6 +27,8 @@ public class DriveMateFactory : WebApplicationFactory<Program>
         // UseSetting is applied before Program.cs reads these values, unlike ConfigureAppConfiguration.
         builder.UseSetting("Database:FilePath", Path.Combine(_folder, "test.db"));
         builder.UseSetting("Uploads:FolderPath", Path.Combine(_folder, "uploads"));
+        // Every test request comes from the same "address", so lift the login rate limit (RateLimitTests checks it).
+        builder.UseSetting("RateLimits:AuthPerMinute", AuthPerMinute.ToString());
     }
 
     /// <summary>A client with no login token: an anonymous visitor.</summary>

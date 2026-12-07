@@ -1,5 +1,5 @@
 import {
-  Bell, Briefcase, Car, ChartColumn, CircleUser, ClipboardCheck, Handshake, LayoutDashboard, MessagesSquare, Megaphone, Search, ShieldCheck, TicketPercent, Users, Wallet,
+  Bell, Briefcase, CalendarDays, Car, ChartColumn, CircleUser, ClipboardCheck, Handshake, LayoutDashboard, MessagesSquare, Megaphone, Search, ShieldCheck, Users, UsersRound, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import type { User } from '@/types';
@@ -41,7 +41,7 @@ export function roleNav(user: User | null): NavItem[] {
         { to: '/admin', label: 'Verify', icon: ShieldCheck },
         { to: '/admin?tab=partners', label: 'Partners', icon: Handshake },
         chats,
-        { to: '/admin?tab=promos', label: 'Promos', icon: TicketPercent },
+        { to: '/admin?tab=bookings', label: 'Bookings', icon: CalendarDays },
         alerts, account,
       ];
     case 'SuperAdmin':
@@ -65,10 +65,12 @@ export function roleNav(user: User | null): NavItem[] {
 const adminTabs: NavItem[] = [
   { to: '/admin', label: 'Verify', icon: ShieldCheck },
   { to: '/admin?tab=partners', label: 'Partners', icon: Handshake },
+  { to: '/admin?tab=bookings', label: 'Bookings', icon: CalendarDays },
   { to: '/admin?tab=chats', label: 'Chats', icon: MessagesSquare, badge: 'chats' },
-  { to: '/admin?tab=promos', label: 'Promos', icon: TicketPercent },
+  // Promos is hidden: customers can't use promo codes any more (the code is kept in AdminPage).
   { to: '/admin?tab=featured', label: 'Featured', icon: Megaphone },
   { to: '/admin?tab=kpis', label: 'KPIs', icon: ChartColumn },
+  { to: '/admin?tab=customers', label: 'Customers', icon: UsersRound },
 ];
 
 /**

@@ -12,7 +12,11 @@ public enum FuelType { Gasoline, Diesel, Hybrid, Electric }
 
 public enum BookingStatus { Pending, Confirmed, Ongoing, Completed, Cancelled }
 
-public enum PaymentMethod { GCash, Card, CashOnPickup }
+/// <summary>New methods go at the end: the database stores the number, so the order must not change.</summary>
+public enum PaymentMethod { GCash, Card, CashOnPickup, Maya, BankTransfer }
+
+/// <summary>What part of the deposit was kept for at return.</summary>
+public enum DepositChargeKind { Fuel, LateReturn, Cleaning, TollsParking, Damage, Other }
 
 public enum PartnerType { Owner, Driver }
 
@@ -34,6 +38,22 @@ public enum InspectionStage { PickUp, Return }
 
 /// <summary>Which part of the car a trip photo shows. Dashboard = odometer + fuel gauge.</summary>
 public enum PhotoAngle { Front, Back, Left, Right, Dashboard, Interior, Damage }
+
+/// <summary>
+/// The fixed list of car features owners can tick (no free text, so search filters stay reliable).
+/// Stored as text, so names must stay 20 characters or fewer. Groups are in CarFeatures.
+/// </summary>
+public enum CarFeature
+{
+    // Comfort
+    AirConditioning, LeatherSeats, Sunroof, ThirdRowSeats,
+    // Tech
+    Bluetooth, CarPlayAndroidAuto, UsbCharging, Dashcam, Gps,
+    // Safety
+    Airbags, Abs, ReverseCamera, ParkingSensors, ChildSeat,
+    // Practical
+    RoofRack, LargeTrunk, PetFriendly, TollTag,
+}
 
 /// <summary>Role names used with ASP.NET Core Identity. Constants avoid typos like "admin" vs "Admin".</summary>
 public static class Roles

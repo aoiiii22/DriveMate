@@ -1,4 +1,7 @@
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using DriveMate.Server.Data;
 using DriveMate.Server.Models;
 using DriveMate.Server.Services;
@@ -28,6 +31,10 @@ builder.Services.AddIdentityCore<AppUser>(options =>
     {
         options.User.RequireUniqueEmail = true;
         options.Password.RequiredLength = 8;
+        // Lockout: 5 wrong passwords in a row lock the account for 15 minutes (stops password guessing).
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        options.Lockout.AllowedForNewUsers = true;
     })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>();
@@ -66,13 +73,44 @@ builder.Services.AddSingleton(PlaceCatalog.Load());
 // Scoped = one per HTTP request, sharing that request's AppDbContext.
 builder.Services.AddScoped<PromoService>();
 builder.Services.AddScoped<Notifier>();
+// Cancels bookings that weren't paid within 30 minutes (runs in the background once a minute).
+builder.Services.AddHostedService<BookingTimers>();
+// --- Rate limiting: each network address may try logging in / registering N times a minute ---
+// (Built into ASP.NET Core, no package.) Together with the account lockout this stops password guessing.
+var authPerMinute = builder.Configuration.GetValue("RateLimits:AuthPerMinute", 10);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(RateLimits.Auth, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.OnRejected = async (ctx, token) =>
+    {
+        ctx.HttpContext.Response.ContentType = "application/problem+json";
+        await ctx.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            status = 429, title = "Too many tries. Please wait a minute and try again.",
+        }, token);
+    };
+});
+// Render (and most hosts) sit behind a proxy: read the visitor's real address from X-Forwarded-For.
+// ForwardLimit 1 = trust only the address the proxy itself added, so a visitor can't fake it.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
 builder.Services.AddHttpContextAccessor(); // lets Auditor know who is making the request
 builder.Services.AddScoped<Auditor>();
 
 // --- Controllers + JSON ---
 // JsonStringEnumConverter sends enums as "SUV" instead of 1, which is easier for React to use.
 builder.Services.AddControllers()
-    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+    // Unreadable values (e.g. an unknown payment method) get a plain message instead of the technical JSON error.
+    .ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = FriendlyValidation.Response);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // --- Error handling: every error is returned as a standard "ProblemDetails" JSON body ---
@@ -88,6 +126,7 @@ await SeedData.InitializeAsync(app.Services);
 
 // ===== 3. HTTP request pipeline (order matters!) =====
 
+app.UseForwardedHeaders();   // real visitor address behind Render's proxy (used by the rate limiter)
 app.UseExceptionHandler();   // catches unhandled exceptions → 500 ProblemDetails
 app.UseStatusCodePages();    // gives empty 404/401/etc. responses a ProblemDetails body
 
@@ -96,6 +135,7 @@ app.UseStatusCodePages();    // gives empty 404/401/etc. responses a ProblemDeta
 // everything), static files are skipped, so images, scripts and the app manifest would never load.
 app.UseFileServer();
 app.UseRouting();
+app.UseRateLimiter();        // after routing, so [EnableRateLimiting] on endpoints is seen
 
 if (app.Environment.IsDevelopment())
 {

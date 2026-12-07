@@ -7,7 +7,7 @@ import { toDateInput } from '../format';
 import { carLink, defaultDates, filtersToParams, searchLink } from '../search';
 import { venture } from './info/infoNav';
 import type { VehicleSummary } from '../types';
-import { BadgePercent, Camera, Car, Clock, HeartHandshake, IdCard, MapPin, ShieldCheck, Sprout, UserRound, Wallet } from 'lucide-react';
+import { BadgePercent, Car, Clock, HeartHandshake, IdCard, KeyRound, MapPin, ShieldCheck, Sprout, UserRound, Wallet } from 'lucide-react';
 
 const categories = [
   // Real photos (credited on the /credits page via photoCredits.ts).
@@ -22,7 +22,7 @@ const categories = [
  */
 const benefits = [
   { icon: Clock, title: 'Find a car fast', text: 'See which cars are free on your dates, compare prices and book self-drive or with a driver in minutes.' },
-  { icon: ShieldCheck, title: 'Ride with peace of mind', text: 'Verified owners, clear prices and photo check-ins, so you know the car and driver are reliable.' },
+  { icon: ShieldCheck, title: 'Ride with peace of mind', text: 'Verified owners and renters and clear prices, so you know the car and driver are reliable.' },
   { icon: HeartHandshake, title: 'Arrive on time', text: 'Get to work, meetings and family trips comfortably, without always asking friends for a ride.' },
   { icon: Sprout, title: 'Good for our town', text: 'Owners earn from cars that would sit unused, drivers find work, and fewer people need to buy a car.' },
 ];
@@ -129,15 +129,15 @@ export function HomePage() {
           <h2 className="section-title">How DriveMate works</h2>
           <ol className="steps-grid">
             <li className="card"><span className="step-num">1</span><strong>Find your ride</strong><p className="muted">Pick dates and a car. See the full price before you book. No surprises.</p></li>
-            <li className="card"><span className="step-num">2</span><strong>Book &amp; pay</strong><p className="muted">Choose self-drive or a driver, add protection, and pay with GCash, card or cash.</p></li>
+            <li className="card"><span className="step-num">2</span><strong>Book &amp; pay</strong><p className="muted">Choose self-drive or a driver, and pay with GCash, Maya, bank transfer, card or cash.</p></li>
             <li className="card"><span className="step-num">3</span><strong>Hit the road</strong><p className="muted">Check in with photos at pick-up, enjoy the trip, and get your deposit back after return.</p></li>
           </ol>
         </section>
 
         <section className="trust">
           <div><IdCard className="trust-icon" aria-hidden="true" /><strong>Verified renters</strong><p className="muted small-text">Licence and ID checked before self-drive</p></div>
-          <div><ShieldCheck className="trust-icon" aria-hidden="true" /><strong>Protection plans</strong><p className="muted small-text">Down to ₱0 liability for damage</p></div>
-          <div><Camera className="trust-icon" aria-hidden="true" /><strong>Photo check-in</strong><p className="muted small-text">Pick-up and return photos protect everyone</p></div>
+          <div><ShieldCheck className="trust-icon" aria-hidden="true" /><strong>Refundable deposit</strong><p className="muted small-text">Returned after the owner checks the car</p></div>
+          <div><KeyRound className="trust-icon" aria-hidden="true" /><strong>One-tap trips</strong><p className="muted small-text">Start and return your trip with one tap</p></div>
           <div><BadgePercent className="trust-icon" aria-hidden="true" /><strong>Long-trip savings</strong><p className="muted small-text">10% off weekly, 25% off monthly</p></div>
         </section>
 
@@ -169,7 +169,7 @@ export function HomePage() {
 
         <section className="card cta">
           <div>
-            <h2>Own a car? Earn with DriveMate.</h2>
+            <h2>Become a DriveMate partner.</h2>
             <p className="muted">List your car or drive for us. You keep 85% of every booking.</p>
           </div>
           <Link className="primary" to="/partner">Become a partner</Link>

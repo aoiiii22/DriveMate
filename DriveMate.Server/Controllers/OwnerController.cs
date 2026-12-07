@@ -16,7 +16,7 @@ namespace DriveMate.Server.Controllers;
 [ApiController]
 [Authorize(Roles = Roles.Owner)]
 [Route("api/owner")]
-public class OwnerController(AppDbContext db, Notifier notifier) : ControllerBase
+public class OwnerController(AppDbContext db, Notifier notifier, PlaceCatalog places) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private IQueryable<Vehicle> MyVehicles() => db.Vehicles.Where(v => v.OwnerId == UserId);
@@ -31,12 +31,16 @@ public class OwnerController(AppDbContext db, Notifier notifier) : ControllerBas
         return await MyVehicles().AsNoTracking()
             .OrderBy(v => v.Name)
             .Select(v => new OwnerVehicleDto(v.Id, v.Name, v.Type, v.Seats, v.Transmission, v.FuelType,
-                v.PricePerDay, v.ImageUrl, v.PhotoId, v.PlateNumber, v.Location, v.Description, v.IsAvailable, v.Rating,
+                v.PricePerDay, v.ImageUrl, v.PlateNumber, v.Location, v.Description, v.IsAvailable, v.Rating,
                 v.Bookings.Count(b => b.Status == BookingStatus.Completed),
                 v.Bookings.Where(b => b.Status == BookingStatus.Completed).Sum(b => b.OwnerPayout + b.DepositDeduction),
                 v.Bookings.Where(b => BookingRules.BlockingStatuses.Contains(b.Status) && b.EndDate >= now)
                     .OrderBy(b => b.StartDate).Select(b => (DateTime?)b.StartDate).FirstOrDefault(),
-                v.DeliveryFee, v.AirportFee, v.RatingCount))
+                v.DeliveryFee, v.AirportFee, v.RatingCount,
+                v.Photos.OrderBy(p => p.Position).Select(p => new VehiclePhotoDto(p.Id, p.Url, p.Caption)).ToList(),
+                v.Features.OrderBy(f => f.Feature).Select(f => f.Feature).ToList(),
+                v.Year, v.Color, v.EngineLiters, v.KmPerLitre,
+                v.HasInsurance, v.InsuranceParticipationFee))
             .ToListAsync();
     }
 
@@ -51,8 +55,9 @@ public class OwnerController(AppDbContext db, Notifier notifier) : ControllerBas
         if (await db.Vehicles.AnyAsync(v => v.PlateNumber == plate))
             return Problem(statusCode: StatusCodes.Status409Conflict, title: "A vehicle with this plate number is already listed.");
 
-        var vehicle = new Vehicle { OwnerId = UserId, PlateNumber = plate, Type = request.Type!.Value };
-        if (await Apply(vehicle, request) is { } problem) return problem;
+        // No photos yet: the type drawing is the cover until the owner adds some (photos need the car's id).
+        var vehicle = new Vehicle { OwnerId = UserId, PlateNumber = plate, Type = request.Type!.Value, ImageUrl = VehicleGallery.Placeholder(request.Type.Value) };
+        if (Apply(vehicle, request) is { } problem) return problem;
 
         db.Vehicles.Add(vehicle);
         await db.SaveChangesAsync();
@@ -62,53 +67,43 @@ public class OwnerController(AppDbContext db, Notifier notifier) : ControllerBas
     [HttpPut("vehicles/{id:int}")]
     public async Task<ActionResult<OwnerVehicleDto>> Update(int id, VehicleListingRequest request)
     {
-        var vehicle = await MyVehicles().FirstOrDefaultAsync(v => v.Id == id);
+        var vehicle = await MyVehicles().Include(v => v.Features).FirstOrDefaultAsync(v => v.Id == id);
         if (vehicle is null) return NotFound();
-        if (await Apply(vehicle, request) is { } problem) return problem;
+        if (Apply(vehicle, request) is { } problem) return problem;
 
         await db.SaveChangesAsync();
         return await OneVehicle(id);
     }
 
     /// <summary>Copies the editable fields. Plate and type stay as created (they identify the car).</summary>
-    private async Task<ActionResult?> Apply(Vehicle v, VehicleListingRequest r)
+    private ActionResult? Apply(Vehicle v, VehicleListingRequest r)
     {
-        if (r.PhotoId != v.PhotoId)
-        {
-            if (r.PhotoId is { } photoId)
-            {
-                // Only the owner's own plain uploads; never a licence/ID or a trip photo (those are private).
-                var file = await db.StoredFiles.FirstOrDefaultAsync(f => f.Id == photoId && f.UploadedById == UserId
-                    && f.BookingId == null
-                    && !db.UserVerifications.Any(x => x.LicensePhotoId == f.Id || x.IdPhotoId == f.Id));
-                if (file is null)
-                    return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Please upload the car photo again.");
-                file.IsPublic = true; // car photos are shown to everyone in search
-                v.ImageUrl = $"/api/files/{file.Id}";
-            }
-            else
-            {
-                v.ImageUrl = $"/images/vehicles/{v.Type.ToString().ToLowerInvariant()}.svg";
-            }
-            v.PhotoId = r.PhotoId;
-        }
-        else if (string.IsNullOrEmpty(v.ImageUrl))
-        {
-            v.ImageUrl = $"/images/vehicles/{v.Type.ToString().ToLowerInvariant()}.svg";
-        }
-
         v.Name = r.Name.Trim();
         v.Seats = r.Seats;
         v.Transmission = r.Transmission!.Value;
         v.FuelType = r.FuelType!.Value;
         v.PricePerDay = r.PricePerDay; // only affects new bookings: old ones keep their stored price
-        v.Location = r.Location.Trim();
+        v.Location = places.MeetingCityLabel; // every car is kept in San Jose City (whatever the request says)
         v.Description = string.IsNullOrWhiteSpace(r.Description) ? null : r.Description.Trim();
         if (v.Type == VehicleType.Motorcycle && r.IsAvailable)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Motorcycles are no longer offered, so this listing stays hidden.");
         v.IsAvailable = r.IsAvailable;
         v.DeliveryFee = r.DeliveryFee;
-        v.AirportFee = r.AirportFee;
+        v.AirportFee = null; // NAIA airport pick-up is turned off
+        v.HasInsurance = r.HasInsurance;
+        v.InsuranceParticipationFee = r.HasInsurance ? r.InsuranceParticipationFee : null;
+
+        v.Year = r.Year;
+        v.Color = string.IsNullOrWhiteSpace(r.Color) ? null : r.Color.Trim();
+        v.EngineLiters = r.EngineLiters;
+        v.KmPerLitre = r.KmPerLitre;
+
+        // The request was already validated (VehicleListingRequest.Validate rejects unknown names),
+        // so every name parses here. Remove unticked features, add newly ticked ones.
+        var (wanted, _) = CarFeatures.Parse(r.Features);
+        v.Features.RemoveAll(f => !wanted.Contains(f.Feature));
+        foreach (var f in wanted.Where(f => v.Features.All(x => x.Feature != f)))
+            v.Features.Add(new VehicleFeature { Feature = f });
         return null;
     }
 
@@ -116,6 +111,103 @@ public class OwnerController(AppDbContext db, Notifier notifier) : ControllerBas
         string.Join(' ', plate.Trim().ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     private async Task<OwnerVehicleDto> OneVehicle(int id) => (await Vehicles()).Value!.First(v => v.Id == id);
+
+    // ------------------------------- Photos -------------------------------
+    // Upload with POST /api/files first (same checks as every upload: real JPEG/PNG/WebP, max 5 MB),
+    // then attach it here. Every action returns the car's photos in their new order.
+
+    private Task<Vehicle?> MyVehicleWithPhotos(int id) =>
+        MyVehicles().Include(v => v.Photos).FirstOrDefaultAsync(v => v.Id == id);
+
+    private static List<VehiclePhotoDto> PhotoList(Vehicle v) =>
+        v.Photos.OrderBy(p => p.Position).Select(p => new VehiclePhotoDto(p.Id, p.Url, p.Caption)).ToList();
+
+    /// <summary>Add an uploaded photo at the end of the gallery (it becomes the cover if it's the first).</summary>
+    [HttpPost("vehicles/{id:int}/photos")]
+    public async Task<ActionResult<List<VehiclePhotoDto>>> AddPhoto(int id, AddVehiclePhotoRequest request)
+    {
+        var vehicle = await MyVehicleWithPhotos(id);
+        if (vehicle is null) return NotFound();
+        if (vehicle.Photos.Count >= VehiclePhoto.MaxPerVehicle)
+            return Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: $"A car can have up to {VehiclePhoto.MaxPerVehicle} photos. Remove one first.");
+
+        // Only the owner's own plain uploads: never a licence/ID or trip photo (those are private),
+        // and never a photo already used in a gallery.
+        var file = await db.StoredFiles.FirstOrDefaultAsync(f => f.Id == request.FileId && f.UploadedById == UserId
+            && f.BookingId == null
+            && !db.UserVerifications.Any(x => x.LicensePhotoId == f.Id || x.IdPhotoId == f.Id)
+            && !db.VehiclePhotos.Any(p => p.FileId == f.Id));
+        if (file is null)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Please upload the car photo again.");
+
+        file.IsPublic = true; // car photos are shown to everyone in search
+        vehicle.Photos.Add(new VehiclePhoto
+        {
+            FileId = file.Id, Url = $"/api/files/{file.Id}", Position = vehicle.Photos.Count,
+            Caption = string.IsNullOrWhiteSpace(request.Caption) ? null : request.Caption.Trim(),
+        });
+        VehicleGallery.SyncCover(vehicle);
+        await db.SaveChangesAsync();
+        return PhotoList(vehicle);
+    }
+
+    /// <summary>Change a photo's caption (used in its alt text).</summary>
+    [HttpPut("vehicles/{id:int}/photos/{photoId:int}")]
+    public async Task<ActionResult<List<VehiclePhotoDto>>> UpdatePhoto(int id, int photoId, UpdatePhotoRequest request)
+    {
+        var vehicle = await MyVehicleWithPhotos(id);
+        var photo = vehicle?.Photos.FirstOrDefault(p => p.Id == photoId);
+        if (vehicle is null || photo is null) return NotFound();
+
+        photo.Caption = string.IsNullOrWhiteSpace(request.Caption) ? null : request.Caption.Trim();
+        await db.SaveChangesAsync();
+        return PhotoList(vehicle);
+    }
+
+    /// <summary>Set the order. The first photo becomes the cover shown on cards and in search.</summary>
+    [HttpPut("vehicles/{id:int}/photos/order")]
+    public async Task<ActionResult<List<VehiclePhotoDto>>> ReorderPhotos(int id, ReorderPhotosRequest request)
+    {
+        var vehicle = await MyVehicleWithPhotos(id);
+        if (vehicle is null) return NotFound();
+
+        // Must be exactly this car's photos, each once: no missing, extra, repeated or foreign ids.
+        var current = vehicle.Photos.Select(p => p.Id).Order().ToList();
+        if (!request.PhotoIds.Order().SequenceEqual(current))
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "The photo list changed. Please reload and try again.");
+
+        foreach (var photo in vehicle.Photos)
+            photo.Position = request.PhotoIds.IndexOf(photo.Id);
+        VehicleGallery.SyncCover(vehicle);
+        await db.SaveChangesAsync();
+        return PhotoList(vehicle);
+    }
+
+    /// <summary>Remove a photo. If it was the cover, the next photo becomes the cover.</summary>
+    [HttpDelete("vehicles/{id:int}/photos/{photoId:int}")]
+    public async Task<ActionResult<List<VehiclePhotoDto>>> RemovePhoto(int id, int photoId, [FromServices] FileStorage storage)
+    {
+        var vehicle = await MyVehicleWithPhotos(id);
+        var photo = vehicle?.Photos.FirstOrDefault(p => p.Id == photoId);
+        if (vehicle is null || photo is null) return NotFound();
+
+        vehicle.Photos.Remove(photo);
+        db.VehiclePhotos.Remove(photo);
+        VehicleGallery.SyncCover(vehicle);
+
+        // Delete the uploaded file too, unless it's also someone's profile picture.
+        StoredFile? file = null;
+        if (photo.FileId is { } fileId && !await db.Users.AnyAsync(u => u.ProfilePhotoUrl == photo.Url))
+        {
+            file = await db.StoredFiles.FirstOrDefaultAsync(f => f.Id == fileId);
+            if (file is not null) db.StoredFiles.Remove(file);
+        }
+
+        await db.SaveChangesAsync();
+        if (file is not null) storage.Delete(file); // only after the database change succeeded
+        return PhotoList(vehicle);
+    }
 
     // ------------------------------- Calendar -------------------------------
 
@@ -178,9 +270,16 @@ public class OwnerController(AppDbContext db, Notifier notifier) : ControllerBas
     {
         var endOfToday = DateTime.Today.AddDays(1);
         // The customer's phone is only shared once the booking is confirmed (privacy).
-        return await MyBookings().AsNoTracking()
+        // Renter details help owners trust who they rent to: photo, age and city (never the full address
+        // or birthdate; those stay with DriveMate).
+        var rows = await MyBookings().AsNoTracking()
             .OrderByDescending(b => b.StartDate)
-            .Select(b => new OwnerBookingDto(b.Id, b.Status, b.StartDate, b.EndDate,
+            .Select(b => new
+            {
+                BirthDate = db.CustomerProfiles.Where(p => p.UserId == b.CustomerId).Select(p => p.BirthDate).FirstOrDefault(),
+                // For the "what cancelling costs you" preview, worked out below.
+                Paid = new Booking { Status = b.Status, PaymentMethod = b.PaymentMethod, TotalPrice = b.TotalPrice, PlatformFee = b.PlatformFee, DepositFee = b.DepositFee },
+                Dto = new OwnerBookingDto(b.Id, b.Status, b.StartDate, b.EndDate,
                 b.VehicleId, b.Vehicle!.Name, b.Vehicle.PlateNumber,
                 b.Customer!.FullName,
                 b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Ongoing ? b.Customer.PhoneNumber : null,
@@ -190,13 +289,35 @@ public class OwnerController(AppDbContext db, Notifier notifier) : ControllerBas
                 b.DepositDeduction, b.DepositNote, b.Inspections.Count,
                 b.Status == BookingStatus.Confirmed && b.StartDate < endOfToday
                     && !b.Inspections.Any(i => i.Stage == InspectionStage.PickUp),
-                b.Status == BookingStatus.Completed && b.DepositStatus == DepositStatus.Held))
+                b.Status == BookingStatus.Completed && b.DepositStatus == DepositStatus.Held,
+                b.Customer.ProfilePhotoUrl, null,
+                db.CustomerProfiles.Where(p => p.UserId == b.CustomerId).Select(p => p.City).FirstOrDefault(),
+                b.DepositCharges,
+                b.Status == BookingStatus.Ongoing,
+                // Cash on pick-up: DriveMate's booking fee was paid online; the owner collects the rest and the deposit.
+                b.PaymentMethod == PaymentMethod.CashOnPickup && !b.IsPaid && b.Status == BookingStatus.Confirmed
+                    ? b.TotalPrice - b.PlatformFee + b.SecurityDeposit : 0m,
+                b.CancellationFee,
+                b.LateReturnFee,
+                b.ReturnedAt,
+                null, // SettleBy: worked out below (SQLite cannot add time spans)
+                b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed,
+                b.CancellationReason,
+                b.OwnerPenalty),
+            })
             .ToListAsync();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return rows.Select(r =>
+        {
+            var dto = r.BirthDate is { } birth ? r.Dto with { CustomerAge = CustomerDetails.Age(birth, today) } : r.Dto;
+            if (dto.CanSettleDeposit) dto = dto with { SettleBy = BookingTimers.SettleBy(dto.ReturnedAt, dto.EndDate) };
+            return dto.CanCancel ? dto with { CancelPenalty = CancellationPolicy.OwnerPenalty(r.Paid) } : dto;
+        }).ToList();
     }
 
     /// <summary>
-    /// After checking the return photos, the owner refunds the deposit, keeping part of it
-    /// (with a reason) for missing fuel or new damage. Capped at the deposit amount.
+    /// After checking the car at return, the owner refunds the deposit, keeping listed charges
+    /// (fuel, late return, cleaning, tolls, damage...). The total is capped at the deposit amount.
     /// </summary>
     [HttpPost("bookings/{id:int}/deposit")]
     public async Task<IActionResult> SettleDeposit(int id, SettleDepositRequest request)
@@ -205,20 +326,55 @@ public class OwnerController(AppDbContext db, Notifier notifier) : ControllerBas
         if (booking is null) return NotFound();
         if (booking.Status != BookingStatus.Completed || booking.DepositStatus != DepositStatus.Held)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "The deposit can be settled once, after the vehicle is returned.");
-        if (request.Deduction > booking.SecurityDeposit)
+        var charges = request.ToCharges();
+        var kept = charges.Sum(c => c.Amount);
+        if (kept > booking.SecurityDeposit)
             return Problem(statusCode: StatusCodes.Status400BadRequest,
                 title: $"You can keep at most the deposit amount (₱{booking.SecurityDeposit:N0}).");
 
-        booking.DepositDeduction = request.Deduction;
+        booking.DepositCharges = charges;
+        booking.DepositDeduction = kept;
         booking.DepositNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         booking.DepositStatus = DepositStatus.Refunded;
         booking.DepositSettledAt = DateTime.UtcNow;
         var refund = booking.SecurityDeposit - booking.DepositDeduction;
         notifier.Send(booking.CustomerId, "Deposit refunded",
             booking.DepositDeduction > 0
-                ? $"₱{refund:N0} refunded for booking #{id}. ₱{booking.DepositDeduction:N0} kept: {booking.DepositNote}"
+                ? $"₱{refund:N0} refunded for booking #{id}. ₱{kept:N0} kept: "
+                  + string.Join(", ", charges.Select(c => $"{DepositCharge.Label(c.Kind)} ₱{c.Amount:N0}"))
+                  + (booking.DepositNote is null ? "" : $" ({booking.DepositNote})")
                 : $"Your full deposit of ₱{refund:N0} for booking #{id} was refunded.",
             "bookings", id);
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    /// <summary>
+    /// The owner cancels before the trip starts (car broke down, double-booked...). The customer gets everything back
+    /// and DriveMate and the partners earn nothing, so the reason is required and shown to the customer.
+    /// </summary>
+    [HttpPost("bookings/{id:int}/cancel")]
+    public async Task<IActionResult> CancelBooking(int id, OwnerCancelRequest request)
+    {
+        var booking = await MyBookings().Include(b => b.Driver).FirstOrDefaultAsync(b => b.Id == id);
+        if (booking is null) return NotFound();
+        if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Only bookings that haven't started can be cancelled.");
+
+        // A paid booking costs DriveMate the payment fee, so the owner covers it plus a penalty, from their earnings.
+        var penalty = CancellationPolicy.OwnerPenalty(booking);
+        booking.Status = BookingStatus.Cancelled;
+        booking.CancelledAt = DateTime.Now;
+        if (booking.DepositStatus == DepositStatus.Held) booking.DepositStatus = DepositStatus.Refunded;
+        booking.CancellationFee = 0m;
+        booking.OwnerPenalty = penalty;
+        booking.OwnerPayout = 0m;
+        booking.DriverPayout = 0m;
+        booking.PlatformFee = penalty;
+        booking.CancellationReason = $"The owner cancelled: {request.Reason.Trim()} You have been fully refunded.";
+        notifier.Send(booking.CustomerId, "Booking cancelled by the owner", booking.CancellationReason, "bookings", id);
+        if (booking.Driver is { } d)
+            notifier.Send(d.UserId, "Trip cancelled", $"The owner cancelled booking #{id}.", "driver", id);
         await db.SaveChangesAsync();
         return NoContent();
     }
@@ -229,7 +385,8 @@ public class OwnerController(AppDbContext db, Notifier notifier) : ControllerBas
     public async Task<ActionResult<EarningsDto>> Earnings()
     {
         var rows = await MyBookings().AsNoTracking()
-            .Select(b => new EarningRow(b.Status, b.EndDate, b.OwnerPayout, b.VehicleCost - b.OwnerPayout, b.DepositDeduction))
+            .Select(b => new EarningRow(b.Status, b.EndDate, b.OwnerPayout, b.VehicleCost - b.OwnerPayout, b.DepositDeduction,
+                b.Status == BookingStatus.Cancelled && b.OwnerPayout > 0, b.OwnerPenalty, b.CancelledAt))
             .ToListAsync();
         return EarningsCalculator.Summarize(rows, DateTime.Today);
     }

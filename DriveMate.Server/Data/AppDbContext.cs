@@ -12,6 +12,8 @@ namespace DriveMate.Server.Data;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options)
 {
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+    public DbSet<VehiclePhoto> VehiclePhotos => Set<VehiclePhoto>();
+    public DbSet<VehicleFeature> VehicleFeatures => Set<VehicleFeature>();
     public DbSet<Driver> Drivers => Set<Driver>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<Review> Reviews => Set<Review>();
@@ -28,6 +30,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<SupportMessage> SupportMessages => Set<SupportMessage>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<CustomerProfile> CustomerProfiles => Set<CustomerProfile>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -63,6 +66,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(v => v.PlateNumber).IsUnique();
             e.HasOne(v => v.Photo).WithMany().HasForeignKey(v => v.PhotoId)
              .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<VehiclePhoto>(e =>
+        {
+            e.HasOne(p => p.Vehicle).WithMany(v => v.Photos).HasForeignKey(p => p.VehicleId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.File).WithMany().HasForeignKey(p => p.FileId)
+             .OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(p => new { p.VehicleId, p.Position });
+            e.HasIndex(p => p.FileId).IsUnique(); // one upload can't be in two galleries (NULLs don't clash)
+        });
+
+        builder.Entity<VehicleFeature>(e =>
+        {
+            e.HasKey(f => new { f.VehicleId, f.Feature }); // composite key: each feature once per car
+            e.HasOne(f => f.Vehicle).WithMany(v => v.Features).HasForeignKey(f => f.VehicleId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(f => f.Feature); // fast "cars with Bluetooth" search
         });
 
         builder.Entity<VehicleBlock>(e =>
@@ -112,6 +133,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
              .OnDelete(DeleteBehavior.Cascade);
         });
 
+        builder.Entity<CustomerProfile>(e =>
+        {
+            e.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(p => p.UserId).IsUnique(); // one survey per user
+        });
+
         builder.Entity<Driver>(e =>
         {
             e.HasOne(d => d.User).WithMany().HasForeignKey(d => d.UserId)
@@ -131,6 +158,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             // Speeds up the "is this vehicle already booked for these dates?" check.
             e.HasIndex(b => new { b.VehicleId, b.StartDate, b.EndDate });
             e.HasIndex(b => new { b.DriverId, b.StartDate, b.EndDate });
+
+            // The deposit charges are a short list that only belongs to this booking: one JSON column, no extra table.
+            e.OwnsMany(b => b.DepositCharges, c => c.ToJson());
         });
 
         builder.Entity<Review>(e =>
