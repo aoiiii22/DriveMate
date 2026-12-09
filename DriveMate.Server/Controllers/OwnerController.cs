@@ -16,7 +16,7 @@ namespace DriveMate.Server.Controllers;
 [ApiController]
 [Authorize(Roles = Roles.Owner)]
 [Route("api/owner")]
-public class OwnerController(AppDbContext db, Notifier notifier, PlaceCatalog places) : ControllerBase
+public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog places, IBookingApprovalService approvals) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private IQueryable<Vehicle> MyVehicles() => db.Vehicles.Where(v => v.OwnerId == UserId);
@@ -186,7 +186,7 @@ public class OwnerController(AppDbContext db, Notifier notifier, PlaceCatalog pl
 
     /// <summary>Remove a photo. If it was the cover, the next photo becomes the cover.</summary>
     [HttpDelete("vehicles/{id:int}/photos/{photoId:int}")]
-    public async Task<ActionResult<List<VehiclePhotoDto>>> RemovePhoto(int id, int photoId, [FromServices] FileStorage storage)
+    public async Task<ActionResult<List<VehiclePhotoDto>>> RemovePhoto(int id, int photoId, [FromServices] IFileStorage storage)
     {
         var vehicle = await MyVehicleWithPhotos(id);
         var photo = vehicle?.Photos.FirstOrDefault(p => p.Id == photoId);
@@ -276,6 +276,7 @@ public class OwnerController(AppDbContext db, Notifier notifier, PlaceCatalog pl
             .OrderByDescending(b => b.StartDate)
             .Select(b => new
             {
+                b.CreatedAt,
                 BirthDate = db.CustomerProfiles.Where(p => p.UserId == b.CustomerId).Select(p => p.BirthDate).FirstOrDefault(),
                 // For the "what cancelling costs you" preview, worked out below.
                 Paid = new Booking { Status = b.Status, PaymentMethod = b.PaymentMethod, TotalPrice = b.TotalPrice, PlatformFee = b.PlatformFee, DepositFee = b.DepositFee },
@@ -301,6 +302,7 @@ public class OwnerController(AppDbContext db, Notifier notifier, PlaceCatalog pl
                 b.LateReturnFee,
                 b.ReturnedAt,
                 null, // SettleBy: worked out below (SQLite cannot add time spans)
+                // Requests aren't cancelled: the owner accepts or declines them (see Accept/Decline below).
                 b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed,
                 b.CancellationReason,
                 b.OwnerPenalty),
@@ -311,13 +313,38 @@ public class OwnerController(AppDbContext db, Notifier notifier, PlaceCatalog pl
         {
             var dto = r.BirthDate is { } birth ? r.Dto with { CustomerAge = CustomerDetails.Age(birth, today) } : r.Dto;
             if (dto.CanSettleDeposit) dto = dto with { SettleBy = BookingTimers.SettleBy(dto.ReturnedAt, dto.EndDate) };
+            if (dto.Status == BookingStatus.AwaitingApproval) dto = dto with { RespondBy = BookingTimers.RespondBy(r.CreatedAt) };
             return dto.CanCancel ? dto with { CancelPenalty = CancellationPolicy.OwnerPenalty(r.Paid) } : dto;
         }).ToList();
     }
 
     /// <summary>
+    /// The safety review for one of the owner's requests: is the renter's ID checked, is their licence valid for the
+    /// whole trip, how did their past trips go. No ID photos or home address: those stay with DriveMate.
+    /// </summary>
+    [HttpGet("bookings/{id:int}/review")]
+    public async Task<ActionResult<BookingReviewDto>> Review(int id) =>
+        await approvals.ReviewAsync(id, UserId) is { } review ? review : NotFound();
+
+    /// <summary>Accept a request: the customer can now pay (within 30 minutes). Refused while a check is blocked.</summary>
+    [HttpPost("bookings/{id:int}/accept")]
+    public async Task<IActionResult> Accept(int id) => Reply(await approvals.AcceptAsync(id, UserId));
+
+    /// <summary>Decline a request, with a reason for the customer. Nothing was paid, so it costs nobody anything.</summary>
+    [HttpPost("bookings/{id:int}/decline")]
+    public async Task<IActionResult> Decline(int id, OwnerCancelRequest request) => Reply(await approvals.DeclineAsync(id, request.Reason, UserId));
+
+    private IActionResult Reply(ServiceError? error) => error switch
+    {
+        null => NoContent(),
+        { Status: StatusCodes.Status404NotFound } => NotFound(),
+        _ => Problem(statusCode: error.Status, title: error.Title),
+    };
+
+    /// <summary>
     /// After checking the car at return, the owner refunds the deposit, keeping listed charges
-    /// (fuel, late return, cleaning, tolls, damage...). The total is capped at the deposit amount.
+    /// (fuel, late return, cleaning, tolls, damage...). The total is capped at the deposit amount,
+    /// and damage at the car's insurance participation fee.
     /// </summary>
     [HttpPost("bookings/{id:int}/deposit")]
     public async Task<IActionResult> SettleDeposit(int id, SettleDepositRequest request)
@@ -331,6 +358,18 @@ public class OwnerController(AppDbContext db, Notifier notifier, PlaceCatalog pl
         if (kept > booking.SecurityDeposit)
             return Problem(statusCode: StatusCodes.Status400BadRequest,
                 title: $"You can keep at most the deposit amount (₱{booking.SecurityDeposit:N0}).");
+
+        // Damage is covered by the owner's insurance: the renter pays at most the car's participation fee
+        // (the rental agreement's promise), so damage charges can't be more than that.
+        var damage = charges.Where(c => c.Kind == DepositChargeKind.Damage).Sum(c => c.Amount);
+        if (damage > 0)
+        {
+            var participationFee = await db.Vehicles.Where(v => v.Id == booking.VehicleId)
+                .Select(v => v.InsuranceParticipationFee).FirstOrDefaultAsync();
+            if (participationFee is { } cap && damage > cap)
+                return Problem(statusCode: StatusCodes.Status400BadRequest,
+                    title: $"Damage charges can be at most the car's insurance participation fee (₱{cap:N0}). Claim the rest from your insurance.");
+        }
 
         booking.DepositCharges = charges;
         booking.DepositDeduction = kept;
@@ -358,6 +397,8 @@ public class OwnerController(AppDbContext db, Notifier notifier, PlaceCatalog pl
     {
         var booking = await MyBookings().Include(b => b.Driver).FirstOrDefaultAsync(b => b.Id == id);
         if (booking is null) return NotFound();
+        if (booking.Status == BookingStatus.AwaitingApproval)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "This is still a request. Decline it instead.");
         if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Only bookings that haven't started can be cancelled.");
 
@@ -388,6 +429,6 @@ public class OwnerController(AppDbContext db, Notifier notifier, PlaceCatalog pl
             .Select(b => new EarningRow(b.Status, b.EndDate, b.OwnerPayout, b.VehicleCost - b.OwnerPayout, b.DepositDeduction,
                 b.Status == BookingStatus.Cancelled && b.OwnerPayout > 0, b.OwnerPenalty, b.CancelledAt))
             .ToListAsync();
-        return EarningsCalculator.Summarize(rows, DateTime.Today);
+        return EarningsCalculator.Summarize(rows, DateTime.Today, PricingService.PlatformFeeRate);
     }
 }

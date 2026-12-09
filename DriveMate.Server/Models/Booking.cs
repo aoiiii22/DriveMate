@@ -126,6 +126,16 @@ public class Booking
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>When the owner accepted the request (UTC; older bookings: when an admin approved it). The 30-minute pay timer starts here.</summary>
+    public DateTime? ApprovedAt { get; set; }
+
+    /// <summary>The payout that paid the owner for this booking. Null = not paid out yet.</summary>
+    public int? OwnerPayoutRecordId { get; set; }
+    public Payout? OwnerPayoutRecord { get; set; }
+    /// <summary>The payout that paid the driver for this booking. Null = not paid out yet.</summary>
+    public int? DriverPayoutRecordId { get; set; }
+    public Payout? DriverPayoutRecord { get; set; }
+
     public Review? Review { get; set; }
 }
 

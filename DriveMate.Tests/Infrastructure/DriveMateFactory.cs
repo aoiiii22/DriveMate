@@ -62,14 +62,15 @@ public class DriveMateFactory : WebApplicationFactory<Program>
 /// <summary>Demo accounts from SeedData.</summary>
 public static class Users
 {
-    public const string Customer = "customer@drivemate.local";   // Mark Natividad, has 6 bookings
-    public const string OtherCustomer = "customer2@drivemate.local"; // Bea, no bookings
-    public const string Owner = "owner@drivemate.local";         // Maria, owns Vios, City, Fortuner, Xpander, Hiace
-    public const string OtherOwner = "owner2@drivemate.local";   // Ramon
-    public const string Driver = "driver@drivemate.local";       // Paolo
-    public const string OtherDriver = "driver2@drivemate.local"; // Jose
+    public const string Customer = "customer@drivemate.local";   // Jhodel Sumaway, has 6 bookings
+    public const string OtherCustomer = "customer2@drivemate.local"; // Shuntie Henry, no bookings
+    public const string Owner = "owner@drivemate.local";         // Jazer Sanil, owns Vios, City, Fortuner, Xpander, Hiace
+    public const string OtherOwner = "owner2@drivemate.local";   // Jaz Mejia
+    public const string Driver = "driver@drivemate.local";       // Cloude Julian
+    public const string OtherDriver = "driver2@drivemate.local"; // Lenard Lopez
     public const string Admin = "admin@drivemate.local";
     public const string SuperAdmin = "superadmin@drivemate.local";
+    public const string OwnerDriver = "ownerdriver@drivemate.local"; // Kenjin Cordero, both Owner and Driver, owns one Vios
 }
 
 /// <summary>Tiny valid images for upload tests.</summary>

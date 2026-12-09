@@ -10,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DriveMate.Server.Controllers;
 
-public record SupportMessageDto(int Id, string SenderName, bool FromStaff, bool Mine, string Body, DateTime CreatedAt);
+/// <summary>Seen: my message has been read by the other side (the team, or the user).</summary>
+public record SupportMessageDto(int Id, string SenderName, bool FromStaff, bool Mine, string Body, DateTime CreatedAt, bool Seen = false);
 
 public record SupportThreadDto(string UserId, string UserName, string Email, string Role, string LastMessage, bool LastFromStaff,
     DateTime LastAt, int Unread);
@@ -28,7 +29,7 @@ public class SupportMessageRequest
 [ApiController]
 [Authorize]
 [Route("api/support")]
-public class SupportController(AppDbContext db, Notifier notifier, UserManager<AppUser> users) : ControllerBase
+public class SupportController(AppDbContext db, INotifier notifier, UserManager<AppUser> users) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -79,7 +80,7 @@ public class SupportController(AppDbContext db, Notifier notifier, UserManager<A
 [ApiController]
 [Authorize(Roles = Roles.Admin)]
 [Route("api/admin/support")]
-public class AdminSupportController(AppDbContext db, Notifier notifier) : ControllerBase
+public class AdminSupportController(AppDbContext db, INotifier notifier) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -157,9 +158,9 @@ internal static class SupportThreads
         var rows = await db.SupportMessages.AsNoTracking()
             .Where(m => m.ThreadUserId == threadUserId)
             .OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
-            .Select(m => new { m.Id, m.Sender!.FullName, m.FromStaff, m.Body, m.CreatedAt })
+            .Select(m => new { m.Id, m.Sender!.FullName, m.FromStaff, m.Body, m.CreatedAt, m.ReadAt })
             .ToListAsync();
         return rows.Select(m => new SupportMessageDto(m.Id, m.FromStaff ? StaffName(m.FullName) : m.FullName,
-            m.FromStaff, m.FromStaff == staffView, m.Body, m.CreatedAt)).ToList();
+            m.FromStaff, m.FromStaff == staffView, m.Body, m.CreatedAt, m.FromStaff == staffView && m.ReadAt != null)).ToList();
     }
 }

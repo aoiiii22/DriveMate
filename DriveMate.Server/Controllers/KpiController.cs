@@ -10,7 +10,7 @@ namespace DriveMate.Server.Controllers;
 
 public record MoneyKpis(
     decimal GrossBookingValue, decimal Commission, decimal ProtectionFees, decimal PromoCost, decimal DriveMateNet,
-    decimal UpcomingCommission);
+    decimal UpcomingCommission, decimal OwnerPayouts, decimal DriverPayouts);
 
 public record MonthKpi(string Month, int CompletedBookings, decimal GrossBookingValue, decimal Commission);
 
@@ -19,8 +19,8 @@ public record KpiDto(
     int RegisteredUsers, int Customers, int Owners, int Drivers, int AvailableCars, int FeaturedCars,
     // Bookings
     int CompletedBookings, int PaidBookings, int StartedBookings, double StartedToPaidRate,
-    // Money (completed bookings, like the deck: "15% of each completed booking")
-    decimal CommissionRate, MoneyKpis Money,
+    // Money (completed bookings): 15% of the car cost and 10% of the driver cost
+    decimal CommissionRate, decimal DriverCommissionRate, MoneyKpis Money,
     // Average booking value: car only vs car with driver (paid, not cancelled)
     decimal? AverageCarOnly, int CarOnlyCount, decimal? AverageWithDriver, int WithDriverCount,
     // Satisfaction
@@ -32,7 +32,7 @@ public record KpiDto(
 
 /// <summary>
 /// The venture deck's KPIs for admins: registered users, available cars, successful bookings, monthly revenue,
-/// 15% commission, customer satisfaction (CSAT, NPS), repeat customers, conversion, and the average booking value
+/// commission (15% of car cost, 10% of driver cost), customer satisfaction (CSAT, NPS), repeat customers, conversion, and the average booking value
 /// "car only" vs "car with driver". Everything is calculated from real data on each request.
 /// </summary>
 [ApiController]
@@ -43,8 +43,6 @@ public class KpiController(AppDbContext db, UserManager<AppUser> users) : Contro
     [HttpGet]
     public async Task<KpiDto> Get()
     {
-        var rate = PricingService.PlatformFeeRate;
-
         // ---------- Users and cars ----------
         var registered = await db.Users.CountAsync();
         var owners = (await users.GetUsersInRoleAsync(Roles.Owner)).Count;
@@ -59,17 +57,20 @@ public class KpiController(AppDbContext db, UserManager<AppUser> users) : Contro
             .Select(b => new
             {
                 b.CustomerId, b.Status, b.IsPaid, b.WithDriver, b.EndDate,
-                b.VehicleCost, b.LongRentalDiscount, b.DriverCost, b.ProtectionCost, b.PromoDiscount, b.TotalPrice,
+                b.ProtectionCost, b.PromoDiscount, b.TotalPrice, b.PlatformFee, b.OwnerPayout, b.DriverPayout,
             })
             .ToListAsync();
 
-        decimal Commission(decimal vehicle, decimal longDiscount, decimal driver) => Math.Round((vehicle - longDiscount + driver) * rate, 2);
+        // DriveMate's commission on a booking that wasn't cancelled, read from what was saved when it was booked:
+        // its fee = commission + protection − promo, so commission = fee − protection + promo.
+        // Reading the saved fee (not today's rates) keeps old bookings at the rates they were made with.
+        decimal Commission(decimal platformFee, decimal protection, decimal promo) => platformFee - protection + promo;
 
         var completed = bookings.Where(b => b.Status == BookingStatus.Completed).ToList();
         var paid = bookings.Where(b => b.IsPaid && b.Status != BookingStatus.Cancelled).ToList();
         var upcomingPaid = paid.Where(b => b.Status is BookingStatus.Confirmed or BookingStatus.Ongoing).ToList();
 
-        var commission = completed.Sum(b => Commission(b.VehicleCost, b.LongRentalDiscount, b.DriverCost));
+        var commission = completed.Sum(b => Commission(b.PlatformFee, b.ProtectionCost, b.PromoDiscount));
         var protection = completed.Sum(b => b.ProtectionCost);
         var promo = completed.Sum(b => b.PromoDiscount);
         var money = new MoneyKpis(
@@ -78,7 +79,10 @@ public class KpiController(AppDbContext db, UserManager<AppUser> users) : Contro
             ProtectionFees: protection,
             PromoCost: promo,
             DriveMateNet: commission + protection - promo,
-            UpcomingCommission: upcomingPaid.Sum(b => Commission(b.VehicleCost, b.LongRentalDiscount, b.DriverCost)));
+            UpcomingCommission: upcomingPaid.Sum(b => Commission(b.PlatformFee, b.ProtectionCost, b.PromoDiscount)),
+            // Where the rest of the money went. Owner + driver + DriveMate net always adds up to the gross booking value.
+            OwnerPayouts: completed.Sum(b => b.OwnerPayout),
+            DriverPayouts: completed.Sum(b => b.DriverPayout));
 
         var carOnly = paid.Where(b => !b.WithDriver).ToList();
         var withDriver = paid.Where(b => b.WithDriver).ToList();
@@ -103,13 +107,13 @@ public class KpiController(AppDbContext db, UserManager<AppUser> users) : Contro
         {
             var inMonth = completed.Where(b => b.EndDate >= m && b.EndDate < m.AddMonths(1)).ToList();
             return new MonthKpi(m.ToString("yyyy-MM"), inMonth.Count, inMonth.Sum(b => b.TotalPrice),
-                inMonth.Sum(b => Commission(b.VehicleCost, b.LongRentalDiscount, b.DriverCost)));
+                inMonth.Sum(b => Commission(b.PlatformFee, b.ProtectionCost, b.PromoDiscount)));
         }).ToList();
 
         return new KpiDto(
             registered, customers, owners, drivers, availableCars, featuredCars,
             completed.Count, paid.Count, started, started == 0 ? 0 : Math.Round((double)paidEver / started, 3),
-            rate, money,
+            PricingService.PlatformFeeRate, PricingService.DriverFeeRate, money,
             carOnly.Count == 0 ? null : Math.Round(carOnly.Average(b => b.TotalPrice), 2), carOnly.Count,
             withDriver.Count == 0 ? null : Math.Round(withDriver.Average(b => b.TotalPrice), 2), withDriver.Count,
             reviews.Count == 0 ? null : Math.Round(reviews.Average(r => r.Stars), 2), reviews.Count,

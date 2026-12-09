@@ -13,7 +13,7 @@ namespace DriveMate.Server.Controllers;
 [ApiController]
 [Authorize(Roles = Roles.Driver)]
 [Route("api/driver")]
-public class DriverController(AppDbContext db, Notifier notifier) : ControllerBase
+public class DriverController(AppDbContext db, INotifier notifier) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     private Task<Driver?> Me() => db.Drivers.Include(d => d.User).FirstOrDefaultAsync(d => d.UserId == UserId);
@@ -156,6 +156,6 @@ public class DriverController(AppDbContext db, Notifier notifier) : ControllerBa
             .Select(b => new EarningRow(b.Status, b.EndDate, b.DriverPayout, b.DriverCost - b.DriverPayout, 0m,
                 b.Status == BookingStatus.Cancelled && b.DriverPayout > 0))
             .ToListAsync();
-        return EarningsCalculator.Summarize(rows, DateTime.Today);
+        return EarningsCalculator.Summarize(rows, DateTime.Today, PricingService.DriverFeeRate);
     }
 }

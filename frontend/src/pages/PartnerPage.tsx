@@ -10,7 +10,7 @@ import type { PartnerApplication, PartnerType } from '../types';
 
 type Kind = 'drive' | 'owner';
 
-/** What each partner landing page says. Only facts DriveMate really has (85% share, ID check, admin review). */
+/** What each partner landing page says. Only facts DriveMate really has (85% owner / 90% driver share, ID check, admin review). */
 const content: Record<Kind, {
   type: PartnerType; eyebrow: string; title: string; intro: string;
   why: { title: string; text: string }[];
@@ -25,10 +25,10 @@ const content: Record<Kind, {
     type: 'Driver',
     eyebrow: 'Driver-partner',
     title: 'Be a DriveMate driver-partner',
-    intro: 'Drive customers who book a car with a driver. Set your own daily rate and keep 85% of every booking.',
+    intro: 'Drive customers who book a car with a driver. Set your own daily rate and keep 90% of every booking.',
     why: [
       { title: 'Set your own rate', text: 'You choose your daily rate when you apply, anywhere from ₱100 to ₱20,000.' },
-      { title: 'Keep 85%', text: 'You keep 85% of every booking. Your payout is fixed when the booking is made, so there are no surprises.' },
+      { title: 'Keep 90%', text: 'You keep 90% of every booking. Your payout is fixed when the booking is made, so there are no surprises.' },
       { title: 'Everything in one app', text: 'Bookings, messages and your earnings live in your driver dashboard.' },
     ],
     steps: [
@@ -44,13 +44,13 @@ const content: Record<Kind, {
       'A DriveMate account, ideally with your government ID verified',
     ],
     faqs: [
-      { q: 'How much do I keep from each booking?', a: 'You keep 85% of every booking.' },
+      { q: 'How much do I keep from each booking?', a: 'You keep 90% of your daily rate on every booking, plus the whole out-of-town fee for trips outside Nueva Ecija.' },
       { q: 'What happens after I am approved?', a: 'Your account gets the Driver role and a driver dashboard where you manage your bookings and see your earnings.' },
       { q: 'What if my application is rejected?', a: 'You will see the reason on this page, so you know what to fix.' },
     ],
     cta: 'Start your journey as a driver-partner.',
     benefits: [
-      { title: 'Take control of your earnings', bullets: ['Choose your own daily rate when you apply', 'Keep 85% of every booking', 'Your payout is fixed when the booking is made'] },
+      { title: 'Take control of your earnings', bullets: ['Choose your own daily rate when you apply', 'Keep 90% of every booking', 'Your payout is fixed when the booking is made'] },
       { title: 'Everything in one place', bullets: ['See your bookings and message customers', 'Start the trip with one tap at hand-over', 'Get notified about new bookings and track your earnings'] },
     ],
     photo: '/images/cars/toyota-hiace-commuter.jpg', photoAlt: 'A Toyota HiAce van ready for passengers',
@@ -82,11 +82,12 @@ const content: Record<Kind, {
       { q: 'How much do I keep from each booking?', a: 'You keep 85% of every booking.' },
       { q: 'What if my car is damaged?', a: 'Renters pay a refundable security deposit. After the return you can keep part of it, with a reason.' },
       { q: 'Can I block dates when I need the car?', a: 'Yes. Your owner dashboard has a calendar where you block dates. Blocked dates cannot be booked.' },
+      { q: 'Do I choose who rents my car?', a: 'Yes. You accept or decline every booking request within 24 hours, after seeing the renter\'s checks and past trips. The renter only pays once you accept.' },
     ],
     cta: 'Start your journey as a car owner.',
     benefits: [
       { title: 'Earn from your car', bullets: ['Keep 85% of every booking', 'Your payout is fixed when the booking is made', 'Block the dates you need the car yourself'] },
-      { title: 'Rent with confidence', bullets: ['Renters upload a licence and ID that an admin approves before they can self-drive', 'Photos at pick-up and return', 'A refundable security deposit, part of which you can keep after the return with a reason'] },
+      { title: 'Rent with confidence', bullets: ['Renters upload a licence and ID that an admin approves before they can self-drive', 'You accept or decline every booking request', 'Photos at pick-up and return', 'A refundable security deposit, part of which you can keep after the return with a reason'] },
     ],
     photo: '/images/cars/toyota-fortuner.jpg', photoAlt: 'A Toyota Fortuner SUV available to rent',
     band: '/images/cars/ford-everest.jpg', bandAlt: 'A Ford Everest SUV',

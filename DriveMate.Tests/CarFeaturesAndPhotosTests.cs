@@ -207,10 +207,10 @@ public class CarFeaturesAndPhotosTests(DriveMateFactory factory) : IClassFixture
     public async Task Demo_cars_have_galleries_details_and_features()
     {
         var anon = factory.Anonymous();
-        // Other tests in this class list "Test car"s in the same database; only the 9 demo cars are checked.
+        // Other tests in this class list "Test car"s in the same database; only the 10 demo cars are checked (9 + Leo's).
         var demoCars = (await anon.GetFromJsonAsync<List<JsonElement>>("/api/vehicles", Json))!
             .Where(c => c.GetProperty("name").GetString() != "Test car").ToList();
-        Assert.Equal(9, demoCars.Count);
+        Assert.Equal(10, demoCars.Count);
         foreach (var summary in demoCars)
         {
             var car = await anon.GetFromJsonAsync<JsonElement>($"/api/vehicles/{summary.GetProperty("id").GetInt32()}", Json);

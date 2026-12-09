@@ -13,13 +13,15 @@ public record EarningRow(BookingStatus Status, DateTime EndDate, decimal Payout,
 /// <summary>Turns a partner's bookings into the numbers on the earnings dashboard.</summary>
 public static class EarningsCalculator
 {
-    public static EarningsDto Summarize(IReadOnlyCollection<EarningRow> rows, DateTime today)
+    /// <param name="feeRate">The partner's fee: <see cref="PricingService.PlatformFeeRate"/> for owners,
+    /// <see cref="PricingService.DriverFeeRate"/> for drivers.</param>
+    public static EarningsDto Summarize(IReadOnlyCollection<EarningRow> rows, DateTime today, decimal feeRate)
     {
         // Money counts as "earned" once the trip is completed (or was cancelled late, which pays a share).
-        // For a late cancellation, the fee is the 15% on the kept part: payout / 85% × 15%.
+        // For a late cancellation, the fee is the partner's fee on the kept part, e.g. for an owner: payout / 85% × 15%.
         var done = rows.Where(r => r.Status == BookingStatus.Completed || (r.Status == BookingStatus.Cancelled && r.LateCancelled))
             .Select(r => r.LateCancelled
-                ? r with { FeePaid = Math.Round(r.Payout / (1 - PricingService.PlatformFeeRate) * PricingService.PlatformFeeRate, 2) }
+                ? r with { FeePaid = Math.Round(r.Payout / (1 - feeRate) * feeRate, 2) }
                 : r)
             .ToList();
         var upcoming = rows.Where(r => r.Status is BookingStatus.Confirmed or BookingStatus.Ongoing).Sum(r => r.Payout);

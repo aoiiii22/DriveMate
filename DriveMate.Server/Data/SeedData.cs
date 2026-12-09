@@ -61,10 +61,12 @@ public static class SeedData
             await EnsureDemoVerificationAsync(db, userManager);
             await EnsureDemoExtrasAsync(db);
             await EnsureSuperAdminAsync(userManager);
+            await EnsureOwnerDriverAsync(db, userManager);
             await EnsureCarPhotosAsync(db);
             await EnsureCarGalleriesAndFeaturesAsync(db);
             await EnsureDemoCustomerDetailsAsync(db, userManager);
             await EnsureDemoInsuranceAsync(db);
+            await RenameDemoAccountsAsync(db);
             return;
         }
 
@@ -72,14 +74,14 @@ public static class SeedData
 
         // ---------- Users: one admin, one super admin and two of every other role ----------
         // (The super admin is created by EnsureSuperAdminAsync below.)
-        await CreateUserAsync(userManager, "admin@drivemate.local", "Kristine Bautista", "+63 917 000 0001", Roles.Admin);
-        var customer = await CreateUserAsync(userManager, "customer@drivemate.local", "Mark Natividad", "+63 917 123 4567", Roles.Customer);
-        var owner = await CreateUserAsync(userManager, "owner@drivemate.local", "Maria Santos", "+63 918 234 5678", Roles.Owner);
-        var owner2 = await CreateUserAsync(userManager, "owner2@drivemate.local", "Ramon Cruz", "+63 919 345 6789", Roles.Owner);
+        await CreateUserAsync(userManager, "admin@drivemate.local", "Joshua Camero", "+63 917 000 0001", Roles.Admin);
+        var customer = await CreateUserAsync(userManager, "customer@drivemate.local", "Jhodel Sumaway", "+63 917 123 4567", Roles.Customer);
+        var owner = await CreateUserAsync(userManager, "owner@drivemate.local", "Jazer Sanil", "+63 918 234 5678", Roles.Owner);
+        var owner2 = await CreateUserAsync(userManager, "owner2@drivemate.local", "Jaz Mejia", "+63 919 345 6789", Roles.Owner);
 
-        // Driver accounts. driver@drivemate.local is Paolo S., the star of the demo.
-        var paoloUser = await CreateUserAsync(userManager, "driver@drivemate.local", "Paolo Santiago", "+63 920 456 7890", Roles.Driver);
-        var joseUser = await CreateUserAsync(userManager, "driver2@drivemate.local", "Jose Reyes", "+63 921 567 8901", Roles.Driver);
+        // Driver accounts. driver@drivemate.local is Cloude J., the star of the demo.
+        var paoloUser = await CreateUserAsync(userManager, "driver@drivemate.local", "Cloude Julian", "+63 920 456 7890", Roles.Driver);
+        var joseUser = await CreateUserAsync(userManager, "driver2@drivemate.local", "Lenard Lopez", "+63 921 567 8901", Roles.Driver);
 
         // ---------- Drivers ----------
         var paolo = new Driver { UserId = paoloUser.Id, LicenseNumber = "N01-15-012345", YearsExperience = 5, Rating = 4.9, PricePerDay = 500 };
@@ -152,7 +154,7 @@ public static class SeedData
         });
 
         // The second customer, Bea, has no trips yet and a pending partner application, so the Admin dashboard has something to approve.
-        var applicant = await CreateUserAsync(userManager, "customer2@drivemate.local", "Bea Lim", "+63 925 901 2345", Roles.Customer);
+        var applicant = await CreateUserAsync(userManager, "customer2@drivemate.local", "Shuntie Henry", "+63 925 901 2345", Roles.Customer);
         db.PartnerApplications.Add(new PartnerApplication
         {
             UserId = applicant.Id, Type = PartnerType.Owner,
@@ -175,6 +177,7 @@ public static class SeedData
         await EnsureDemoVerificationAsync(db, userManager);
         await EnsureDemoExtrasAsync(db);
         await EnsureSuperAdminAsync(userManager);
+        await EnsureOwnerDriverAsync(db, userManager);
         await EnsureCarPhotosAsync(db);
         await EnsureCarGalleriesAndFeaturesAsync(db);
         await EnsureDemoCustomerDetailsAsync(db, userManager);
@@ -280,7 +283,6 @@ public static class SeedData
         await db.SaveChangesAsync();
     }
 
-    /// <summary>The one demo super admin (has both SuperAdmin and Admin, so the Admin pages work too).</summary>
     /// <summary>Demo participation fees: what a renter pays towards an insurance claim.</summary>
     private static decimal DemoParticipationFee(VehicleType type) => type == VehicleType.Sedan ? 3_000m : 5_000m;
 
@@ -297,11 +299,109 @@ public static class SeedData
         await db.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// A demo partner who is both an Owner and a Driver (and still a Customer, like every partner).
+    /// Their main role is Owner, so they land on the Owner dashboard; the Driver dashboard is in their menu too.
+    /// Runs at every start, so older databases get this account as well.
+    /// </summary>
+    private static async Task EnsureOwnerDriverAsync(AppDbContext db, UserManager<AppUser> userManager)
+    {
+        const string email = "ownerdriver@drivemate.local";
+        var user = await userManager.FindByEmailAsync(email)
+            ?? await CreateUserAsync(userManager, email, "Kenjin Cordero", "+63 926 012 3456", Roles.Owner);
+
+        foreach (var role in new[] { Roles.Customer, Roles.Driver })
+            if (!await userManager.IsInRoleAsync(user, role))
+                await userManager.AddToRoleAsync(user, role);
+
+        if (!await db.Drivers.AnyAsync(d => d.UserId == user.Id))
+        {
+            db.Drivers.Add(new Driver
+            {
+                UserId = user.Id, LicenseNumber = "N06-17-067890", YearsExperience = 4,
+                Rating = 4.7, RatingCount = 1, PricePerDay = 550,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // Leo's own car (added only while he has none, so a car he lists or edits himself is never replaced).
+        // It's another Toyota Vios, so it reuses the Vios photos; the plate is made up.
+        if (!await db.Vehicles.AnyAsync(v => v.OwnerId == user.Id))
+        {
+            var car = new Vehicle
+            {
+                OwnerId = user.Id, Name = "Toyota Vios 1.5 G", Type = VehicleType.Sedan, Seats = 5,
+                Transmission = Transmission.Automatic, FuelType = FuelType.Gasoline, PricePerDay = 1700,
+                PlateNumber = "NLR 7531", Location = "San Jose City, Nueva Ecija", Rating = 4.6, RatingCount = 1,
+                ImageUrl = "/images/cars/toyota-vios.jpg", HasInsurance = true,
+                InsuranceParticipationFee = DemoParticipationFee(VehicleType.Sedan),
+                Year = 2021, Color = "Alumina Jade Metallic", EngineLiters = 1.5m, KmPerLitre = 15,
+                Description = "Kenjin's own car. He can drive it for you, or you can drive it yourself.",
+            };
+            car.Photos.AddRange([
+                new VehiclePhoto { Url = "/images/cars/toyota-vios.jpg", Position = 0, Caption = "Front" },
+                new VehiclePhoto { Url = "/images/cars/toyota-vios-rear.jpg", Position = 1, Caption = "Rear" },
+                new VehiclePhoto { Url = "/images/cars/toyota-vios-interior.jpg", Position = 2, Caption = "Dashboard" },
+            ]);
+            car.Features.AddRange(new[] { CarFeature.AirConditioning, CarFeature.Bluetooth, CarFeature.UsbCharging,
+                CarFeature.Airbags, CarFeature.Abs, CarFeature.ReverseCamera, CarFeature.Dashcam }
+                .Select(f => new VehicleFeature { Feature = f }));
+            VehicleGallery.SyncCover(car);
+            db.Vehicles.Add(car);
+
+            // An admin approved him as an owner earlier, so the car shows the "Verified owner" badge.
+            db.PartnerApplications.Add(new PartnerApplication
+            {
+                UserId = user.Id, Type = PartnerType.Owner, Details = "Toyota Vios 1.5 G", Status = ApplicationStatus.Approved,
+                CreatedAt = DateTime.UtcNow.AddMonths(-2), ReviewedAt = DateTime.UtcNow.AddMonths(-2).AddDays(1),
+            });
+            await db.SaveChangesAsync();
+        }
+    }
+
+    /// <summary>
+    /// The demo accounts' names changed (December 2026). Older databases still have the old names, so they are
+    /// renamed here, along with the matching emergency contacts and car description. Only text that still
+    /// matches the old demo value is touched, so a name someone has edited since is kept.
+    /// </summary>
+    private static async Task RenameDemoAccountsAsync(AppDbContext db)
+    {
+        var names = new Dictionary<string, (string Old, string New)>
+        {
+            ["superadmin@drivemate.local"] = ("Rafael Aquino", "Demo"),
+            ["admin@drivemate.local"] = ("Kristine Bautista", "Joshua Camero"),
+            ["owner@drivemate.local"] = ("Maria Santos", "Jazer Sanil"),
+            ["owner2@drivemate.local"] = ("Ramon Cruz", "Jaz Mejia"),
+            ["ownerdriver@drivemate.local"] = ("Leo Ramos", "Kenjin Cordero"),
+            ["driver@drivemate.local"] = ("Paolo Santiago", "Cloude Julian"),
+            ["driver2@drivemate.local"] = ("Jose Reyes", "Lenard Lopez"),
+            ["customer@drivemate.local"] = ("Mark Natividad", "Jhodel Sumaway"),
+            ["customer2@drivemate.local"] = ("Bea Lim", "Shuntie Henry"),
+        };
+        var emails = names.Keys.ToList();
+        foreach (var u in await db.Users.Where(u => emails.Contains(u.Email!)).ToListAsync())
+            if (u.FullName == names[u.Email!].Old) u.FullName = names[u.Email!].New;
+
+        var contacts = new Dictionary<string, string>
+        {
+            ["Liza Natividad (mother)"] = "Liza Sumaway (mother)",
+            ["Ramon Lim (father)"] = "Ramon Henry (father)",
+        };
+        foreach (var p in await db.CustomerProfiles.Where(p => contacts.Keys.Contains(p.EmergencyName!)).ToListAsync())
+            p.EmergencyName = contacts[p.EmergencyName!];
+
+        await db.Vehicles.Where(v => v.Description == "Leo's own car. He can drive it for you, or you can drive it yourself.")
+            .ExecuteUpdateAsync(s => s.SetProperty(v => v.Description,
+                "Kenjin's own car. He can drive it for you, or you can drive it yourself."));
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>The one demo super admin (has both SuperAdmin and Admin, so the Admin pages work too).</summary>
     private static async Task EnsureSuperAdminAsync(UserManager<AppUser> userManager)
     {
         const string email = "superadmin@drivemate.local";
         var user = await userManager.FindByEmailAsync(email)
-            ?? await CreateUserAsync(userManager, email, "Rafael Aquino", "+63 917 000 0000", Roles.SuperAdmin);
+            ?? await CreateUserAsync(userManager, email, "Demo", "+63 917 000 0000", Roles.SuperAdmin);
         if (!await userManager.IsInRoleAsync(user, Roles.Admin))
             await userManager.AddToRoleAsync(user, Roles.Admin);
     }
@@ -353,7 +453,7 @@ public static class SeedData
             ("customer@drivemate.local", "/images/avatars/mark.svg", new CustomerProfile
             {
                 BirthDate = MarkBirthDate, Address = "123 Maharlika Highway, Brgy. Abar 1st", City = "San Jose City, Nueva Ecija",
-                EmergencyName = "Liza Natividad (mother)", EmergencyPhone = "+63 917 555 0101",
+                EmergencyName = "Liza Sumaway (mother)", EmergencyPhone = "+63 917 555 0101",
                 Occupation = "Private company employee", HearAbout = "Facebook", Gender = "Male",
                 TripReasons = "Family trip,Out-of-town travel", RentFrequency = "A few times a year", DrivingOption = "Self-drive",
                 CarTypes = "Sedan,SUV", GroupSize = "2–4", DrivingExperience = "More than 5 years", Payment = "GCash",
@@ -361,7 +461,7 @@ public static class SeedData
             ("customer2@drivemate.local", "/images/avatars/bea.svg", new CustomerProfile
             {
                 BirthDate = new DateOnly(2001, 9, 2), Address = "45 Burgos Street, Brgy. Poblacion", City = "Cabanatuan City, Nueva Ecija",
-                EmergencyName = "Ramon Lim (father)", EmergencyPhone = "+63 925 555 0202",
+                EmergencyName = "Ramon Henry (father)", EmergencyPhone = "+63 925 555 0202",
                 Occupation = "Freelancer", HearAbout = "TikTok", Gender = "Female",
                 TripReasons = "Events,Airport transfer", RentFrequency = "First time", DrivingOption = "With a driver",
                 CarTypes = "Van", GroupSize = "5–7", DrivingExperience = "I don't drive", Payment = "Cash at pick-up",

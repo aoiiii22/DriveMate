@@ -100,3 +100,33 @@
   :where(.tw) :where(label) { display: inline; font-size: inherit; font-weight: inherit; color: inherit; }
   :where(.tw) :where(*:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
 }
+
+/*
+ * Chat box (bottom-right). It sits inside the new UI's reset (.tw), which would strip the older chat styles
+ * (they live in the lower "legacy" layer), so the conversation is styled here, in a layer above the reset.
+ */
+@layer components {
+  .chatbox-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--dm-surface); }
+  .chatbox-thread .thread-list { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .chatbox-thread .bubble {
+    max-width: 78%; align-self: flex-start; padding: 8px 12px; font-size: 0.9rem;
+    background: var(--dm-white); border-radius: 14px 14px 14px 4px; box-shadow: 0 1px 1px rgb(0 0 0 / 0.04);
+  }
+  .chatbox-thread .bubble.mine { align-self: flex-end; background: var(--dm-accent); color: var(--dm-white); border-radius: 14px 14px 4px 14px; }
+  .chatbox-thread .bubble strong { display: block; font-size: 0.75rem; }
+  .chatbox-thread .bubble p { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .chatbox-thread .bubble small { display: block; font-size: 0.7rem; opacity: 0.75; }
+  .chatbox-thread .hint { margin: auto; max-width: 260px; text-align: center; color: var(--dm-gray); font-size: 0.85rem; }
+  .chatbox-thread .thread-form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--dm-border); background: var(--dm-white); }
+  .chatbox-thread .thread-form input {
+    flex: 1; min-width: 0; padding: 10px 14px; border: 1px solid var(--dm-border); border-radius: 999px;
+    background: var(--dm-white); color: var(--dm-navy);
+  }
+  .chatbox-thread .thread-form input:focus { outline: 2px solid var(--dm-accent); outline-offset: 1px; }
+  .chatbox-thread .thread-form button {
+    padding: 8px 18px; border-radius: 999px; font-weight: 600; cursor: pointer;
+    background: var(--dm-accent); color: var(--dm-white);
+  }
+  .chatbox-thread .thread-form button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .chatbox-thread > .error { margin: 0 10px 10px; color: var(--dm-danger); font-size: 0.85rem; }
+}

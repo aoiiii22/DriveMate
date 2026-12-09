@@ -97,23 +97,23 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 // ------------------------------- Customer (My trips) -------------------------------
 
-export function CustomerSummary() {
+export function CustomerSummary({ subtitle = 'Here are your trips at a glance.' }: { subtitle?: string }) {
   const data = useLoad(() => api.get<Booking[]>('/bookings/mine'));
   let stats: Stat[] | null = null;
   if (data === 'error') stats = [];
   else if (data) {
     const next = data
-      .filter((b) => (b.status === 'Confirmed' || b.status === 'Pending') && upcoming(b.startDate))
+      .filter((b) => (b.status === 'Confirmed' || b.status === 'Pending' || b.status === 'AwaitingApproval') && upcoming(b.startDate))
       .sort((a, b) => a.startDate.localeCompare(b.startDate));
     const toPay = data.filter((b) => b.canPay);
     stats = [
       { label: 'Next trip', value: next[0] ? shortDate(next[0].startDate) : 'None yet', hint: next[0]?.vehicleName ?? 'Find a car to get started', icon: CalendarClock, to: next[0] ? undefined : '/search' },
       { label: 'Upcoming trips', value: String(next.length), icon: Car },
-      { label: 'Waiting for payment', value: String(toPay.length), hint: toPay.length ? 'Tap a trip below to pay' : 'All paid', icon: CreditCard, tone: toPay.length ? 'attention' : 'normal' },
+      { label: 'Waiting for payment', value: String(toPay.length), hint: toPay.length ? 'Open My trips to pay' : 'All paid', icon: CreditCard, to: toPay.length ? '/trips' : undefined, tone: toPay.length ? 'attention' : 'normal' },
       { label: 'Trips completed', value: String(data.filter((b) => b.status === 'Completed').length), icon: Trophy },
     ];
   }
-  return <WelcomeSummary subtitle="Here are your trips at a glance." stats={stats} />;
+  return <WelcomeSummary subtitle={subtitle} stats={stats} />;
 }
 
 // ------------------------------- Owner -------------------------------
@@ -128,7 +128,8 @@ export function OwnerSummary() {
   if (data === 'error') stats = [];
   else if (data) {
     const [bookings, cars, earnings] = data;
-    const requests = bookings.filter((b) => b.status === 'Pending').length;
+    // Only requests need the owner's answer; Pending ones are accepted and waiting for the customer to pay.
+    const requests = bookings.filter((b) => b.status === 'AwaitingApproval').length;
     const onTrip = bookings.filter((b) => b.status === 'Ongoing').length;
     stats = [
       { label: 'New requests', value: String(requests), hint: requests ? 'Waiting for your answer' : 'All caught up', icon: Inbox, to: '/owner', tone: requests ? 'attention' : 'normal' },

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { motion } from 'motion/react';
-import { Eye, Search } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { useAuth } from '@/auth';
 import { BrandName, Logo } from '@/components/Logo';
 import { Button } from '@/components/ui/button';
@@ -9,22 +9,23 @@ import { cn } from '@/lib/utils';
 import { NotificationMenu } from './NotificationMenu';
 import { PartnerMenu } from './PartnerMenu';
 import { UserMenu } from './UserMenu';
-import { headerNav, homePath, isNavActive, pageToPath } from './nav';
-import { badgeText, useChatBadge } from './useChatBadge';
+import { RoleBadge } from './RoleBadge';
+import { canOpen, headerNav, homePath, isNavActive, pageToPath } from './nav';
+import { badgeMeaning, badgeText, useAdminBadges } from './useChatBadge';
 
-/** Pages that already have their own search box, so the compact pill would be a duplicate. */
-const noPill = ['/', '/search', '/login', '/register'];
-
-/** Sticky top bar: logo, compact search pill, partner menu, bell and the account menu. Gains a shadow once you scroll. */
+/**
+ * Sticky top bar: logo, menu links, partner menu, bell and the account menu. Gains a shadow once you scroll.
+ * The menu links are the same as the phone's bottom tabs (minus Alerts/Account, which are the bell and the
+ * account menu here), so every role has the same menu on phones, tablets and laptops.
+ */
 export function SiteHeader() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [scrolled, setScrolled] = useState(false);
-  // Owners, drivers and admins see their work links instead of the car-search pill.
-  const isPartnerOrStaff = Boolean(user && user.role !== 'Customer');
-  const workLinks = isPartnerOrStaff ? headerNav(user) : [];
-  const chatCount = useChatBadge();
+  // Guests get "Explore" here; "Log in" is already in the account menu.
+  const workLinks = headerNav(user).filter((n) => n.to !== '/login');
+  const badges = useAdminBadges();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 4);
@@ -42,7 +43,7 @@ export function SiteHeader() {
           <BrandName />
         </Link>
 
-        {isPartnerOrStaff && (
+        {workLinks.length > 0 && (
           // Minimal text menu: the current page is darker with a thin purple line under it that slides between links.
           // With many links (admins) tablets show icons only; from 1024px wide the names fit, so the icons go away.
           <div className="hidden items-center gap-1 self-stretch md:flex lg:gap-2">
@@ -53,11 +54,11 @@ export function SiteHeader() {
                 <Link key={n.to} to={n.to} aria-current={active ? 'page' : undefined} title={n.label}
                   className={cn('relative flex h-full items-center gap-1.5 px-2.5 text-sm whitespace-nowrap transition-colors',
                     active ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground')}>
-                  <n.icon className={many ? 'size-[18px] lg:hidden' : 'hidden'} aria-hidden="true" />
+                  <n.icon className={many ? 'size-[18px] lg:hidden' : 'size-[18px]'} aria-hidden="true" />
                   <span className={many ? 'sr-only lg:not-sr-only' : undefined}>{n.label}</span>
-                  {n.badge === 'chats' && chatCount > 0 && (
-                    <span className="grid min-w-[18px] place-items-center rounded-full bg-primary px-1 text-[10px] leading-[18px] font-semibold text-primary-foreground">
-                      {badgeText(chatCount)}<span className="sr-only"> waiting for a reply</span>
+                  {n.badge && badges[n.badge] > 0 && (
+                    <span className="grid min-w-[18px] place-items-center rounded-full bg-destructive px-1 text-[10px] leading-[18px] font-semibold text-white">
+                      {badgeText(badges[n.badge])}<span className="sr-only"> {badgeMeaning[n.badge]}</span>
                     </span>
                   )}
                   {active && (
@@ -71,25 +72,17 @@ export function SiteHeader() {
           </div>
         )}
 
-        {!isPartnerOrStaff && !noPill.includes(pathname) && (
-          <button
-            type="button"
-            onClick={() => navigate('/search')}
-            className="hidden items-center gap-3 rounded-full border bg-background py-2 pr-2 pl-5 text-sm shadow-sm transition-shadow hover:shadow-md md:flex"
-          >
-            <span className="font-semibold">Anywhere</span>
-            <span className="h-5 w-px bg-border" aria-hidden="true" />
-            <span className="font-semibold">Any dates</span>
-            <span className="h-5 w-px bg-border" aria-hidden="true" />
-            <span className="text-muted-foreground">Self-drive or driver</span>
-            <span className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground"><Search className="size-4" aria-hidden="true" /></span>
-            <span className="sr-only">Search cars</span>
-          </button>
-        )}
-
         <nav aria-label="Main" className="flex items-center gap-1">
           {(!user || user.role === 'Customer') && <span className="hidden md:block"><PartnerMenu /></span>}
-          {user && <NotificationMenu onOpen={(page) => navigate(pageToPath(page))} />}
+          {user && <RoleBadge role={user.role} roles={user.roles} className="mr-1" />}
+          {user && (
+            <NotificationMenu onOpen={(page, bookingId) => {
+              // An old notification can point to a page this account can't open any more
+              // (e.g. a role change): then open the user's own dashboard instead.
+              const path = pageToPath(page, bookingId);
+              navigate(canOpen(path, user) ? path : homePath(user));
+            }} />
+          )}
           <span className="hidden md:block"><UserMenu /></span>
           {!user && (
             <Button asChild size="sm" className="rounded-full px-4 md:hidden"><Link to="/register">Sign up</Link></Button>

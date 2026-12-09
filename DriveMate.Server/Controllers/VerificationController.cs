@@ -64,7 +64,7 @@ public class VerificationController(AppDbContext db) : ControllerBase
 [ApiController]
 [Authorize(Roles = Roles.Admin)]
 [Route("api/admin/verifications")]
-public class AdminVerificationsController(AppDbContext db, Notifier notifier, Auditor audit) : ControllerBase
+public class AdminVerificationsController(AppDbContext db, INotifier notifier, Auditor audit) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<List<AdminVerificationDto>>> List([FromQuery] VerificationStatus? status) =>
@@ -98,7 +98,7 @@ public class AdminVerificationsController(AppDbContext db, Notifier notifier, Au
         notifier.Send(v.UserId,
             status == VerificationStatus.Approved ? "You're verified ✅" : "Verification not approved",
             status == VerificationStatus.Approved ? "You can now book self-drive trips." : $"Reason: {reason}. Please submit again.",
-            "verify");
+            status == VerificationStatus.Approved ? "search" : "verify");
         await db.SaveChangesAsync();
         return NoContent(); // 204: done, nothing to return
     }

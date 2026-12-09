@@ -13,7 +13,7 @@ namespace DriveMate.Server.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(UserManager<AppUser> userManager, TokenService tokens, AppDbContext db) : ControllerBase
+public class AuthController(UserManager<AppUser> userManager, ITokenService tokens, AppDbContext db) : ControllerBase
 {
     /// <summary>True while a super admin is using "view as": they may look around, not change the person's account.</summary>
     private bool IsViewAs => User.FindFirstValue(TokenService.ImpersonatorIdClaim) is not null;
@@ -92,7 +92,8 @@ public class AuthController(UserManager<AppUser> userManager, TokenService token
     public async Task<ActionResult<UserDto>> Me()
     {
         var user = await userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        return user is null ? Unauthorized() : ToDto(user, User.FindFirstValue(TokenService.ImpersonatorNameClaim));
+        if (user is null) return Unauthorized();
+        return ToDto(user, await userManager.GetRolesAsync(user), User.FindFirstValue(TokenService.ImpersonatorNameClaim));
     }
 
     /// <summary>
@@ -185,9 +186,9 @@ public class AuthController(UserManager<AppUser> userManager, TokenService token
     {
         var roles = await userManager.GetRolesAsync(user);
         var (token, expiresAt) = tokens.Create(user, roles, impersonator);
-        return new AuthResponse(token, expiresAt, ToDto(user, impersonator?.FullName));
+        return new AuthResponse(token, expiresAt, ToDto(user, roles, impersonator?.FullName));
     }
 
-    internal static UserDto ToDto(AppUser u, string? impersonatedBy = null) =>
-        new(u.Id, u.FullName, u.Email ?? string.Empty, u.PhoneNumber, u.Role, u.ProfilePhotoUrl, impersonatedBy);
+    internal static UserDto ToDto(AppUser u, IEnumerable<string> roles, string? impersonatedBy = null) =>
+        new(u.Id, u.FullName, u.Email ?? string.Empty, u.PhoneNumber, u.Role, roles.ToList(), u.ProfilePhotoUrl, impersonatedBy);
 }

@@ -435,6 +435,7 @@ h2.sub { font-size: 1rem; margin: 20px 0 8px; }
 .role-driver { background: #D1FAE5; color: #065F46; }
 .role-admin { background: #FEF3C7; color: #92400E; }
 .role-superadmin { background: var(--dm-accent); color: var(--dm-white); }
+.role-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .user-panel { display: flex; flex-direction: column; gap: 10px; }
 .user-panel .account-head { margin: 0; }
 .admin-actions { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--dm-surface); border-radius: 12px; }

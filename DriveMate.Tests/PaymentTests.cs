@@ -115,6 +115,43 @@ public class PaymentTests(DriveMateFactory factory) : IClassFixture<DriveMateFac
     }
 
     [Fact]
+    public async Task Damage_charges_are_capped_at_the_insurance_participation_fee()
+    {
+        // The insurance pays for damage; the renter pays at most the car's participation fee.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Vehicles.Where(v => v.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(v => v.InsuranceParticipationFee, 1500m));
+        }
+        try
+        {
+            var id = await AddBooking(BookingStatus.Completed, DepositStatus.Held);
+            var maria = await factory.As(Users.Owner);
+            var url = $"/api/owner/bookings/{id}/deposit";
+
+            // ₱2,000 of damage is within the ₱3,000 deposit, but more than the ₱1,500 participation fee.
+            var tooMuch = await maria.PostAsJsonAsync(url, new
+            {
+                charges = new[] { new { kind = "Damage", amount = 2000 } }, note = "Dent on the door",
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, tooMuch.StatusCode);
+            Assert.Contains("participation fee", await tooMuch.Content.ReadAsStringAsync());
+
+            // Up to the fee, plus other charges, is fine.
+            Assert.Equal(HttpStatusCode.NoContent, (await maria.PostAsJsonAsync(url, new
+            {
+                charges = new[] { new { kind = "Damage", amount = 1500 }, new { kind = "Fuel", amount = 500 } }, note = "Dent on the door",
+            })).StatusCode);
+        }
+        finally
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Vehicles.Where(v => v.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(v => v.InsuranceParticipationFee, 3000m));
+        }
+    }
+
+    [Fact]
     public async Task Old_single_amount_still_works_as_one_other_charge()
     {
         var id = await AddBooking(BookingStatus.Completed, DepositStatus.Held);

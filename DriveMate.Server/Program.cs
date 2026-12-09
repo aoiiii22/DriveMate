@@ -44,7 +44,8 @@ var jwt = builder.Configuration.GetSection(JwtOptions.Section).Get<JwtOptions>()
 if (jwt.Key.Length < 32)
     throw new InvalidOperationException("Jwt:Key must be set (32+ characters). In development it is in appsettings.Development.json.");
 builder.Services.AddSingleton(jwt);
-builder.Services.AddSingleton<TokenService>();
+// SOLID (D): code asks for ITokenService; this line says which class fills it.
+builder.Services.AddSingleton<ITokenService, TokenService>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
     {
@@ -64,7 +65,7 @@ builder.Services.AddAuthorization();
 // --- Private photo uploads (licences, IDs, trip photos). Outside wwwroot, so never public. ---
 var uploadsPath = Path.Combine(builder.Environment.ContentRootPath,
     builder.Configuration["Uploads:FolderPath"] ?? "App_Data/uploads");
-builder.Services.AddSingleton(new FileStorage(uploadsPath));
+builder.Services.AddSingleton<IFileStorage>(new FileStorage(uploadsPath));
 
 // --- Places customers can pick in the booking form (shared file: frontend/src/data/places.json) ---
 // Loaded once at start-up; if the file is missing the app stops here with a clear error.
@@ -72,7 +73,20 @@ builder.Services.AddSingleton(PlaceCatalog.Load());
 
 // Scoped = one per HTTP request, sharing that request's AppDbContext.
 builder.Services.AddScoped<PromoService>();
-builder.Services.AddScoped<Notifier>();
+builder.Services.AddScoped<INotifier, Notifier>();
+
+// --- Bookings (SOLID: each class has one job; see SOLID.md) ---
+// TimeProvider is .NET's built-in clock, so "now" can be faked in a test instead of reading the real time.
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IPriceCalculator, PriceCalculator>();
+// Every hand-over option is registered as an IHandoverOption. A new option = one new class + one line here.
+builder.Services.AddSingleton<IHandoverOption, OwnerLocationHandover>();
+builder.Services.AddSingleton<IHandoverOption, DeliveryHandover>();
+builder.Services.AddSingleton<IHandoverOption, AirportHandover>();
+builder.Services.AddSingleton<HandoverCatalog>();
+builder.Services.AddScoped<ICustomerEligibility, CustomerEligibility>();
+builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<IBookingApprovalService, BookingApprovalService>();
 // Cancels bookings that weren't paid within 30 minutes (runs in the background once a minute).
 builder.Services.AddHostedService<BookingTimers>();
 // --- Rate limiting: each network address may try logging in / registering N times a minute ---

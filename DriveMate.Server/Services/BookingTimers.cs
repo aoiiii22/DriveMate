@@ -6,34 +6,46 @@ namespace DriveMate.Server.Services;
 
 /// <summary>
 /// Things that happen on their own after some time, so bookings never get stuck:
-/// - Unpaid bookings are cancelled after 30 minutes (they stop holding the car at that moment; see BookingRules).
+/// - Requests the owner hasn't accepted or declined within 24 hours are cancelled, so the car isn't held forever.
+/// - Unpaid bookings are cancelled 30 minutes after the owner accepts (they stop holding the car at that moment; see BookingRules).
 /// - A deposit the owner hasn't settled 3 days after the return is refunded automatically.
 /// - A confirmed trip that wasn't started 6 hours after pick-up time is a no-show (late-cancel rule applies).
 /// This background job checks once a minute. The static methods are also used directly (and by the tests).
 /// </summary>
 public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> logger) : BackgroundService
 {
+    public static readonly TimeSpan ApproveWithin = TimeSpan.FromHours(24);
     public static readonly TimeSpan PayWithin = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan SettleDepositWithin = TimeSpan.FromDays(3);
     public static readonly TimeSpan NoShowAfter = TimeSpan.FromHours(6);
 
-    /// <summary>True when a Pending booking created at <paramref name="createdAtUtc"/> is past its pay-by time.</summary>
-    public static bool IsExpired(DateTime createdAtUtc, DateTime utcNow) => createdAtUtc + PayWithin <= utcNow;
+    /// <summary>When the pay timer starts: at approval (older bookings, made before approvals: when they were created).</summary>
+    public static DateTime PayClockStart(Booking b) => b.ApprovedAt ?? b.CreatedAt;
+
+    /// <summary>The pay-by time in UTC (marked UTC so the JSON ends in "Z" and browsers show the right local time).</summary>
+    public static DateTime PayBy(DateTime? approvedAt, DateTime createdAt) =>
+        DateTime.SpecifyKind((approvedAt ?? createdAt) + PayWithin, DateTimeKind.Utc);
+
+    /// <summary>True when a Pending booking whose pay timer started at <paramref name="payClockStartUtc"/> is past its pay-by time.</summary>
+    public static bool IsExpired(DateTime payClockStartUtc, DateTime utcNow) => payClockStartUtc + PayWithin <= utcNow;
+
+    /// <summary>Last moment for the owner to accept or decline a request (UTC, so browsers show the right local time).</summary>
+    public static DateTime RespondBy(DateTime createdAtUtc) => DateTime.SpecifyKind(createdAtUtc + ApproveWithin, DateTimeKind.Utc);
 
     /// <summary>Last moment for the owner to list deposit charges. (Old bookings have no ReturnedAt: use the return date.)</summary>
     public static DateTime SettleBy(DateTime? returnedAt, DateTime endDate) => (returnedAt ?? endDate) + SettleDepositWithin;
 
     /// <summary>Cancels every Pending booking past its pay-by time.</summary>
-    public static async Task<int> ExpireUnpaidAsync(AppDbContext db, Notifier notifier, DateTime utcNow)
+    public static async Task<int> ExpireUnpaidAsync(AppDbContext db, INotifier notifier, DateTime utcNow)
     {
         var cutoff = utcNow - PayWithin;
         var expired = await db.Bookings.Include(b => b.Vehicle)
-            .Where(b => b.Status == BookingStatus.Pending && b.CreatedAt <= cutoff)
+            .Where(b => b.Status == BookingStatus.Pending && (b.ApprovedAt ?? b.CreatedAt) <= cutoff)
             .ToListAsync();
         foreach (var b in expired)
         {
             b.Status = BookingStatus.Cancelled;
-            b.CancellationReason = "Not paid within 30 minutes, so the car was released. You can book it again.";
+            b.CancellationReason = "Not paid within 30 minutes of the owner accepting, so the car was released. You can book it again.";
             notifier.Send(b.CustomerId, "Booking expired", $"{b.Vehicle!.Name}: {b.CancellationReason}", "bookings", b.Id);
             notifier.Send(b.Vehicle.OwnerId, "Booking expired", $"Booking #{b.Id} wasn't paid in time and was cancelled.", "owner", b.Id);
         }
@@ -41,11 +53,30 @@ public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> l
         return expired.Count;
     }
 
+    /// <summary>Cancels requests the owner didn't answer within 24 hours. Nothing was paid yet, so nothing is kept.</summary>
+    public static async Task<int> ExpireUnreviewedAsync(AppDbContext db, INotifier notifier, DateTime utcNow)
+    {
+        var cutoff = utcNow - ApproveWithin;
+        var stale = await db.Bookings.Include(b => b.Vehicle).Include(b => b.Driver)
+            .Where(b => b.Status == BookingStatus.AwaitingApproval && b.CreatedAt <= cutoff)
+            .ToListAsync();
+        foreach (var b in stale)
+        {
+            b.Status = BookingStatus.Cancelled;
+            b.CancelledAt = DateTime.Now;
+            b.CancellationReason = $"The owner didn't answer this request within {ApproveWithin.TotalHours:0} hours, so it was cancelled. Nothing was charged. You can book another car.";
+            notifier.Send(b.CustomerId, "Booking request expired", $"{b.Vehicle!.Name}: {b.CancellationReason}", "bookings", b.Id);
+            notifier.Send(b.Vehicle.OwnerId, "Booking request expired", $"You didn't answer booking request #{b.Id} within {ApproveWithin.TotalHours:0} hours, so it was cancelled.", "owner", b.Id);
+        }
+        await db.SaveChangesAsync();
+        return stale.Count;
+    }
+
     /// <summary>
     /// Refunds deposits the owner didn't settle within 3 days of the return. The automatic late-return fee
     /// (worked out from the return time, so nobody has to judge it) is still kept.
     /// </summary>
-    public static async Task<int> ReleaseDepositsAsync(AppDbContext db, Notifier notifier, DateTime now)
+    public static async Task<int> ReleaseDepositsAsync(AppDbContext db, INotifier notifier, DateTime now)
     {
         var held = await db.Bookings.Include(b => b.Vehicle)
             .Where(b => b.Status == BookingStatus.Completed && b.DepositStatus == DepositStatus.Held)
@@ -70,7 +101,7 @@ public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> l
     }
 
     /// <summary>Confirmed trips not started 6 hours after pick-up time: cancelled as a no-show, like a late cancellation.</summary>
-    public static async Task<int> MarkNoShowsAsync(AppDbContext db, Notifier notifier, DateTime now)
+    public static async Task<int> MarkNoShowsAsync(AppDbContext db, INotifier notifier, DateTime now)
     {
         var cutoff = now - NoShowAfter;
         var missed = await db.Bookings.Include(b => b.Vehicle).Include(b => b.Driver)
@@ -101,13 +132,14 @@ public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> l
             {
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var notifier = scope.ServiceProvider.GetRequiredService<Notifier>();
+                var notifier = scope.ServiceProvider.GetRequiredService<INotifier>();
+                var unreviewed = await ExpireUnreviewedAsync(db, notifier, DateTime.UtcNow);
                 var expired = await ExpireUnpaidAsync(db, notifier, DateTime.UtcNow);
                 var released = await ReleaseDepositsAsync(db, notifier, DateTime.Now);
                 var noShows = await MarkNoShowsAsync(db, notifier, DateTime.Now);
-                if (expired + released + noShows > 0)
-                    logger.LogInformation("Timers: {Expired} unpaid cancelled, {Released} deposits released, {NoShows} no-shows.",
-                        expired, released, noShows);
+                if (unreviewed + expired + released + noShows > 0)
+                    logger.LogInformation("Timers: {Unreviewed} unreviewed and {Expired} unpaid cancelled, {Released} deposits released, {NoShows} no-shows.",
+                        unreviewed, expired, released, noShows);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

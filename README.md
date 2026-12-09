@@ -58,18 +58,19 @@ dotnet run --project DriveMate.AppHost
 
 ## Test accounts
 
-One super admin, one admin, and two accounts for every other role. All accounts use the password **`DriveMate123!`** (local development only; a published site uses its own `Seed__DemoPassword`, see "Publishing online")
+One super admin, one admin, two accounts for every other role, and one partner who is both an Owner and a Driver. All accounts use the password **`DriveMate123!`** (local development only; a published site uses its own `Seed__DemoPassword`, see "Publishing online")
 
 | Email | Role | Notes |
 |---|---|---|
-| superadmin@drivemate.local | SuperAdmin | Rafael Aquino. All accounts: roles (incl. making Admins), lock/unlock, password reset, "view as", activity log |
-| admin@drivemate.local | Admin | Kristine Bautista. Verifications, partner applications, promo codes |
-| customer@drivemate.local | Customer | Mark Natividad (the deck's persona), ID approved, has sample bookings from Nueva Ecija |
-| customer2@drivemate.local | Customer | Bea Lim, ID not verified, no trips yet, has a pending Owner application |
-| owner@drivemate.local | Owner | Maria Santos, owns 5 vehicles |
-| owner2@drivemate.local | Owner | Ramon Cruz, owns 4 vehicles |
-| driver@drivemate.local | Driver | Paolo Santiago ("Paolo S."), ★4.9, 5 yrs, ₱500/day |
-| driver2@drivemate.local | Driver | Jose Reyes, ★4.8, 8 yrs, ₱600/day |
+| superadmin@drivemate.local | SuperAdmin | Demo. All accounts: roles (incl. making Admins), lock/unlock, password reset, "view as", activity log |
+| admin@drivemate.local | Admin | Joshua Camero. Verifications, partner applications, promo codes |
+| customer@drivemate.local | Customer | Jhodel Sumaway (the deck's persona), ID approved, has sample bookings from Nueva Ecija |
+| customer2@drivemate.local | Customer | Shuntie Henry, ID not verified, no trips yet, has a pending Owner application |
+| owner@drivemate.local | Owner | Jazer Sanil, owns 5 vehicles |
+| owner2@drivemate.local | Owner | Jaz Mejia, owns 4 vehicles |
+| driver@drivemate.local | Driver | Cloude Julian ("Cloude J."), ★4.9, 5 yrs, ₱500/day |
+| driver2@drivemate.local | Driver | Lenard Lopez, ★4.8, 8 yrs, ₱600/day |
+| ownerdriver@drivemate.local | Owner + Driver | Kenjin Cordero. Owns a Toyota Vios (NLR 7531). Opens on the Owner dashboard; the Driver dashboard is in the menu. ★4.7, 4 yrs, ₱550/day |
 
 ## Reset the database
 
@@ -118,7 +119,12 @@ DriveMate.slnx
 
 - **Days** = EndDate − StartDate in calendar days, minimum 1.
 - **Total** = vehicle price/day × days + (with driver ? driver price/day × days : 0), always calculated on the server.
-- A vehicle or driver can't be double-booked: Pending, Confirmed and Ongoing bookings block overlapping dates.
+- A vehicle or driver can't be double-booked: requests, Pending, Confirmed and Ongoing bookings block overlapping dates.
+- **The car owner accepts every request** (Owner → Bookings → *Review request*). DriveMate checks people once, at
+  sign-up (ID and licence); the owner then sees the renter's checks and past trips and accepts or declines within
+  24 hours. Only then can the customer pay (within 30 minutes), and the driver is asked to confirm. A request nobody
+  answers is cancelled with nothing charged. Declining a request is free; cancelling after the customer paid costs
+  the owner the ₱500 penalty. Admins can still *Turn down* a request that looks wrong (`BookingApprovalService`).
 - Payments are **simulated** (GCash, Card, Cash on pick-up). No real money moves.
 
 ### Trust & safety
@@ -131,7 +137,10 @@ DriveMate.slnx
   questions. The server refuses bookings until it's complete. Owners see the renter's photo, age and city
   (never the full address or emergency contact). Admins see only totals, compared with the deck's
   Customer Profile, under **Admin → Customer profile**. Both demo customers have their details filled in.
-- **Protection plans:** Basic (free, ₱20,000 liability), Standard (₱250/day, ₱5,000), Premium (₱450/day, ₱0). Added to the total.
+- **Damage cover:** every bookable car must have the owner's comprehensive insurance. If the car is damaged, the renter
+  pays at most the car's insurance participation fee (shown on the car page) and the insurance pays the rest; the renter pays
+  in full only if they broke the rental agreement (e.g. drunk driving, an unlisted driver). The old Basic/Standard/Premium
+  protection plans are retired and only appear on older bookings.
 - **Security deposit:** ₱3,000 self-drive, ₱1,000 with driver. Refundable, not part of the total.
   Held when paid (GCash/Card now, cash at pick-up), refunded on cancel.
 - **Rental agreement:** must be accepted to book; the version and time are saved on the booking (`Services/RentalAgreement.cs`).
@@ -142,8 +151,11 @@ DriveMate.slnx
 
 ### Owner & driver tools
 
-- **Service fee:** DriveMate keeps 15% of the vehicle and driver cost plus all protection fees (`PricingService.PlatformFeeRate`).
-  Owner and driver payouts are stored on each booking when it's made, like the prices.
+- **Service fee:** DriveMate keeps 15% of the vehicle cost (owners keep 85%, `PricingService.PlatformFeeRate`) and 10% of the
+  driver cost (drivers keep 90%, `PricingService.DriverFeeRate`). (Older bookings also paid protection plan fees to DriveMate.)
+- **Deposit charges:** at return the owner can keep charges from the deposit, never more than the deposit, and damage
+  never more than the car's insurance participation fee (the insurance pays the rest).
+  Owner and driver payouts are stored on each booking when it's made, like the prices, so a rate change only affects new bookings.
 - **Owner dashboard:** list/edit cars (with a public photo upload), a month calendar per car with blocked dates
   (blocked dates can't be booked and can't cover an existing booking), bookings with payouts, hand-over check-in,
   deposit settlement after the return (keep part of it only with a reason), and earnings for the last 6 months.
@@ -174,7 +186,7 @@ DriveMate.slnx
   never shown on car pages or to owners, only in the admin KPI dashboard. Reviews from before this change have no answers.
 - **KPI dashboard (the venture deck's KPIs):** Admin → *KPI dashboard* (super admins also get a "KPIs" menu link).
   Calculated live by `GET /api/admin/kpis` (`Controllers/KpiController.cs`): registered users, available cars, successful
-  (completed) bookings, bookings started → paid, gross booking value, **15% commission** on completed trips (car + driver cost),
+  (completed) bookings, bookings started → paid, gross booking value, **commission** on completed trips (15% of car cost + 10% of driver cost, read from each booking's saved fee),
   protection fees and promo costs on separate lines, DriveMate net revenue, average booking value car only vs with driver,
   CSAT, NPS, average car rating, repeat customers, and a 6-month revenue table. The deck's "visits → paid" conversion
   needs website visits to be counted, which the app doesn't do yet; the dashboard says so instead of guessing.
@@ -320,7 +332,7 @@ a "Starting DriveMate…" banner explains the wait.
 ### Help, legal and SEO
 
 - `/about` tells the venture story: mission, the problem (with the 10.2% statistic and its source), what DriveMate
-  offers (planned items marked as planned), the 85% / 15% split, the launch area, the team, mentor and school, and the Facebook page.
+  offers (planned items marked as planned), the partner split (owners 85%, drivers 90%), the launch area, the team, mentor and school, and the Facebook page.
   The footer links to About and to the Facebook page.
 
 - Help and legal pages live in `frontend/src/pages/info/`. The menu order, the support email and the legal
@@ -357,5 +369,5 @@ dotnet test
   and that only admins can feature a car (logged in the activity log).
 - `FeedbackTests.cs`: reviews need the NPS and CSAT answers, check their range, and never show them on public car pages.
 - `SupportTests.cs`: a user and an admin chat through support; other users and visitors can't read it.
-- `KpiTests.cs`: the KPI dashboard is admin-only and the 15% commission, NPS and repeat customers match the demo data.
+- `KpiTests.cs`: the KPI dashboard is admin-only and the commission (15% car, 10% driver), NPS and repeat customers match the demo data.
 When published, the server returns `index.html` for any non-`/api` URL so refreshing a page works.

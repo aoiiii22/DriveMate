@@ -15,10 +15,10 @@ public class ListingTests(DriveMateFactory factory) : IClassFixture<DriveMateFac
     public async Task All_cars_are_in_San_Jose_City_with_no_airport_pick_up()
     {
         var cars = await Cars(factory.Anonymous());
-        Assert.Equal(9, cars.Count);
+        Assert.Equal(10, cars.Count); // 9 from the two demo owners + Leo (owner and driver)
         Assert.All(cars, c => Assert.Equal("San Jose City, Nueva Ecija", c.GetProperty("location").GetString()));
         Assert.All(cars, c => Assert.False(c.GetProperty("offersAirport").GetBoolean()));
-        Assert.Equal(9, (await Cars(factory.Anonymous(), "?location=San%20Jose%20City")).Count);
+        Assert.Equal(10, (await Cars(factory.Anonymous(), "?location=San%20Jose%20City")).Count);
     }
 
     [Fact]

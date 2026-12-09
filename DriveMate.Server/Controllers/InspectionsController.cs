@@ -16,7 +16,7 @@ namespace DriveMate.Server.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/bookings/{bookingId:int}/inspections")]
-public class InspectionsController(AppDbContext db, Notifier notifier) : ControllerBase
+public class InspectionsController(AppDbContext db, INotifier notifier) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 

@@ -1,6 +1,6 @@
 import { usePageTitle } from '../lib/usePageTitle';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Navigate, useNavigate, useParams } from 'react-router';
 import { api } from '../api';
 import { depositHandlingFee, paymentLabel, peso, shortDateTime } from '../format';
 import { useToast } from '../toast';
@@ -52,8 +52,12 @@ export function PaymentPage() {
   }
 
   if (!booking) return <main className="page narrow">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</main>;
+  if (!paid && booking.status === 'AwaitingApproval') {
+    return <main className="page narrow"><p className="card empty">The car owner hasn&apos;t accepted this booking yet. We&apos;ll notify you when you can pay. <button className="link" onClick={onDone}>Go to My trips</button></p></main>;
+  }
   if (!paid && !booking.canPay) {
-    return <main className="page narrow"><p className="card empty">This booking doesn't need payment. <button className="link" onClick={onDone}>Go to My trips</button></p></main>;
+    // Already paid, or cancelled/expired (e.g. an old "please pay" notification): show the trip instead.
+    return <Navigate to={`/trips?booking=${id}`} replace />;
   }
 
   const b = paid ?? booking;

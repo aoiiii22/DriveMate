@@ -27,6 +27,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
     public DbSet<Favorite> Favorites => Set<Favorite>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<ChatRead> ChatReads => Set<ChatRead>();
+    public DbSet<Payout> Payouts => Set<Payout>();
     public DbSet<SupportMessage> SupportMessages => Set<SupportMessage>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -110,6 +112,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne(m => m.Booking).WithMany(b => b.Messages).HasForeignKey(m => m.BookingId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(m => m.Sender).WithMany().HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(m => new { m.BookingId, m.CreatedAt });
+        });
+
+        builder.Entity<ChatRead>(e =>
+        {
+            e.HasOne(r => r.Booking).WithMany().HasForeignKey(r => r.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(r => new { r.BookingId, r.UserId }).IsUnique(); // one "last read" per person per chat
+        });
+
+        builder.Entity<Payout>(e =>
+        {
+            e.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict); // keep money records
+            e.HasIndex(p => p.PaidAt);
+        });
+        builder.Entity<Booking>(e =>
+        {
+            e.HasOne(b => b.OwnerPayoutRecord).WithMany().HasForeignKey(b => b.OwnerPayoutRecordId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(b => b.DriverPayoutRecord).WithMany().HasForeignKey(b => b.DriverPayoutRecordId).OnDelete(DeleteBehavior.SetNull);
         });
 
         builder.Entity<SupportMessage>(e =>

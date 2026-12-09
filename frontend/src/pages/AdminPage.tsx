@@ -13,19 +13,20 @@ import { KpiDashboard } from '../components/KpiDashboard';
 import { CustomerProfilePanel } from '../components/CustomerProfilePanel';
 import { CustomerListPanel } from '../components/CustomerListPanel';
 import { AdminBookingsPanel } from '../components/AdminBookingsPanel';
+import { AdminPayoutsPanel } from '../components/AdminPayoutsPanel';
 import { MessageThread } from '../components/MessageThread';
 import { PersonalDetailsPanel } from '../components/PersonalDetailsPanel';
 import { ChartColumn, Car, Eye, Handshake, Headset, MessagesSquare, Search, ShieldCheck, UserCog, UserRoundCheck, UsersRound } from 'lucide-react';
-import { badgeText, useChatBadge } from '../components/shell/useChatBadge';
+import { badgeText, useAdminBadges } from '../components/shell/useChatBadge';
 import { EmptyState } from '../components/EmptyState';
 
-type AdminTab = 'verifications' | 'partners' | 'bookings' | 'chats' | 'promos' | 'featured' | 'kpis' | 'customers';
+type AdminTab = 'verifications' | 'partners' | 'bookings' | 'chats' | 'payouts' | 'promos' | 'featured' | 'kpis' | 'customers';
 
 /** Admin: review ID verifications and partner applications, manage promo codes and featured cars. */
 export function AdminPage() {
   usePageTitle('Admin');
-  const [tab, setTab] = useTabParam<AdminTab>(['verifications', 'partners', 'bookings', 'chats', 'featured', 'kpis', 'customers']); // 'promos' hidden: promo codes are off (code kept below)
-  const tabs: [AdminTab, string][] = [['verifications', 'ID verifications'], ['partners', 'Partner applications'], ['bookings', 'Bookings'], ['chats', 'Chats'], ['featured', 'Featured cars'], ['kpis', 'KPI dashboard'], ['customers', 'Customers']];
+  const [tab, setTab] = useTabParam<AdminTab>(['verifications', 'partners', 'bookings', 'chats', 'payouts', 'featured', 'kpis', 'customers']); // 'promos' hidden: promo codes are off (code kept below)
+  const tabs: [AdminTab, string][] = [['verifications', 'ID verifications'], ['partners', 'Partner applications'], ['bookings', 'Bookings'], ['chats', 'Chats'], ['payouts', 'Payouts'], ['featured', 'Featured cars'], ['kpis', 'KPI dashboard'], ['customers', 'Customers']];
   return (
     <main className="page">
       <AdminSummary />
@@ -40,6 +41,7 @@ export function AdminPage() {
       {tab === 'partners' && <PartnerQueue />}
       {tab === 'bookings' && <AdminBookingsPanel />}
       {tab === 'chats' && <ChatsPanel />}
+      {tab === 'payouts' && <AdminPayoutsPanel />}
       {tab === 'promos' && <PromoManager />}
       {tab === 'featured' && <FeaturedManager />}
       {tab === 'kpis' && <KpiDashboard />}
@@ -79,7 +81,7 @@ function CustomersPanel() {
 function ChatsPanel() {
   const [params, setParams] = useSearchParams();
   const view = params.get('view') === 'bookings' ? 'bookings' : 'support';
-  const unread = useChatBadge();
+  const unread = useAdminBadges().chats;
   const show = (next: 'support' | 'bookings') =>
     setParams(next === 'support' ? { tab: 'chats' } : { tab: 'chats', view: 'bookings' }, { replace: true });
   return (

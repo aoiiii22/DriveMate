@@ -22,8 +22,8 @@ public record PriceQuote(
     /// <summary>Owner's share: 85% of the (discounted) vehicle cost, plus the full delivery fee (they do the driving).</summary>
     public decimal OwnerPayout => PricingService.Payout(VehicleCost - LongRentalDiscount) + DeliveryFee;
 
-    /// <summary>Driver's share of the driver cost, plus the whole out-of-town fee (it pays for their meals and lodging).</summary>
-    public decimal DriverPayout => PricingService.Payout(DriverCost) + OutOfTownFee;
+    /// <summary>Driver's share: 90% of the driver cost, plus the whole out-of-town fee (it pays for their meals and lodging).</summary>
+    public decimal DriverPayout => PricingService.DriverPayout(DriverCost) + OutOfTownFee;
 
     /// <summary>DriveMate keeps the rest. Promo codes are paid by DriveMate, so they lower this, not the partners' share.</summary>
     public decimal PlatformFee => Total - OwnerPayout - DriverPayout;
@@ -39,8 +39,9 @@ public record ProtectionPlanInfo(ProtectionPlan Plan, string Name, decimal Price
 public static class PricingService
 {
     /// <summary>
-    /// "Liability" = the most the customer pays if the car is damaged during the trip.
-    /// A higher daily price buys a lower liability.
+    /// RETIRED: customers no longer pick a protection plan. Damage is covered by the owner's comprehensive insurance;
+    /// the renter pays at most the car's insurance participation fee (Vehicle.InsuranceParticipationFee).
+    /// Kept only so older bookings that bought a plan still show and add up correctly. New bookings are Basic at ₱0.
     /// </summary>
     public static readonly IReadOnlyList<ProtectionPlanInfo> Plans =
     [
@@ -54,10 +55,16 @@ public static class PricingService
     public const decimal WithDriverDeposit = 1_000m;
 
     /// <summary>
-    /// DriveMate's service fee on the vehicle and driver cost (how the business earns money).
-    /// Protection plan fees go fully to DriveMate, which carries the damage cover.
+    /// DriveMate's service fee on the vehicle cost (how the business earns money): owners keep 85%.
+    /// (Older bookings' protection plan fees went to DriveMate; new bookings have none.)
     /// </summary>
     public const decimal PlatformFeeRate = 0.15m;
+
+    /// <summary>
+    /// DriveMate's lower fee on the driver cost: drivers keep 90%. Drivers give a full day of work for a smaller amount
+    /// than a car earns, and with-driver trips are DriveMate's key offer, so the smaller cut helps recruit drivers.
+    /// </summary>
+    public const decimal DriverFeeRate = 0.10m;
 
     /// <summary>
     /// Out-of-town fee: trips WITH A DRIVER whose destination is outside the home province (Nueva Ecija) cost this
@@ -78,8 +85,11 @@ public static class PricingService
     public static decimal LongRentalRate(int days) =>
         days >= MonthlyDays ? MonthlyDiscountRate : days >= WeeklyDays ? WeeklyDiscountRate : 0m;
 
-    /// <summary>A partner's share after the fee, rounded to centavos.</summary>
+    /// <summary>An owner's share of a car cost after the fee, rounded to centavos.</summary>
     public static decimal Payout(decimal cost) => Math.Round(cost * (1 - PlatformFeeRate), 2);
+
+    /// <summary>A driver's share of a driver cost after the (lower) driver fee, rounded to centavos.</summary>
+    public static decimal DriverPayout(decimal cost) => Math.Round(cost * (1 - DriverFeeRate), 2);
 
     public static ProtectionPlanInfo PlanInfo(ProtectionPlan plan) => Plans.First(p => p.Plan == plan);
 

@@ -26,7 +26,7 @@ public class JwtOptions
 /// Creates JWTs (JSON Web Tokens). A JWT is a signed "ID card" the React app stores and
 /// sends back in the Authorization header, so the API knows who is calling without a session.
 /// </summary>
-public class TokenService(JwtOptions options)
+public class TokenService(JwtOptions options) : ITokenService
 {
     /// <summary>Extra claims on a "view as" token: who the super admin really is.</summary>
     public const string ImpersonatorIdClaim = "impersonator_id";

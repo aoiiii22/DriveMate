@@ -1,48 +1,88 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, PiggyBank, Search, UserRoundCheck } from 'lucide-react';
+import { useSearchParams } from 'react-router';
+import { CalendarDays, Search } from 'lucide-react';
 import { api } from '../api';
-import { peso, shortDate } from '../format';
+import { useConfirm } from '../confirm';
+import { peso, shortDate, statusLabel } from '../format';
 import type { AdminBooking, BookingStatus } from '../types';
+import { AdminBookingReview } from './AdminBookingReview';
 import { EmptyState } from './EmptyState';
 import { PersonalDetailsPanel } from './PersonalDetailsPanel';
 
-const statuses: (BookingStatus | 'All')[] = ['All', 'Pending', 'Confirmed', 'Ongoing', 'Completed', 'Cancelled'];
+const statuses: (BookingStatus | 'All')[] = ['All', 'AwaitingApproval', 'Pending', 'Confirmed', 'Ongoing', 'Completed', 'Cancelled'];
 
-/** Completed trips have earned their profit; pending, confirmed and ongoing ones are still expected. */
-const profitLabel = (s: BookingStatus) => (s === 'Completed' ? 'earned' : s === 'Cancelled' ? 'cancelled, refunded' : 'expected');
+/** Requests waiting for the owner are listed first, so they are easy to keep an eye on. */
+const waitingFirst = (list: AdminBooking[]) =>
+  [...list].sort((a, b) => Number(b.status === 'AwaitingApproval') - Number(a.status === 'AwaitingApproval'));
 
 /**
- * Admin → Bookings: every booking (newest trip first), with a status filter and search.
- * "Renter details" opens one renter's safety details; each look is saved in the activity log.
+ * Admin → Bookings: every booking (requests waiting for the owner first), with a status filter and search.
+ * Each booking is one short card; "Review" (requests) or "Details" (others) opens more below it.
+ * Owners accept or decline requests; an admin can only turn one down when something looks wrong.
+ * Opening a notification lands here with ?booking=ID: that booking is searched for and opened.
+ * Looking at renter details is saved in the activity log.
  */
 export function AdminBookingsPanel() {
+  const [params] = useSearchParams();
+  const linked = Number(params.get('booking')) || null;
   const [rows, setRows] = useState<AdminBooking[] | null>(null);
   const [status, setStatus] = useState<BookingStatus | 'All'>('All');
-  const [search, setSearch] = useState('');
-  const [renterFor, setRenterFor] = useState<number | null>(null);
+  const [search, setSearch] = useState(linked ? `#${linked}` : '');
+  const [open, setOpen] = useState<number | null>(linked);
   const [error, setError] = useState<string | null>(null);
+  const { ask } = useConfirm();
+  const [busy, setBusy] = useState<number | null>(null);
+
+  // A new notification click while already on this tab: show that booking.
+  useEffect(() => {
+    if (linked) { setSearch(`#${linked}`); setOpen(linked); }
+  }, [linked]);
 
   const load = useCallback(() => {
     const q = new URLSearchParams();
     if (status !== 'All') q.set('status', status);
     if (search.trim()) q.set('search', search.trim());
     const qs = q.toString();
-    api.get<AdminBooking[]>(`/admin/bookings${qs ? `?${qs}` : ''}`).then(setRows).catch((e: Error) => setError(e.message));
+    api.get<AdminBooking[]>(`/admin/bookings${qs ? `?${qs}` : ''}`).then((list) => setRows(waitingFirst(list))).catch((e: Error) => setError(e.message));
   }, [status, search]);
   useEffect(() => {
     const wait = setTimeout(load, 250); // wait until typing pauses
     return () => clearTimeout(wait);
   }, [load]);
 
-  // Totals for the bookings shown (follows the status filter and search).
-  const earned = rows?.filter((b) => b.status === 'Completed').reduce((sum, b) => sum + b.profit, 0) ?? 0;
-  const expected = rows?.filter((b) => b.status !== 'Completed').reduce((sum, b) => sum + b.profit, 0) ?? 0;
+  async function turnDown(b: AdminBooking) {
+    try {
+      const reason = await ask({
+        title: `Turn down booking #${b.id}?`,
+        description: `${b.customerName} will see your reason. Nothing was paid yet, so nothing is refunded.`,
+        inputLabel: 'Reason',
+        placeholder: 'e.g. The renter looks suspicious',
+        required: true,
+        confirmLabel: 'Turn down',
+        tone: 'danger',
+      });
+      if (!reason) return;
+      setBusy(b.id);
+      await api.post(`/admin/bookings/${b.id}/reject`, { reason });
+      setOpen(null);
+      load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+  const waiting = rows?.filter((b) => b.status === 'AwaitingApproval').length ?? 0;
 
   if (error) return <p className="error" role="alert">{error}</p>;
   return (
     <section className="card admin-bookings">
       <h2 className="section-title">Bookings</h2>
-      <p className="hint">Every trip on DriveMate. Opening renter details is saved in the activity log, so only look when there&apos;s a reason (a late return, an accident, a complaint).</p>
+      <p className="hint">
+        {waiting > 0
+          ? `${waiting} waiting for the car owner to accept (owners have 24 hours). You can turn one down if something looks wrong.`
+          : 'Every trip on DriveMate. Car owners accept or decline new requests.'}
+      </p>
       <div className="admin-bookings-tools">
         <label className="chat-search">
           <Search className="ico" aria-hidden="true" />
@@ -52,17 +92,11 @@ export function AdminBookingsPanel() {
         <label>
           <span className="sr-only">Status</span>
           <select value={status} onChange={(e) => setStatus(e.target.value as BookingStatus | 'All')}>
-            {statuses.map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : s}</option>)}
+            {statuses.map((s) => <option key={s} value={s}>{s === 'All' ? 'All statuses' : statusLabel(s)}</option>)}
           </select>
         </label>
       </div>
 
-      {rows && rows.length > 0 && (
-        <p className="admin-profit-total">
-          <PiggyBank className="ico" aria-hidden="true" />
-          <span>DriveMate profit, bookings shown: <strong>{peso(earned)}</strong> earned · <strong>{peso(expected)}</strong> expected</span>
-        </p>
-      )}
       {rows === null && <p className="muted small-text">Loading…</p>}
       {rows?.length === 0 && (
         <EmptyState icon={CalendarDays} title={search || status !== 'All' ? 'No bookings match' : 'No bookings yet'}>
@@ -70,31 +104,44 @@ export function AdminBookingsPanel() {
         </EmptyState>
       )}
       <ul className="admin-booking-list" aria-label="Bookings">
-        {rows?.map((b) => (
-          <li key={b.id} className="admin-booking">
-            <div className="admin-booking-top">
-              <strong>#{b.id} · {b.carName}</strong>
-              <span className={`status status-${b.status.toLowerCase()}`}>{b.status}</span>
-            </div>
-            <p className="small-text muted">
-              {shortDate(b.startDate)} – {shortDate(b.endDate)} · {b.withDriver ? 'With driver' : 'Self-drive'} · {peso(b.totalPrice)}
-            </p>
-            <p className="small-text admin-profit">
-              Profit: <strong>{peso(b.profit)}</strong> <span className="muted">({profitLabel(b.status)})</span>
-              {b.status !== 'Cancelled' && (
-                <span className="muted"> · Owner gets {peso(b.ownerPayout)}{b.driverPayout > 0 && <> · Driver gets {peso(b.driverPayout)}</>}</span>
+        {rows?.map((b) => {
+          const waits = b.status === 'AwaitingApproval';
+          const isOpen = open === b.id;
+          return (
+            <li key={b.id} className={`admin-booking${waits ? ' is-waiting' : ''}`}>
+              <div className="admin-booking-top">
+                <div>
+                  <strong>{b.carName}</strong>
+                  <p className="small-text muted">
+                    #{b.id} · {b.customerName} · {shortDate(b.startDate)} – {shortDate(b.endDate)} · {b.withDriver ? 'With driver' : 'Self-drive'} · {peso(b.totalPrice)}
+                  </p>
+                </div>
+                <div className="admin-booking-side">
+                  <span className={`status status-${b.status.toLowerCase()}`}>{statusLabel(b.status)}</span>
+                  <button type="button" className={waits && !isOpen ? 'primary small' : 'ghost small'} aria-expanded={isOpen}
+                    onClick={() => setOpen(isOpen ? null : b.id)}>
+                    {isOpen ? 'Close' : waits ? 'Review' : 'Details'}
+                  </button>
+                </div>
+              </div>
+
+              {isOpen && waits && (
+                <AdminBookingReview bookingId={b.id} renterPath={`/admin/bookings/${b.id}/renter`} busy={busy === b.id}
+                  onTurnDown={() => turnDown(b)} />
               )}
-            </p>
-            <p className="small-text">
-              Renter: <strong>{b.customerName}</strong> · Owner: {b.ownerName}{b.driverName && <> · Driver: {b.driverName}</>}
-            </p>
-            <button type="button" className="ghost small" aria-expanded={renterFor === b.id}
-              onClick={() => setRenterFor(renterFor === b.id ? null : b.id)}>
-              <UserRoundCheck className="ico" aria-hidden="true" /> {renterFor === b.id ? 'Hide renter details' : 'Renter details'}
-            </button>
-            {renterFor === b.id && <PersonalDetailsPanel path={`/admin/bookings/${b.id}/renter`} />}
-          </li>
-        ))}
+              {isOpen && !waits && (
+                <div className="approval">
+                  <p className="small-text muted">
+                    Owner {b.ownerName} gets {peso(b.ownerPayout)}
+                    {b.driverName && <> · Driver {b.driverName} gets {peso(b.driverPayout)}</>}
+                    {' '}· DriveMate {peso(b.profit)}
+                  </p>
+                  <PersonalDetailsPanel path={`/admin/bookings/${b.id}/renter`} />
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {rows?.length === 200 && <p className="hint">Showing the newest 200. Search to find older bookings.</p>}
     </section>

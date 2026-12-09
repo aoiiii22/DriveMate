@@ -114,7 +114,8 @@ public record OwnerBookingDto(
     string? CustomerPhotoUrl = null, int? CustomerAge = null, string? CustomerCity = null,
     List<DepositCharge>? DepositCharges = null, bool CanReturn = false, decimal CashToCollect = 0m,
     decimal CancellationFee = 0m, decimal LateReturnFee = 0m, DateTime? ReturnedAt = null, DateTime? SettleBy = null,
-    bool CanCancel = false, string? CancellationReason = null, decimal OwnerPenalty = 0m, decimal CancelPenalty = 0m);
+    bool CanCancel = false, string? CancellationReason = null, decimal OwnerPenalty = 0m, decimal CancelPenalty = 0m,
+    DateTime? RespondBy = null);
 
 /// <summary>The owner cancels a booking before the trip starts (e.g. the car broke down). The customer is fully refunded.</summary>
 public class OwnerCancelRequest

@@ -40,7 +40,7 @@ export function AboutPage() {
           photos, and after the trip you get your deposit back. <TextLink to="/how-it-works">See every step</TextLink>.
         </p>
         <p>
-          Owners keep 85% of every booking. DriveMate's 15% commission pays for verification, support and the platform.
+          Owners keep 85% of every booking and drivers keep 90%. DriveMate's commission pays for verification, support and the platform.
           {' '}<TextLink to="/partner/owner">List your car</TextLink> or <TextLink to="/partner/drive">drive for DriveMate</TextLink>.
         </p>
       </Section>
@@ -128,7 +128,7 @@ export function HowItWorksPage() {
         <p>
           <TextLink to="/partner/owner">List your car</TextLink> or <TextLink to="/partner/drive">apply as a driver</TextLink>.
           After our team approves you, your dashboard shows your bookings, a calendar to block dates, and your earnings.
-          DriveMate keeps a 15% service fee on the car and driver price; owners keep 100% of delivery fees.
+          DriveMate keeps a 15% service fee on the car price and 10% on the driver price; owners keep 100% of delivery fees.
         </p>
       </Section>
     </InfoLayout>
@@ -152,7 +152,7 @@ const faqs: { group: string; items: [string, ReactNode][] }[] = [
       ['When do I get my deposit back?', 'After the return check. The owner can keep part of it only for listed charges (fuel top-up, late return, cleaning, tolls and parking, or damage), and you see each charge with its amount. If the owner does not settle it within 3 days of the return, it is refunded to you automatically (minus any late return charge). A card hold is simply released.'],
       ['What is the security deposit?', <>A refundable amount (₱3,000 self-drive, ₱1,000 with a driver) held during your trip. It's returned after the return check, minus any agreed charges like missing fuel. It is not part of your total.</>],
       ['What if the car gets damaged?', 'Every car on DriveMate has comprehensive insurance. If it is damaged on your trip, you pay at most the insurance participation fee shown on the car page; the insurance covers the rest.'],
-      ['Why is there a service fee?', 'DriveMate keeps 15% of the car and driver price to run the platform, verify members and provide support. It is already included in the price you see.'],
+      ['Why is there a service fee?', 'DriveMate keeps 15% of the car price and 10% of the driver price to run the platform, verify members and provide support. It is already included in the price you see.'],
     ],
   },
   {
@@ -176,7 +176,7 @@ const faqs: { group: string; items: [string, ReactNode][] }[] = [
     group: 'Owners and drivers',
     items: [
       ['How do I list my car?', <>Apply on the <TextLink to="/partner/owner">List your car</TextLink> page. After approval, add your car, a photo and your price in the owner dashboard. Confirm the car has comprehensive insurance and enter its participation fee, or customers cannot book it.</>],
-      ['How much do I earn?', 'Owners get 85% of the car price plus 100% of delivery fees. Drivers get 85% of their daily rate.'],
+      ['How much do I earn?', 'Owners get 85% of the car price plus 100% of delivery fees. Drivers get 90% of their daily rate plus 100% of out-of-town fees.'],
       ['Can I block dates?', 'Yes. Owners can block dates on each car\'s calendar; blocked dates can\'t be booked.'],
     ],
   },
@@ -369,7 +369,7 @@ export function TermsPage({ bare = false }: { bare?: boolean }) {
         <Bullets items={[
           'Owners must list only cars they are allowed to rent out, with true details and a valid registration.',
           'Drivers must hold a valid professional licence and follow traffic laws.',
-          'DriveMate keeps 15% of the car and driver price. Owners keep 100% of delivery fees.',
+          'DriveMate keeps 15% of the car price and 10% of the driver price. Owners keep 100% of delivery fees.',
           'Deposit deductions need a written reason and must match the trip photos.',
         ]} />
       </Section>
@@ -385,7 +385,14 @@ export function TermsPage({ bare = false }: { bare?: boolean }) {
         <p>Reviews must be honest and about the trip. We may remove reviews that are abusive, off-topic or contain personal information.</p>
       </Section>
       <Section title="9. Liability">
-        <p>Damage to a car during a trip is the renter's responsibility and may be deducted from the security deposit. Traffic fines, tolls and parking are the renter's responsibility. Nothing in these terms limits rights you have under Philippine consumer law (Republic Act 7394).</p>
+        <Bullets items={[
+          'Car damage: every car has the owner\'s comprehensive insurance. If the car is damaged during your trip, you pay at most the insurance participation fee shown on the car page, and the insurance pays the rest. This may be taken from your security deposit.',
+          'You pay the full cost of damage if it comes from breaking the rental agreement, for example drunk or reckless driving, letting an unlisted person drive, or illegal use.',
+          'Loss or theft must be reported to DriveMate, the owner and the police right away. The owner\'s insurer handles the claim.',
+          'Traffic fines, tolls and parking during the trip are the renter\'s responsibility.',
+          'DriveMate is a booking platform and does not own the cars. It is not the insurer, but helps members settle damage claims using the trip photos.',
+          'Nothing in these terms limits rights you have under Philippine consumer law (Republic Act 7394).',
+        ]} />
       </Section>
       <Section title="10. Changes and contact">
         <p>We may update these terms; the date at the top shows the latest version. Questions: <TextLink to="/help">Contact & support</TextLink>. These terms are governed by the laws of the Republic of the Philippines.</p>

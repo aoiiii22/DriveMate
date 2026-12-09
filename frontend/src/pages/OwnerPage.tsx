@@ -1,6 +1,9 @@
 import { usePageTitle } from '../lib/usePageTitle';
+import { bookingAnchor, useFocusBooking } from '../lib/useFocusBooking';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
+import { useConfirm } from '../confirm';
+import { AdminBookingReview } from '../components/AdminBookingReview';
 import { OwnerSummary } from '../components/WelcomeSummary';
 import { useTabParam } from '../lib/useTabParam';
 import { EarningsPanel } from '../components/EarningsPanel';
@@ -9,7 +12,7 @@ import { MonthCalendar } from '../components/MonthCalendar';
 import { TripPhotos } from '../components/TripPhotos';
 import { VehiclePhotoManager } from '../components/VehiclePhotoManager';
 import { featureGroups, specLine, withSpecs } from '../features';
-import { chargeLabel, chargesText, depositLabel, peso, shortDate, shortDateTime } from '../format';
+import { chargeLabel, chargesText, depositLabel, peso, shortDate, shortDateTime, statusLabel } from '../format';
 import type {
   CarFeature, DepositChargeKind, FuelType, InspectionStage, InspectionTarget, OwnerBooking, OwnerVehicle, Transmission, VehiclePhoto, VehicleType,
 } from '../types';
@@ -25,18 +28,20 @@ interface Props {
 /** Turo-style host dashboard: bookings to handle, cars and calendars, earnings. */
 export function OwnerPage({ onInspect }: Props) {
   usePageTitle('Owner dashboard');
+  // Bumped after the owner answers or changes a booking, so the summary cards (e.g. "New requests") reload too.
+  const [summaryVersion, setSummaryVersion] = useState(0);
   const [tab, setTab] = useTabParam<Tab>(['bookings', 'cars', 'earnings']);
 
   return (
     <main className="page">
-      <OwnerSummary />
+      <OwnerSummary key={summaryVersion} />
       <div className="filters" role="tablist">
         {([['bookings', 'Bookings'], ['cars', 'My cars'], ['earnings', 'Earnings']] as const).map(([key, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'primary small' : 'ghost small'}
             onClick={() => setTab(key)}>{label}</button>
         ))}
       </div>
-      {tab === 'bookings' && <OwnerBookings onInspect={onInspect} />}
+      {tab === 'bookings' && <OwnerBookings onInspect={onInspect} onChanged={() => setSummaryVersion((v) => v + 1)} />}
       {tab === 'cars' && <OwnerCars />}
       {tab === 'earnings' && <EarningsPanel path="/owner/earnings" showDeductions />}
     </main>
@@ -45,18 +50,56 @@ export function OwnerPage({ onInspect }: Props) {
 
 // ------------------------------- Bookings tab -------------------------------
 
-function OwnerBookings({ onInspect }: Props) {
+function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void }) {
   const [bookings, setBookings] = useState<OwnerBooking[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openPhotos, setOpenPhotos] = useState<number | null>(null);
   const [openChat, setOpenChat] = useState<number | null>(null);
   const [settling, setSettling] = useState<number | null>(null);
   const [cancelling, setCancelling] = useState<number | null>(null);
+  const [reviewing, setReviewing] = useState<number | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const { ask } = useConfirm();
 
   const load = useCallback(() => {
-    api.get<OwnerBooking[]>('/owner/bookings').then(setBookings).catch((e: Error) => setError(e.message));
+    // New requests first: they need an answer within 24 hours.
+    api.get<OwnerBooking[]>('/owner/bookings')
+      .then((list) => setBookings([...list].sort((a, b) => Number(b.status === 'AwaitingApproval') - Number(a.status === 'AwaitingApproval'))))
+      .catch((e: Error) => setError(e.message));
   }, []);
+
+  /** Accept (the customer can then pay) or decline with a reason. Nothing is paid yet, so declining costs nothing. */
+  async function answer(b: OwnerBooking, accept: boolean) {
+    try {
+      if (accept) {
+        setBusy(b.id);
+        await api.post(`/owner/bookings/${b.id}/accept`);
+      } else {
+        const reason = await ask({
+          title: `Decline booking #${b.id}?`,
+          description: `${b.customerName} will see your reason. Nothing was paid yet, so declining costs you nothing.`,
+          inputLabel: 'Reason',
+          placeholder: 'e.g. The car is in the shop that week',
+          required: true,
+          confirmLabel: 'Decline',
+          tone: 'danger',
+        });
+        if (!reason) return;
+        setBusy(b.id);
+        await api.post(`/owner/bookings/${b.id}/decline`, { reason });
+      }
+      setReviewing(null);
+      reload();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
   useEffect(load, [load]);
+  /** After an action: reload the list and the summary cards above it. */
+  const reload = () => { load(); onChanged(); };
+  const focusId = useFocusBooking(() => !!bookings);
 
   if (error) return <p className="error">{error}</p>;
   if (!bookings) return <p className="muted">Loading…</p>;
@@ -65,8 +108,8 @@ function OwnerBookings({ onInspect }: Props) {
   return (
     <div className="booking-list">
       {bookings.map((b) => (
-        <article key={b.id} className="card">
-          <h3>{b.vehicleName} <span className={`status status-${b.status.toLowerCase()}`}>{b.status}</span></h3>
+        <article key={b.id} id={bookingAnchor(b.id)} className={`card ${b.id === focusId ? 'is-focused' : ''}`}>
+          <h3>{b.vehicleName} <span className={`status status-${b.status.toLowerCase()}`}>{statusLabel(b.status)}</span></h3>
           <p className="muted">#{b.id} · {b.vehiclePlate} · {b.withDriver ? `With driver ${b.driverName}` : 'Self-drive'}</p>
           <p>{shortDateTime(b.startDate)} → {shortDateTime(b.endDate)}</p>
           <p className="muted">{b.pickupLocation} → {b.destination}</p>
@@ -85,6 +128,10 @@ function OwnerBookings({ onInspect }: Props) {
               Deposit {peso(b.securityDeposit)}: {depositLabel[b.depositStatus]}
               {b.depositDeduction > 0 && ` · you kept ${peso(b.depositDeduction)} (${[chargesText(b.depositCharges), b.depositNote].filter(Boolean).join('. ')})`}
             </p>
+          )}
+          {b.status === 'AwaitingApproval' && (
+            <p className="notice">New request: accept or decline{b.respondBy ? <> by <strong>{shortDateTime(b.respondBy)}</strong></> : ' within 24 hours'}.
+              The customer pays only after you accept. If you don&apos;t answer in time, the request is cancelled.</p>
           )}
           {b.cashToCollect > 0 && (
             <p className="notice">Cash on pick-up: collect <strong>{peso(b.cashToCollect)}</strong> at hand-over (rental{b.securityDeposit > 0 ? ` + ${peso(b.securityDeposit)} deposit` : ''}; DriveMate's fee was already paid online{b.withDriver ? '. Pass the driver their share' : ''}). Tap Hand over only once you have it.</p>
@@ -105,8 +152,14 @@ function OwnerBookings({ onInspect }: Props) {
             <p className="muted small-text">Settle the deposit by <strong>{shortDateTime(b.settleBy)}</strong>. After that it is refunded to the customer automatically{b.lateReturnFee > 0 ? ' (minus the late return charge)' : ''}.</p>
           )}
           <div className="actions">
-            {b.canCheckIn && <button className="primary small" onClick={() => void onInspect(b, 'PickUp').then((ok) => { if (ok) load(); })}>Hand over (start trip)</button>}
-            {b.canReturn && <button className="primary small" onClick={() => void onInspect(b, 'Return').then((ok) => { if (ok) load(); })}>Car is back (end trip)</button>}
+            {b.status === 'AwaitingApproval' && (
+              <button className={reviewing === b.id ? 'ghost small' : 'primary small'} aria-expanded={reviewing === b.id}
+                onClick={() => setReviewing(reviewing === b.id ? null : b.id)}>
+                {reviewing === b.id ? 'Close' : 'Review request'}
+              </button>
+            )}
+            {b.canCheckIn && <button className="primary small" onClick={() => void onInspect(b, 'PickUp').then((ok) => { if (ok) reload(); })}>Hand over (start trip)</button>}
+            {b.canReturn && <button className="primary small" onClick={() => void onInspect(b, 'Return').then((ok) => { if (ok) reload(); })}>Car is back (end trip)</button>}
             {b.canSettleDeposit && <button className="primary small" onClick={() => setSettling(settling === b.id ? null : b.id)}>Settle deposit</button>}
             {b.inspectionCount > 0 && (
               <button className="ghost small" onClick={() => setOpenPhotos(openPhotos === b.id ? null : b.id)}>
@@ -122,8 +175,12 @@ function OwnerBookings({ onInspect }: Props) {
               {openChat === b.id ? 'Hide messages' : <><MessageSquare className="ico" aria-hidden="true" /> Messages</>}
             </button>
           </div>
-          {cancelling === b.id && <OwnerCancel bookingId={b.id} penalty={b.cancelPenalty} onDone={() => { setCancelling(null); load(); }} />}
-          {settling === b.id && <SettleDeposit booking={b} onDone={() => { setSettling(null); load(); }} />}
+          {reviewing === b.id && b.status === 'AwaitingApproval' && (
+            <AdminBookingReview bookingId={b.id} reviewPath={`/owner/bookings/${b.id}/review`} busy={busy === b.id}
+              onAccept={() => void answer(b, true)} onTurnDown={() => void answer(b, false)} turnDownLabel="Decline" />
+          )}
+          {cancelling === b.id && <OwnerCancel bookingId={b.id} penalty={b.cancelPenalty} onDone={() => { setCancelling(null); reload(); }} />}
+          {settling === b.id && <SettleDeposit booking={b} onDone={() => { setSettling(null); reload(); }} />}
           {openPhotos === b.id && <TripPhotos bookingId={b.id} />}
           {openChat === b.id && <MessageThread path={`/bookings/${b.id}/messages`} />}
         </article>
@@ -207,7 +264,8 @@ function SettleDeposit({ booking, onDone }: { booking: OwnerBooking; onDone: () 
 
   return (
     <form className="settle" onSubmit={submit}>
-      <p className="hint">Check the car first. Add a charge only for something that happened on this trip.</p>
+      <p className="hint">Check the car first. Add a charge only for something that happened on this trip.
+        Damage can be at most the car&apos;s insurance participation fee; claim the rest from your insurance.</p>
       {charges.map((c, i) => (
         <div className="charge-row" key={i}>
           <label>Charge

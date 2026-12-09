@@ -1,6 +1,6 @@
 import { usePageTitle } from '../lib/usePageTitle';
 import { Link } from 'react-router';
-import { useAuth } from '../auth';
+import { hasRole, useAuth } from '../auth';
 import { InstallCard } from '../components/InstallCard';
 import { Briefcase, ChevronRight, Handshake, Headset, Heart, IdCard, LayoutDashboard, LifeBuoy, type LucideIcon, ShieldCheck, UserRoundCheck, Wrench } from 'lucide-react';
 
@@ -21,8 +21,9 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   }
   links.push({ to: '/support', icon: Headset, label: 'Chat with DriveMate', hint: 'Ask our support team' });
   links.push({ to: '/help', icon: LifeBuoy, label: 'Help & support', hint: 'FAQ, contact, safety, policies' });
-  if (user.role === 'Owner') links.unshift({ to: '/owner', icon: LayoutDashboard, label: 'Owner dashboard', hint: 'Cars, calendar, earnings' });
-  if (user.role === 'Driver') links.unshift({ to: '/driver', icon: LayoutDashboard, label: 'Driver dashboard', hint: 'Trips and earnings' });
+  // Checks every role, so an Owner who is also a Driver sees both dashboards.
+  if (hasRole(user, 'Driver')) links.unshift({ to: '/driver', icon: LayoutDashboard, label: 'Driver dashboard', hint: 'Trips and earnings' });
+  if (hasRole(user, 'Owner')) links.unshift({ to: '/owner', icon: LayoutDashboard, label: 'Owner dashboard', hint: 'Cars, calendar, earnings' });
   if (user.role === 'Admin' || user.role === 'SuperAdmin') links.unshift({ to: '/admin', icon: Wrench, label: 'Admin', hint: 'Verifications, partners, bookings' });
   if (user.role === 'SuperAdmin') links.unshift({ to: '/superadmin', icon: ShieldCheck, label: 'Super admin', hint: 'All accounts, roles, activity log' });
 

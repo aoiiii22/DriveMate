@@ -11,7 +11,8 @@ namespace DriveMate.Server.Controllers;
 
 // ============================== Messages ==============================
 
-public record MessageDto(int Id, string SenderName, string SenderRole, bool Mine, string Body, DateTime CreatedAt);
+/// <summary>Seen: my message has been read by someone else in the chat.</summary>
+public record MessageDto(int Id, string SenderName, string SenderRole, bool Mine, string Body, DateTime CreatedAt, bool Seen = false);
 
 public class SendMessageRequest
 {
@@ -23,7 +24,7 @@ public class SendMessageRequest
 [ApiController]
 [Authorize]
 [Route("api/bookings/{bookingId:int}/messages")]
-public class MessagesController(AppDbContext db, Notifier notifier) : ControllerBase
+public class MessagesController(AppDbContext db, INotifier notifier) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -33,15 +34,22 @@ public class MessagesController(AppDbContext db, Notifier notifier) : Controller
         var uid = UserId;
         if (!await db.Bookings.InvolvingUser(uid).AnyAsync(b => b.Id == bookingId)) return NotFound();
 
-        return await db.Messages.AsNoTracking()
+        // Opening the chat marks it read (unless a super admin is only "viewing as" this person).
+        if (User.FindFirstValue(TokenService.ImpersonatorIdClaim) is null)
+            await ChatReadMarks.MarkReadAsync(db, bookingId, uid);
+        var othersReadAt = await db.ChatReads.Where(r => r.BookingId == bookingId && r.UserId != uid)
+            .MaxAsync(r => (DateTime?)r.LastReadAt);
+
+        var messages = await db.Messages.AsNoTracking()
             .Where(m => m.BookingId == bookingId)
             .OrderBy(m => m.CreatedAt)
             .Select(m => new MessageDto(m.Id, m.Sender!.FullName,
                 // Label each sender by their part in THIS booking, not their account role.
                 m.SenderId == m.Booking!.CustomerId ? "Customer"
                     : m.SenderId == m.Booking.Vehicle!.OwnerId ? "Owner" : "Driver",
-                m.SenderId == uid, m.Body, m.CreatedAt))
+                m.SenderId == uid, m.Body, m.CreatedAt, false))
             .ToListAsync();
+        return messages.Select(m => m with { Seen = m.Mine && othersReadAt >= m.CreatedAt }).ToList();
     }
 
     [HttpPost]
@@ -59,7 +67,7 @@ public class MessagesController(AppDbContext db, Notifier notifier) : Controller
         db.Messages.Add(message);
         var name = User.FindFirstValue(ClaimTypes.Name) ?? "Someone";
         var preview = body.Length > 80 ? body[..80] + "…" : body;
-        notifier.BookingParties(parties, uid, $"Message from {name}", $"#{bookingId}: {preview}");
+        notifier.BookingParties(parties, uid, $"Message from {name}", $"#{bookingId}: {preview}", page: "chat"); // opens the chat box
         await db.SaveChangesAsync();
 
         var role = uid == parties.CustomerId ? "Customer" : uid == parties.OwnerId ? "Owner" : "Driver";

@@ -4,10 +4,11 @@ import { Link, useNavigate } from 'react-router';
 import { api, queryString } from '../api';
 import { useAuth } from '../auth';
 import { AdminSummary } from '../components/WelcomeSummary';
-import { peso, shortDate } from '../format';
+import { peso, shortDate, statusLabel } from '../format';
 import { useToast } from '../toast';
 import { useConfirm } from '../confirm';
-import type { AuditEntry, AuthResponse, UserDetail, UserListItem } from '../types';
+import type { AuditEntry, AuthResponse, User, UserDetail, UserListItem } from '../types';
+import { badgeRoles, roleLabel } from '../components/shell/nav';
 import { BadgeCheck, BadgeX, CircleX, Eye, Handshake, KeyRound, Lock, LockOpen, MessagesSquare, ScrollText, SearchX, Star, Ticket, UserCog, UserRoundSearch, Users, type LucideIcon } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 
@@ -31,6 +32,27 @@ export function SuperAdminPage() {
 }
 
 // ------------------------------- Users -------------------------------
+
+/** The choices in the "Change role" dropdown. "OwnerDriver" gives both the Owner and the Driver role. */
+const choiceLabel: Record<string, string> = {
+  Customer: 'Customer', Owner: 'Owner', Driver: 'Driver', OwnerDriver: 'Owner + Driver', Admin: 'Admin',
+};
+
+/** Which dropdown choice matches the account now (an Owner who is also a Driver is "OwnerDriver"). */
+function roleChoice(u: UserDetail): string {
+  return u.roles.includes('Owner') && u.roles.includes('Driver') ? 'OwnerDriver' : u.role;
+}
+
+/** The account's work roles as badges, e.g. "Owner" "Driver" for someone who is both. */
+function RoleBadges({ role, roles }: { role: User['role']; roles: User['role'][] }) {
+  return (
+    <span className="role-badges">
+      {badgeRoles(role, roles).map((r) => (
+        <span key={r} className={`role-badge role-${r.toLowerCase()}`}>{roleLabel[r]}</span>
+      ))}
+    </span>
+  );
+}
 
 function UsersTab() {
   const [search, setSearch] = useState('');
@@ -74,7 +96,7 @@ function UsersTab() {
                 <strong>{u.fullName}</strong> {u.isLocked && <span className="status status-cancelled">Locked</span>}
                 <br /><span className="muted small-text">{u.email}</span>
               </span>
-              <span className={`role-badge role-${u.role.toLowerCase()}`}>{u.role}</span>
+              <RoleBadges role={u.role} roles={u.roles} />
             </button>
           ))}
         </div>
@@ -103,7 +125,7 @@ function UserPanel({ userId, onChanged }: { userId: string; onChanged: () => voi
 
   const load = useCallback(() => {
     api.get<UserDetail>(`/superadmin/users/${userId}`)
-      .then((d) => { setU(d); setRole(d.role); })
+      .then((d) => { setU(d); setRole(roleChoice(d)); })
       .catch((e: Error) => setError(e.message));
   }, [userId]);
   useEffect(load, [load]);
@@ -127,17 +149,20 @@ function UserPanel({ userId, onChanged }: { userId: string; onChanged: () => voi
   if (error && !u) return <p className="error">{error}</p>;
   if (!u) return <p className="muted">Loading…</p>;
 
+  const current = roleChoice(u);
   const changeRole = async () => {
-    const carsHidden = u.role === 'Owner' && role !== 'Owner' && u.vehicles.length > 0;
+    const keepsOwner = role === 'Owner' || role === 'OwnerDriver';
+    const carsHidden = u.roles.includes('Owner') && !keepsOwner && u.vehicles.length > 0;
+    const label = choiceLabel[role] ?? role;
     const ok = await confirm({
-      title: `Make ${u.fullName} ${role === 'Admin' || role === 'Owner' ? 'an' : 'a'} ${role}?`,
-      description: `Their role changes from ${u.role} to ${role} right away.`
+      title: `Make ${u.fullName} ${/^[AOE]/.test(label) ? 'an' : 'a'} ${label}?`,
+      description: `Their role changes from ${choiceLabel[current]} to ${label} right away.`
         + (carsHidden ? `\nTheir ${u.vehicles.length} car(s) will be hidden from search.` : ''),
       confirmLabel: 'Change role',
       tone: carsHidden || role === 'Admin' || u.role === 'Admin' ? 'danger' : 'normal',
     });
     if (!ok) return;
-    act(() => api.put(`/superadmin/users/${u.id}/role`, { role }), `${u.fullName} is now ${role}`);
+    act(() => api.put(`/superadmin/users/${u.id}/role`, { role }), `${u.fullName} is now ${label}`);
   };
   const lock = async () => {
     const reason = await ask({
@@ -175,7 +200,7 @@ function UserPanel({ userId, onChanged }: { userId: string; onChanged: () => voi
     try {
       startViewAs(await api.post<AuthResponse>(`/superadmin/users/${u.id}/view-as`));
       toast(`Now viewing as ${u.fullName}`, 'info');
-      navigate(u.role === 'Owner' ? '/owner' : u.role === 'Driver' ? '/driver' : u.role === 'Admin' ? '/admin' : '/trips');
+      navigate(u.role === 'Owner' ? '/owner' : u.role === 'Driver' ? '/driver' : u.role === 'Admin' ? '/admin' : '/dashboard');
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -190,7 +215,7 @@ function UserPanel({ userId, onChanged }: { userId: string; onChanged: () => voi
           <h2 className="page-title">{u.fullName}</h2>
           <p className="muted">{u.email} · {u.phoneNumber ?? 'no phone'}</p>
           <p className="small-text">
-            <span className={`role-badge role-${u.role.toLowerCase()}`}>{u.role}</span>
+            <RoleBadges role={u.role} roles={u.roles as User['role'][]} />
             {u.isLocked && <span className="status status-cancelled"> Locked</span>}
             <span className="muted"> · joined {shortDate(u.createdAt)} · ID {u.verification ?? 'not verified'}</span>
           </p>
@@ -213,10 +238,10 @@ function UserPanel({ userId, onChanged }: { userId: string; onChanged: () => voi
           <div className="promo">
             <label>Role
               <select value={role} onChange={(e) => setRole(e.target.value)}>
-                <option>Customer</option><option>Owner</option><option>Driver</option><option>Admin</option>
+                {Object.entries(choiceLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
-            <button className="ghost small" disabled={busy || role === u.role} onClick={changeRole}>Change role</button>
+            <button className="ghost small" disabled={busy || role === current} onClick={changeRole}>Change role</button>
           </div>
           <div className="actions">
             <button className="primary small" disabled={busy || u.isLocked} onClick={viewAs}><Eye className="ico" aria-hidden="true" /> View as user</button>
@@ -251,7 +276,7 @@ function UserPanel({ userId, onChanged }: { userId: string; onChanged: () => voi
           <tbody>
             {u.bookings.map((b) => (
               <tr key={b.id}><td>{b.id}</td><td>{b.vehicleName}</td><td className="small-text">{shortDate(b.startDate)} – {shortDate(b.endDate)}</td>
-                <td><span className={`status status-${b.status.toLowerCase()}`}>{b.status}</span></td><td className="num">{peso(b.totalPrice)}</td></tr>
+                <td><span className={`status status-${b.status.toLowerCase()}`}>{statusLabel(b.status)}</span></td><td className="num">{peso(b.totalPrice)}</td></tr>
             ))}
           </tbody>
         </table>

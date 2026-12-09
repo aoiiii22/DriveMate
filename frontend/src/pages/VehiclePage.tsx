@@ -211,8 +211,9 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
         acceptAgreement, acceptTerms, handover,
       });
       onBooked();
-      toast('Booked! Now choose how to pay.');
-      navigate(`/pay/${booking.id}`);
+      // The car's owner accepts or declines every request first; the customer is notified to pay once they accept.
+      toast(`Request #${booking.id} sent! The owner has 24 hours to accept, then you can pay.`);
+      navigate('/trips');
     } catch (err) {
       setError((err as Error).message);
     } finally {

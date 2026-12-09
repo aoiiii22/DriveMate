@@ -32,7 +32,7 @@ function Group({ title, note, children }: { title: string; note?: ReactNode; chi
 
 /**
  * The venture deck's KPIs from real data (GET /api/admin/kpis): users, cars, bookings, revenue and the
- * 15% commission, satisfaction (CSAT, NPS), repeat customers, conversion and average booking value.
+ * commission (15% of car cost, 10% of driver cost), satisfaction (CSAT, NPS), repeat customers, conversion and average booking value.
  */
 export function KpiDashboard() {
   const [k, setK] = useState<Kpis | null>(null);
@@ -44,7 +44,10 @@ export function KpiDashboard() {
   if (error) return <p className="error" role="alert">{error}</p>;
   if (!k) return <p className="muted">Loading…</p>;
   const m = k.money;
+  /** Part of what renters paid, as a percentage ("—" before the first completed trip). */
+  const share = (amount: number) => pct(m.grossBookingValue > 0 ? amount / m.grossBookingValue : null);
   const rate = `${Math.round(k.commissionRate * 100)}%`;
+  const driverRate = `${Math.round(k.driverCommissionRate * 100)}%`;
 
   return (
     <div className="kpi-dashboard">
@@ -63,15 +66,20 @@ export function KpiDashboard() {
           &quot;Bookings started → paid&quot; is the part we can measure today.
         </p>
 
-        <Group title="Revenue (completed trips)" note={<>DriveMate&apos;s commission is <strong>{rate}</strong> of the car and driver cost of each completed booking (owners and drivers keep the rest).</>}>
+        <Group title="Revenue (completed trips)" note={<>DriveMate&apos;s commission is <strong>{rate}</strong> of the car cost and <strong>{driverRate}</strong> of the driver cost of each completed booking (owners and drivers keep the rest).</>}>
           <Tile label="Gross booking value" value={peso(m.grossBookingValue)} hint="What renters paid for completed trips" />
-          <Tile label={`${rate} commission earned`} value={peso(m.commission)} hint={`${peso(m.upcomingCommission)} more from paid upcoming trips`} />
-          <Tile label="Protection plan fees" value={peso(m.protectionFees)} hint="Standard and Premium plans, kept by DriveMate" />
+          <Tile label="Commission earned" value={peso(m.commission)} hint={`${peso(m.upcomingCommission)} more from paid upcoming trips`} />
           <Tile label="Promo codes paid by DriveMate" value={`− ${peso(m.promoCost)}`} hint="Discounts don't lower owner or driver pay" />
-          <Tile label="DriveMate net revenue" value={peso(m.driveMateNet)} hint="Commission + protection fees − promos" />
+          <Tile label="DriveMate net revenue" value={peso(m.driveMateNet)} hint={m.protectionFees > 0 ? `Commission + ${peso(m.protectionFees)} old protection fees − promos` : 'Commission − promo codes'} />
         </Group>
 
-        <Group title="Average booking value" note="Paid bookings that weren't cancelled, including protection and fees.">
+        <Group title="Where the money went" note={<>How the {peso(m.grossBookingValue)} renters paid for completed trips was split. The three add up to the total.</>}>
+          <Tile label="Car owners" value={peso(m.ownerPayouts)} hint={`${share(m.ownerPayouts)} of the total`} />
+          <Tile label="Drivers" value={peso(m.driverPayouts)} hint={`${share(m.driverPayouts)} of the total`} />
+          <Tile label="DriveMate" value={peso(m.driveMateNet)} hint={`${share(m.driveMateNet)} of the total`} />
+        </Group>
+
+        <Group title="Average booking value" note="Paid bookings that weren't cancelled, including fees.">
           <Tile label="Car only (self-drive)" value={k.averageCarOnly === null ? '—' : peso(k.averageCarOnly)} hint={count(k.carOnlyCount, 'booking')} />
           <Tile label="Car with driver" value={k.averageWithDriver === null ? '—' : peso(k.averageWithDriver)} hint={count(k.withDriverCount, 'booking')} />
         </Group>
@@ -91,7 +99,7 @@ export function KpiDashboard() {
         <p className="hint">Completed trips by the month they ended.</p>
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Month</th><th className="num">Completed trips</th><th className="num">Gross booking value</th><th className="num">{rate} commission</th></tr></thead>
+            <thead><tr><th>Month</th><th className="num">Completed trips</th><th className="num">Gross booking value</th><th className="num">Commission</th></tr></thead>
             <tbody>
               {k.months.map((row) => (
                 <tr key={row.month}>

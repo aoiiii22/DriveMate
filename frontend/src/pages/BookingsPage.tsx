@@ -1,4 +1,5 @@
 import { usePageTitle } from '../lib/usePageTitle';
+import { bookingAnchor, useFocusBooking } from '../lib/useFocusBooking';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { CustomerSummary } from '../components/WelcomeSummary';
@@ -8,7 +9,7 @@ import { ScaleInput } from '../components/ScaleInput';
 import { StarInput } from '../components/StarInput';
 import { TripPhotos } from '../components/TripPhotos';
 import { ReceiptCard } from '../components/ReceiptCard';
-import { chargesText, depositText, paymentLabel, peso, shortDateTime } from '../format';
+import { chargesText, depositText, paymentLabel, peso, shortDateTime, statusLabel } from '../format';
 import { useToast } from '../toast';
 import { useConfirm } from '../confirm';
 import type { Booking } from '../types';
@@ -49,6 +50,16 @@ export function BookingsPage() {
     api.get<Booking[]>('/bookings/mine').then(setBookings).catch((e: Error) => setError(e.message));
   }, []);
   useEffect(load, [load]);
+
+  // Opened from a notification (?booking=12): show the tab that has it, then scroll to it.
+  const focusId = useFocusBooking((id) => bookings?.some((b) => b.id === id && tabOf(b) === tab) ?? false);
+  const target = bookings?.find((b) => b.id === focusId);
+  // Switch once per link, so the tabs still work normally afterwards.
+  const [switchedFor, setSwitchedFor] = useState<number | null>(null);
+  if (target && switchedFor !== target.id) {
+    setSwitchedFor(target.id);
+    setTab(tabOf(target));
+  }
 
   const toggle = (id: number, kind: NonNullable<Panel>['kind']) =>
     setPanel(panel?.id === id && panel.kind === kind ? null : { id, kind });
@@ -145,16 +156,19 @@ export function BookingsPage() {
 
       <div className="booking-list">
         {shown.map((b) => (
-          <article key={b.id} className="card booking-item">
+          <article key={b.id} id={bookingAnchor(b.id)} className={`card booking-item ${b.id === focusId ? 'is-focused' : ''}`}>
             <img src={b.vehicleImageUrl} alt="" />
             <div>
-              <h3>{b.vehicleName} <span className={`status status-${b.status.toLowerCase()}`}>{b.status}</span>
+              <h3>{b.vehicleName} <span className={`status status-${b.status.toLowerCase()}`}>{statusLabel(b.status)}</span>
                 {b.reviewStars && <span className="stars-small"> <Stars value={b.reviewStars} /></span>}</h3>
               <p className="muted">
                 #{b.id} · {b.vehiclePlate} · {b.withDriver ? `With driver ${b.driverName}` : 'Self-drive'}
-                {b.withDriver && b.status !== 'Cancelled' && (b.driverAccepted ? ' · driver confirmed' : ' · waiting for driver to confirm')}
+                {b.withDriver && b.status !== 'Cancelled' && b.status !== 'AwaitingApproval' && (b.driverAccepted ? ' · driver confirmed' : ' · waiting for driver to confirm')}
               </p>
               {b.cancellationReason && <p className="notice">{b.cancellationReason}</p>}
+              {b.status === 'AwaitingApproval' && (
+                <p className="notice">Waiting for the car owner to accept (they have 24 hours). We&apos;ll notify you to pay once they do. Nothing is charged yet.</p>
+              )}
               <p>{shortDateTime(b.startDate)} → {shortDateTime(b.endDate)}</p>
               <p className="muted">
                 {b.handover === 'Delivery' ? <><Truck className="ico" aria-hidden="true" /> Delivered to </> : b.handover === 'Airport' ? <><Plane className="ico" aria-hidden="true" /> </> : null}{b.pickupLocation} → {b.destination}

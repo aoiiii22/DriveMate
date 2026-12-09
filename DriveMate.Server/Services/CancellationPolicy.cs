@@ -12,7 +12,7 @@ public record CancellationSplit(decimal Kept, decimal OwnerPayout, decimal Drive
 /// - 48 hours or more before pick-up: free, everything is refunded except the payment company's fee
 ///   (2.5% of the rental paid online), which DriveMate can't get back. The deposit handling fee isn't refunded either.
 /// - Later than that: 50% of the rental (car + driver) is kept and split like a normal trip
-///   (85% to the owner/driver, 15% to DriveMate). Delivery and out-of-town fees are refunded (nothing was delivered or driven).
+///   (85% to the owner and 90% to the driver; DriveMate keeps the rest). Delivery and out-of-town fees are refunded (nothing was delivered or driven).
 ///   Cash bookings only paid DriveMate's booking fee online, so that fee is kept instead.
 /// The security deposit is always refunded.
 /// </summary>
@@ -91,7 +91,7 @@ public static class CancellationPolicy
         var car = Math.Round(carCost * LateShare, 2);
         var driver = Math.Round(driverCost * LateShare, 2);
         var owner = PricingService.Payout(car);
-        var driverPay = PricingService.Payout(driver);
+        var driverPay = PricingService.DriverPayout(driver);
         return new CancellationSplit(car + driver, owner, driverPay, car + driver - owner - driverPay, Late: true);
     }
 

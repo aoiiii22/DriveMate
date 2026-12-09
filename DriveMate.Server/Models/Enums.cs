@@ -10,10 +10,17 @@ public enum Transmission { Automatic, Manual }
 
 public enum FuelType { Gasoline, Diesel, Hybrid, Electric }
 
-public enum BookingStatus { Pending, Confirmed, Ongoing, Completed, Cancelled }
+/// <summary>
+/// Booking life: AwaitingApproval (the car's owner accepts or declines the request) → Pending (accepted, waiting for payment)
+/// → Confirmed → Ongoing → Completed, or Cancelled. Saved as text, but new values still go at the end.
+/// </summary>
+public enum BookingStatus { Pending, Confirmed, Ongoing, Completed, Cancelled, AwaitingApproval }
 
 /// <summary>New methods go at the end: the database stores the number, so the order must not change.</summary>
 public enum PaymentMethod { GCash, Card, CashOnPickup, Maya, BankTransfer }
+
+/// <summary>How DriveMate sent a payout to an owner or driver.</summary>
+public enum PayoutMethod { GCash, BankTransfer, Cash, Other }
 
 /// <summary>What part of the deposit was kept for at return.</summary>
 public enum DepositChargeKind { Fuel, LateReturn, Cleaning, TollsParking, Damage, Other }

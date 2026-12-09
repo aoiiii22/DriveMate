@@ -77,7 +77,7 @@ public class MoneyRulesTests(DriveMateFactory factory) : IClassFixture<DriveMate
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await BookingTimers.ExpireUnpaidAsync(db, scope.ServiceProvider.GetRequiredService<Notifier>(), DateTime.UtcNow);
+            await BookingTimers.ExpireUnpaidAsync(db, scope.ServiceProvider.GetRequiredService<INotifier>(), DateTime.UtcNow);
         }
 
         var expired = await Load(old);
@@ -136,6 +136,32 @@ public class MoneyRulesTests(DriveMateFactory factory) : IClassFixture<DriveMate
         // It shows in the owner's earnings and the admin's profit.
         var earnings = await (await factory.As(Users.Owner)).GetFromJsonAsync<JsonElement>("/api/owner/earnings");
         Assert.True(earnings.GetProperty("earned").GetDecimal() >= 1700m);
+    }
+
+    // ---------- Shares: owners keep 85% of the car cost, drivers keep 90% of the driver cost ----------
+
+    [Fact]
+    public void Drivers_keep_90_percent_and_owners_keep_85_percent()
+    {
+        // 1 day: car ₱2,500 + driver ₱500.
+        var start = new DateTime(2027, 1, 10, 8, 0, 0);
+        var q = PricingService.Quote(2500m, 500m, start, start.AddDays(1));
+        Assert.Equal(2125m, q.OwnerPayout);   // 85% of 2,500
+        Assert.Equal(450m, q.DriverPayout);   // 90% of 500
+        Assert.Equal(425m, q.PlatformFee);    // 375 + 50
+    }
+
+    [Fact]
+    public void A_late_cancel_pays_the_driver_90_percent_of_their_kept_half()
+    {
+        var now = new DateTime(2027, 1, 10, 8, 0, 0);
+        // Car ₱4,000 + driver ₱1,000, cancelled 20 hours before: half of each is kept.
+        var split = CancellationPolicy.Split(BookingStatus.Confirmed, PaymentMethod.GCash, now.AddHours(20),
+            4000m, 1000m, 650m, 5000m, now)!;
+        Assert.Equal(2500m, split.Kept);
+        Assert.Equal(1700m, split.OwnerPayout);   // 85% of 2,000
+        Assert.Equal(450m, split.DriverPayout);   // 90% of 500
+        Assert.Equal(350m, split.PlatformFee);    // 300 + 50
     }
 
     [Fact]
