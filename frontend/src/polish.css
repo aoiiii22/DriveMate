@@ -922,7 +922,7 @@ label.compare-toggle input { margin: 0; flex: none; }
 
 /* Search filters: the dropdowns share one even row, the on/off chips sit in a row below.
    Both use the same height and pill shape so the bar reads as one tidy block. */
-.search-filters { flex-direction: column; align-items: stretch; gap: 10px; }
+.search-filters { flex-direction: column; align-items: stretch; gap: 10px; margin-top: 14px; }
 .filter-selects { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .filter-selects select, .filter-chips .chip { height: 40px; border-radius: var(--dm-radius-pill); }
