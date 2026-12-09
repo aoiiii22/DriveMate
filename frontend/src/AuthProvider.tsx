@@ -23,6 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback((res: AuthResponse) => {
     tokenStore.set(res.token);
     setUser(res.user);
+    return res.user;
   }, []);
 
   const value = useMemo<AuthState>(() => ({

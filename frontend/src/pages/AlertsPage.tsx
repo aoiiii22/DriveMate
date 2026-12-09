@@ -6,6 +6,7 @@ import { shortDateTime } from '../format';
 import type { AppNotification } from '../types';
 import { Bell } from 'lucide-react';
 import { pageToPath } from '../components/shell/nav';
+import { chatKeyFor, openChat } from '../components/chat/openChat';
 
 
 /** Full-page notifications list (the phone version of the bell dropdown). */
@@ -20,7 +21,9 @@ export function AlertsPage() {
 
   async function open(n: AppNotification) {
     if (!n.isRead) await api.post(`/notifications/${n.id}/read`).catch(() => {});
-    navigate(pageToPath(n.page));
+    const chat = chatKeyFor(n.page, n.bookingId);
+    if (chat) openChat(chat);
+    else navigate(pageToPath(n.page, n.bookingId));
   }
 
   async function readAll() {

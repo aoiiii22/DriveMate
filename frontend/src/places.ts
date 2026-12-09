@@ -47,11 +47,17 @@ export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').to
 
 const searchText = new Map(places.map((p) => [p.id, fold(`${p.name} ${p.province} ${p.region}`)]));
 
-/** Places whose name, province or region contains every typed word (in any order). Empty query = all. */
+/**
+ * Trips may only go to places in Luzon (the server checks this too, in BookingService.Create).
+ * Visayas and Mindanao places stay in the file so older bookings still show their names.
+ */
+export const destinationPlaces = places.filter((p) => p.islandGroup === 'Luzon');
+
+/** Destinations whose name, province or region contains every typed word (in any order). Empty query = all. */
 export function searchPlaces(query: string): Place[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return places;
-  return places.filter((p) => {
+  if (words.length === 0) return destinationPlaces;
+  return destinationPlaces.filter((p) => {
     const text = searchText.get(p.id)!;
     return words.every((w) => text.includes(w));
   });

@@ -1,4 +1,5 @@
 import { usePageTitle } from '../lib/usePageTitle';
+import { bookingAnchor, useFocusBooking } from '../lib/useFocusBooking';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { useConfirm } from '../confirm';
@@ -7,7 +8,7 @@ import { useTabParam } from '../lib/useTabParam';
 import { EarningsPanel } from '../components/EarningsPanel';
 import { MessageThread } from '../components/MessageThread';
 import { TripPhotos } from '../components/TripPhotos';
-import { peso, shortDateTime } from '../format';
+import { peso, shortDateTime, statusLabel } from '../format';
 import type { DriverProfile, DriverTrip, InspectionStage, InspectionTarget } from '../types';
 import { MessageSquare, Star, User } from 'lucide-react';
 
@@ -38,6 +39,7 @@ export function DriverPage({ onInspect }: Props) {
       .catch((e: Error) => setError(e.message));
     loadTrips();
   }, [loadTrips]);
+  const focusId = useFocusBooking(() => !!trips && tab === 'trips');
 
   async function saveProfile(isAvailable: boolean, pricePerDay: number) {
     setError(null);
@@ -118,9 +120,9 @@ export function DriverPage({ onInspect }: Props) {
         <div className="booking-list">
           {trips?.length === 0 && <p className="card empty">No trips yet. Switch on "Accepting trips" so customers can book you.</p>}
           {[...waiting, ...others].map((t) => (
-            <article key={t.id} className={`card ${t.canRespond ? 'highlight' : ''}`}>
+            <article key={t.id} id={bookingAnchor(t.id)} className={`card ${t.canRespond ? 'highlight' : ''} ${t.id === focusId ? 'is-focused' : ''}`}>
               <h3>
-                {t.vehicleName} <span className={`status status-${t.status.toLowerCase()}`}>{t.status}</span>
+                {t.vehicleName} <span className={`status status-${t.status.toLowerCase()}`}>{statusLabel(t.status)}</span>
                 {t.canRespond && <>{' '}<span className="status status-pending">Needs your answer</span></>}
               </h3>
               <p>{shortDateTime(t.startDate)} → {shortDateTime(t.endDate)}</p>

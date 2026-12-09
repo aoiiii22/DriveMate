@@ -161,6 +161,7 @@ input[aria-invalid='true'] { border-color: var(--dm-danger); background: #FFFBFA
 .status-confirmed { background: #DBEAFE; color: #1E40AF; }
 .status-ongoing { background: #EDE9FE; color: var(--dm-accent); }
 .status-pending { background: #FEF3C7; color: #92400E; }
+.status-awaitingapproval { background: #FFEDD5; color: #9A3412; }
 .status-completed { background: #D1FAE5; color: #065F46; }
 .role-badge { border-radius: 6px; }
 .role-superadmin { background: var(--dm-accent); color: var(--dm-white); }
@@ -808,6 +809,28 @@ label.compare-toggle input { margin: 0; flex: none; }
 .admin-booking { padding: 12px 14px; border: 1px solid var(--dm-border); border-radius: 12px; }
 .admin-booking p { margin: 4px 0; }
 .admin-booking-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+/* Admin bookings: one quiet card per booking; requests waiting for approval get a thin orange edge. */
+.admin-booking { padding: 14px 16px; transition: border-color .15s; }
+.admin-booking.is-waiting { border-left: 3px solid #F59E0B; }
+.admin-booking-top { align-items: flex-start; }
+.admin-booking-top p { margin: 2px 0 0; }
+.admin-booking-side { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.approval { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--dm-border); display: flex; flex-direction: column; gap: 12px; }
+.approval .actions { margin: 0; }
+.review-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }
+.review-check { display: flex; align-items: flex-start; gap: 8px; line-height: 1.4; }
+.review-check .ico { flex-shrink: 0; margin-top: 2px; }
+.review-check.is-ok .ico { color: #16A34A; }
+.review-check.is-warning .ico { color: #D97706; }
+.review-check.is-blocked .ico { color: #DC2626; }
+.review-check.is-blocked strong { color: #B91C1C; }
+.review-note { margin: 0; font-size: 0.9rem; color: #B91C1C; }
+.review-confirm { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; font-size: 0.9rem; cursor: pointer; }
+.review-confirm input { flex: none; margin-top: 3px; width: 16px; height: 16px; accent-color: var(--dm-accent); }
+@media (max-width: 560px) {
+  .admin-booking-top { flex-direction: column; }
+  .admin-booking-side { width: 100%; justify-content: space-between; }
+}
 
 /* Admin → Customers → Customer list: photo, name, city, bookings and whether their details are done. */
 .support-thread.customer-row { display: flex; flex-direction: row; align-items: center; gap: 10px; }
@@ -871,3 +894,39 @@ label.compare-toggle input { margin: 0; flex: none; }
 .charge-row label { flex: 1; margin: 0; }
 .charge-row .amount { flex: 0 0 120px; }
 .charge-list { margin: 4px 0 0; padding-left: 18px; }
+
+/* A booking card opened from a notification (?booking=12): a short glow so the eye finds it. */
+.card.is-focused { scroll-margin-top: 96px; border-color: var(--dm-accent); animation: focus-glow 2.4s ease-out 1; }
+@keyframes focus-glow {
+  0%, 35% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--dm-accent) 35%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .card.is-focused { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--dm-accent) 35%, transparent); } }
+
+/* Admin → Payouts: method, reference and note side by side on wide screens. */
+.payout-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
+.payee { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+
+/* Payout receipt: when printing (or saving as PDF), show only the open receipt, full width on white. */
+@media print {
+  body:has(.payout-receipt) #root,
+  body:has(.payout-receipt) [data-slot="sheet-overlay"],
+  .payout-receipt-sheet > button,
+  .payout-receipt .no-print { display: none !important; }
+  .payout-receipt-sheet {
+    position: static !important; transform: none !important; inset: auto !important;
+    width: 100% !important; max-width: none !important; height: auto !important;
+    overflow: visible !important; box-shadow: none !important; border: 0 !important;
+  }
+}
+
+/* Search filters: the dropdowns share one even row, the on/off chips sit in a row below.
+   Both use the same height and pill shape so the bar reads as one tidy block. */
+.search-filters { flex-direction: column; align-items: stretch; gap: 10px; margin-top: 14px; }
+.filter-selects { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.filter-selects select, .filter-chips .chip { height: 40px; border-radius: var(--dm-radius-pill); }
+.filter-selects select { padding: 0 14px; }
+.filter-chips .chip { display: inline-flex; align-items: center; padding: 0 16px; }
+@media (max-width: 1023px) { .filter-selects { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 767px) { .filter-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

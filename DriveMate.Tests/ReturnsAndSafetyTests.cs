@@ -43,10 +43,10 @@ public class ReturnsAndSafetyTests(DriveMateFactory factory) : IClassFixture<Dri
         return await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == id);
     }
 
-    private async Task Run(Func<AppDbContext, Notifier, Task<int>> job)
+    private async Task Run(Func<AppDbContext, INotifier, Task<int>> job)
     {
         using var scope = factory.Services.CreateScope();
-        await job(scope.ServiceProvider.GetRequiredService<AppDbContext>(), scope.ServiceProvider.GetRequiredService<Notifier>());
+        await job(scope.ServiceProvider.GetRequiredService<AppDbContext>(), scope.ServiceProvider.GetRequiredService<INotifier>());
     }
 
     // ------------------------------- 24-hour days and the late fee -------------------------------

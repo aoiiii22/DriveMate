@@ -1,8 +1,13 @@
+import type { PayoutMethod } from './types';
+
 const pesoFormat = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
+const pesoCentsFormat = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2 });
 const dateFormat = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 const dateTimeFormat = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export const peso = (n: number) => pesoFormat.format(n);
+/** Pesos with centavos, for payouts where the exact amount matters (e.g. ₱3,059.50). */
+export const pesoCents = (n: number) => pesoCentsFormat.format(n);
 export const shortDate = (iso: string) => dateFormat.format(new Date(iso));
 export const shortDateTime = (iso: string) => dateTimeFormat.format(new Date(iso));
 
@@ -69,3 +74,11 @@ export const chargeLabel: Record<string, string> = {
 export function chargesText(charges: { kind: string; amount: number }[] | null | undefined): string {
   return (charges ?? []).map((c) => `${chargeLabel[c.kind] ?? c.kind} ${peso(c.amount)}`).join(', ');
 }
+
+/** Booking status as people read it ("AwaitingApproval" → "Awaiting approval"). */
+export const statusLabel = (status: string) => (status === 'AwaitingApproval' ? 'Awaiting approval' : status);
+
+/** How a payout was sent, in words. */
+export const payoutMethodLabel: Record<PayoutMethod, string> = {
+  GCash: 'GCash', BankTransfer: 'Bank transfer', Cash: 'Cash', Other: 'Other',
+};

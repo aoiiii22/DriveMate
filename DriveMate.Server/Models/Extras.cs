@@ -67,6 +67,23 @@ public class Message
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>
+/// When one person last opened one booking chat. Messages sent after this are "unread" for them,
+/// and messages sent before the other side's time show as "Seen". One row per booking and person.
+/// </summary>
+public class ChatRead
+{
+    public int Id { get; set; }
+
+    public int BookingId { get; set; }
+    public Booking? Booking { get; set; }
+
+    public string UserId { get; set; } = string.Empty;
+    public AppUser? User { get; set; }
+
+    public DateTime LastReadAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>An in-app notification shown under the bell icon.</summary>
 public class Notification
 {
@@ -81,7 +98,7 @@ public class Notification
     [MaxLength(300)]
     public string Body { get; set; } = string.Empty;
 
-    /// <summary>Which app page to open: "bookings", "owner", "driver", "verify", "partner", "admin".</summary>
+    /// <summary>Which app page to open: "bookings", "owner", "driver", "verify", "partner", "admin", "admin-support", "admin-bookings", "pay", "search", "chat" (the chat box, for booking messages).</summary>
     [MaxLength(20)]
     public string Page { get; set; } = "bookings";
 

@@ -5,10 +5,11 @@ import { api } from '@/api';
 import { shortDateTime } from '@/format';
 import type { AppNotification } from '@/types';
 import { cn } from '@/lib/utils';
+import { chatKeyFor, openChat } from '../chat/openChat';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 /** The bell in the top bar: unread badge (pops when it changes) and a dropdown of recent notifications. */
-export function NotificationMenu({ onOpen }: { onOpen: (page: string) => void }) {
+export function NotificationMenu({ onOpen }: { onOpen: (page: string, bookingId: number | null) => void }) {
   const [unread, setUnread] = useState(0);
   const [items, setItems] = useState<AppNotification[] | null>(null);
 
@@ -30,7 +31,9 @@ export function NotificationMenu({ onOpen }: { onOpen: (page: string) => void })
   async function choose(n: AppNotification) {
     if (!n.isRead) await api.post(`/notifications/${n.id}/read`).catch(() => {});
     refreshCount();
-    onOpen(n.page);
+    const chat = chatKeyFor(n.page, n.bookingId);
+    if (chat) openChat(chat);
+    else onOpen(n.page, n.bookingId);
   }
 
   async function readAll() {

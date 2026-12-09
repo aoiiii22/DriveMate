@@ -127,7 +127,7 @@ public class CustomerDetailsTests(DriveMateFactory factory) : IClassFixture<Driv
     {
         var owner = await factory.As(Users.Owner);
         var bookings = await owner.GetFromJsonAsync<JsonElement>("/api/owner/bookings");
-        var mark = bookings.EnumerateArray().First(b => b.GetProperty("customerName").GetString() == "Mark Natividad");
+        var mark = bookings.EnumerateArray().First(b => b.GetProperty("customerName").GetString() == "Jhodel Sumaway");
 
         Assert.Equal("/images/avatars/mark.svg", mark.GetProperty("customerPhotoUrl").GetString());
         Assert.Equal("San Jose City, Nueva Ecija", mark.GetProperty("customerCity").GetString());
@@ -148,9 +148,9 @@ public class CustomerDetailsTests(DriveMateFactory factory) : IClassFixture<Driv
         for (var i = 0; i < 2; i++)
         {
             var r = await admin.GetFromJsonAsync<JsonElement>($"/api/admin/bookings/{bookingId}/renter");
-            Assert.Equal("Mark Natividad", r.GetProperty("fullName").GetString());
+            Assert.Equal("Jhodel Sumaway", r.GetProperty("fullName").GetString());
             Assert.StartsWith("123 Maharlika Highway", r.GetProperty("address").GetString());
-            Assert.Equal("Liza Natividad (mother)", r.GetProperty("emergencyName").GetString());
+            Assert.Equal("Liza Sumaway (mother)", r.GetProperty("emergencyName").GetString());
             Assert.True(r.GetProperty("isComplete").GetBoolean());
             Assert.False(r.TryGetProperty("answers", out _)); // the "About you" answers stay private
         }
@@ -168,19 +168,19 @@ public class CustomerDetailsTests(DriveMateFactory factory) : IClassFixture<Driv
     {
         var admin = await factory.As(Users.Admin);
         var list = (await admin.GetFromJsonAsync<JsonElement>("/api/admin/customers")).EnumerateArray().ToList();
-        var mark = list.First(c => c.GetProperty("fullName").GetString() == "Mark Natividad");
+        var mark = list.First(c => c.GetProperty("fullName").GetString() == "Jhodel Sumaway");
         Assert.True(mark.GetProperty("detailsComplete").GetBoolean());
         Assert.True(mark.GetProperty("bookings").GetInt32() >= 6);
         Assert.Equal("San Jose City, Nueva Ecija", mark.GetProperty("city").GetString());
         // Customers only, and the list has no emails, addresses or survey answers.
-        Assert.DoesNotContain(list, c => c.GetProperty("fullName").GetString() == "Maria Santos"); // an owner
+        Assert.DoesNotContain(list, c => c.GetProperty("fullName").GetString() == "Jazer Sanil"); // an owner
         var raw = await admin.GetStringAsync("/api/admin/customers");
         Assert.DoesNotContain("@", raw);
         Assert.DoesNotContain("Maharlika", raw);
 
-        var search = (await admin.GetFromJsonAsync<JsonElement>("/api/admin/customers?search=bea")).EnumerateArray().ToList();
-        Assert.Contains(search, c => c.GetProperty("fullName").GetString()!.StartsWith("Bea"));
-        Assert.DoesNotContain(search, c => c.GetProperty("fullName").GetString() == "Mark Natividad");
+        var search = (await admin.GetFromJsonAsync<JsonElement>("/api/admin/customers?search=shuntie")).EnumerateArray().ToList();
+        Assert.Contains(search, c => c.GetProperty("fullName").GetString()!.StartsWith("Shuntie"));
+        Assert.DoesNotContain(search, c => c.GetProperty("fullName").GetString() == "Jhodel Sumaway");
 
         // Clicking the name: personal information only, logged once even if opened twice.
         var id = mark.GetProperty("userId").GetString();
@@ -197,7 +197,7 @@ public class CustomerDetailsTests(DriveMateFactory factory) : IClassFixture<Driv
             Assert.False(string.IsNullOrEmpty(ids.GetProperty("licenseNumber").GetString()));
         }
         var audit = (await (await factory.As(Users.SuperAdmin)).GetFromJsonAsync<JsonElement>("/api/superadmin/audit?action=CustomerDetailsViewed"))
-            .EnumerateArray().Where(a => a.GetProperty("targetName").GetString() == "Mark Natividad").ToList();
+            .EnumerateArray().Where(a => a.GetProperty("targetName").GetString() == "Jhodel Sumaway").ToList();
         Assert.Single(audit);
 
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/api/admin/customers/not-a-user")).StatusCode);
@@ -210,12 +210,12 @@ public class CustomerDetailsTests(DriveMateFactory factory) : IClassFixture<Driv
     {
         var admin = await factory.As(Users.Admin);
         var all = (await admin.GetFromJsonAsync<JsonElement>("/api/admin/bookings")).EnumerateArray().ToList();
-        Assert.True(all.Count >= 6); // Mark's demo bookings, at least
+        Assert.True(all.Count >= 6); // Jhodel's demo bookings, at least
         Assert.DoesNotContain("@", (await admin.GetStringAsync("/api/admin/bookings"))); // names only, no emails
 
-        var marks = (await admin.GetFromJsonAsync<JsonElement>("/api/admin/bookings?search=natividad")).EnumerateArray().ToList();
+        var marks = (await admin.GetFromJsonAsync<JsonElement>("/api/admin/bookings?search=sumaway")).EnumerateArray().ToList();
         Assert.NotEmpty(marks);
-        Assert.All(marks, b => Assert.Equal("Mark Natividad", b.GetProperty("customerName").GetString()));
+        Assert.All(marks, b => Assert.Equal("Jhodel Sumaway", b.GetProperty("customerName").GetString()));
 
         var id = all[0].GetProperty("id").GetInt32();
         var byId = (await admin.GetFromJsonAsync<JsonElement>($"/api/admin/bookings?search=%23{id}")).EnumerateArray().ToList();
@@ -254,7 +254,7 @@ public class CustomerDetailsTests(DriveMateFactory factory) : IClassFixture<Driv
         // Age groups come from birthdates (Mark and Bea are both adults).
         Assert.True(stats.GetProperty("ageGroups").EnumerateArray().Sum(g => g.GetProperty("count").GetInt32()) >= 2);
         // Totals only: no names, emails or addresses.
-        Assert.DoesNotContain("Natividad", stats.GetRawText());
+        Assert.DoesNotContain("Sumaway", stats.GetRawText());
         Assert.DoesNotContain("@", stats.GetRawText());
     }
 }

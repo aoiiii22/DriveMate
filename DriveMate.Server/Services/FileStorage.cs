@@ -6,7 +6,7 @@ namespace DriveMate.Server.Services;
 /// Saves uploaded images in a private folder (App_Data/uploads), outside wwwroot,
 /// so they can only be read through FilesController, which checks permissions.
 /// </summary>
-public class FileStorage(string rootFolder)
+public class FileStorage(string rootFolder) : IFileStorage
 {
     public const long MaxBytes = 5 * 1024 * 1024; // 5 MB: plenty for a phone photo
 

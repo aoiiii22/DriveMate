@@ -5,6 +5,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { dashboardLink, initials } from './nav';
+import { RoleBadge } from './RoleBadge';
 
 const item = 'cursor-pointer gap-3 rounded-lg px-3 py-2.5 text-sm';
 
@@ -36,7 +37,7 @@ export function UserMenu() {
         {user ? (
           <>
             <DropdownMenuLabel className="px-3 py-2">
-              <p className="truncate font-semibold">{user.fullName}</p>
+              <p className="flex items-center gap-2 font-semibold"><span className="truncate">{user.fullName}</span><RoleBadge role={user.role} roles={user.roles} /></p>
               <p className="truncate text-xs font-normal text-muted-foreground">{user.email}</p>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

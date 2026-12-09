@@ -13,7 +13,7 @@ public record UploadedFileDto(Guid Id, string ContentType, long SizeBytes);
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public class FilesController(AppDbContext db, FileStorage storage) : ControllerBase
+public class FilesController(AppDbContext db, IFileStorage storage) : ControllerBase
 {
     private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 

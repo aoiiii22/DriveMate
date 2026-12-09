@@ -1,5 +1,7 @@
+using System.ComponentModel.DataAnnotations;
 using DriveMate.Server.Data;
 using DriveMate.Server.Models;
+using DriveMate.Server.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +18,9 @@ public record AdminBookingDto(int Id, string CarName, string CustomerName, strin
     BookingStatus Status, DateTime StartDate, DateTime EndDate, bool WithDriver, decimal TotalPrice,
     decimal OwnerPayout, decimal DriverPayout, decimal Profit);
 
+/// <summary>Why a request was turned down (by an admin) or declined (by the owner). Shown to the customer.</summary>
+public record RejectBookingRequest([Required, MaxLength(250)] string Reason);
+
 /// <summary>
 /// Admins: every booking on DriveMate, newest trip first, with an optional status filter and search
 /// (booking #, car, customer, owner or driver). Shows at most 200, so the page stays quick.
@@ -23,7 +28,7 @@ public record AdminBookingDto(int Id, string CarName, string CustomerName, strin
 [ApiController]
 [Authorize(Roles = Roles.Admin)]
 [Route("api/admin/bookings")]
-public class AdminBookingsController(AppDbContext db) : ControllerBase
+public class AdminBookingsController(AppDbContext db, IBookingApprovalService approvals) : ControllerBase
 {
     private const int MaxRows = 200;
 
@@ -49,4 +54,23 @@ public class AdminBookingsController(AppDbContext db) : ControllerBase
             .Take(MaxRows)
             .ToList();
     }
+
+    /// <summary>The same safety review the owner sees, so an admin can spot a request that looks wrong.</summary>
+    [HttpGet("{id:int}/review")]
+    public async Task<ActionResult<BookingReviewDto>> Review(int id) =>
+        await approvals.ReviewAsync(id) is { } review ? review : NotFound();
+
+    /// <summary>
+    /// Owners accept requests (OwnerController). An admin only steps in to turn one down, with a reason
+    /// for the customer, e.g. when the renter looks suspicious.
+    /// </summary>
+    [HttpPost("{id:int}/reject")]
+    public async Task<IActionResult> Reject(int id, RejectBookingRequest request) => Reply(await approvals.DeclineAsync(id, request.Reason));
+
+    private IActionResult Reply(ServiceError? error) => error switch
+    {
+        null => NoContent(),
+        { Status: StatusCodes.Status404NotFound } => NotFound(),
+        _ => Problem(statusCode: error.Status, title: error.Title),
+    };
 }

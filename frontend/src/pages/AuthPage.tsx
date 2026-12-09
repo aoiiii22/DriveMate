@@ -5,6 +5,7 @@ import { Eye, EyeOff, Info, Lock, Mail, User } from 'lucide-react';
 import { useAuth } from '../auth';
 import { useToast } from '../toast';
 import { Logo } from '../components/Logo';
+import { canOpen, homePath } from '../components/shell/nav';
 
 /**
  * /login and /register share one card. Both forms stay on the page and a purple panel
@@ -33,10 +34,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setSaving(true);
     setError(null);
     try {
-      if (mode === 'login') await login(email, password);
-      else await register(fullName, email, '', password);
+      const user = mode === 'login' ? await login(email, password) : await register(fullName, email, '', password);
       toast(mode === 'login' ? 'Welcome back!' : 'Account created. Welcome to DriveMate!');
-      navigate(next, { replace: true });
+      // Go back to the page they came from, but only if this account may open it.
+      // Otherwise (or with no page to go back to) open this role's own dashboard.
+      navigate(next !== '/' && canOpen(next, user) ? next : homePath(user), { replace: true });
     } catch (err) {
       setError((err as Error).message);
     } finally {

@@ -14,7 +14,7 @@ namespace DriveMate.Server.Controllers;
 
 // ------------------------------- DTOs -------------------------------
 
-public record UserListItemDto(string Id, string FullName, string Email, string? PhoneNumber, string Role,
+public record UserListItemDto(string Id, string FullName, string Email, string? PhoneNumber, string Role, List<string> Roles,
     bool IsLocked, DateTime CreatedAt, int BookingCount, VerificationStatus? Verification);
 
 public record UserBookingDto(int Id, string VehicleName, DateTime StartDate, DateTime EndDate, BookingStatus Status, decimal TotalPrice);
@@ -28,7 +28,11 @@ public record UserDetailDto(
 
 public class ChangeRoleRequest
 {
-    [Required, RegularExpression("^(Customer|Owner|Driver|Admin)$", ErrorMessage = "Role must be Customer, Owner, Driver or Admin.")]
+    /// <summary>The choice for someone who is both an Owner and a Driver (not a real role name).</summary>
+    public const string OwnerDriver = "OwnerDriver";
+
+    [Required, RegularExpression("^(Customer|Owner|Driver|OwnerDriver|Admin)$",
+        ErrorMessage = "Role must be Customer, Owner, Driver, OwnerDriver or Admin.")]
     public string Role { get; set; } = string.Empty;
 }
 
@@ -51,8 +55,8 @@ public record AuditLogDto(int Id, string ActorName, string Action, string? Targe
 [ApiController]
 [Authorize(Roles = Roles.SuperAdmin)]
 [Route("api/superadmin")]
-public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, TokenService tokens,
-    Auditor audit, Notifier notifier) : ControllerBase
+public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, ITokenService tokens,
+    Auditor audit, INotifier notifier) : ControllerBase
 {
     private string MyId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
@@ -65,15 +69,31 @@ public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, T
             var s = $"%{search.Trim()}%";
             q = q.Where(u => EF.Functions.Like(u.FullName, s) || EF.Functions.Like(u.Email!, s) || EF.Functions.Like(u.PhoneNumber!, s));
         }
-        if (!string.IsNullOrWhiteSpace(role)) q = q.Where(u => u.Role == role);
+        if (!string.IsNullOrWhiteSpace(role))
+        {
+            // Owner and Driver match anyone who has that role (so an Owner + Driver shows under both).
+            // The others match the main role: "Customer" means plain customers (every partner is also a Customer),
+            // and "Admin" leaves out super admins (who also have the Admin role).
+            var byRoleList = role is Roles.Owner or Roles.Driver;
+            q = q.Where(u => u.Role == role || (byRoleList && db.UserRoles.Any(ur => ur.UserId == u.Id
+                && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == role))));
+        }
 
         var now = DateTimeOffset.UtcNow;
-        return await q.OrderBy(u => u.FullName).Take(200)
-            .Select(u => new UserListItemDto(u.Id, u.FullName, u.Email ?? "", u.PhoneNumber, u.Role,
+        var rows = await q.OrderBy(u => u.FullName).Take(200)
+            .Select(u => new UserListItemDto(u.Id, u.FullName, u.Email ?? "", u.PhoneNumber, u.Role, new List<string>(),
                 u.LockoutEnd != null && u.LockoutEnd > now, u.CreatedAt,
                 db.Bookings.Count(b => b.CustomerId == u.Id),
                 db.UserVerifications.Where(v => v.UserId == u.Id).Select(v => (VerificationStatus?)v.Status).FirstOrDefault()))
             .ToListAsync();
+
+        // Every role of these accounts in one second query (one per row would be 200 queries).
+        var ids = rows.Select(r => r.Id).ToList();
+        var roleNames = (await db.UserRoles.Where(ur => ids.Contains(ur.UserId))
+                .Join(db.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => new { ur.UserId, r.Name })
+                .ToListAsync())
+            .ToLookup(x => x.UserId, x => x.Name!);
+        return rows.Select(r => r with { Roles = roleNames[r.Id].ToList() }).ToList();
     }
 
     [HttpGet("users/{id}")]
@@ -102,6 +122,7 @@ public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, T
 
     /// <summary>
     /// Change someone's role. Owners and drivers keep the Customer role so they can still rent.
+    /// "OwnerDriver" makes someone both an Owner and a Driver (main role Owner, so they land on the Owner dashboard).
     /// Making someone an Admin (or removing Admin) is only possible here, so only the super admin can do it.
     /// </summary>
     [HttpPut("users/{id}/role")]
@@ -114,10 +135,13 @@ public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, T
         {
             Roles.Owner => [Roles.Customer, Roles.Owner],
             Roles.Driver => [Roles.Customer, Roles.Driver],
+            ChangeRoleRequest.OwnerDriver => [Roles.Customer, Roles.Owner, Roles.Driver],
             Roles.Admin => [Roles.Admin],
             _ => [Roles.Customer],
         };
-        var oldRole = u!.Role;
+        var mainRole = request.Role == ChangeRoleRequest.OwnerDriver ? Roles.Owner : request.Role;
+        var oldLabel = RoleLabel(u!.Role, roles);
+        var newLabel = RoleLabel(mainRole, wanted);
 
         await using var tx = await db.Database.BeginTransactionAsync();
         var removed = await users.RemoveFromRolesAsync(u, roles.Except(wanted));
@@ -125,7 +149,7 @@ public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, T
         if (!removed.Succeeded || !added.Succeeded)
             return Problem(statusCode: StatusCodes.Status500InternalServerError, title: "Could not change the role.");
 
-        u.Role = request.Role;
+        u.Role = mainRole;
         var extra = new List<string>();
 
         // Leaving Owner: hide their cars so nobody books a car without a manager.
@@ -139,7 +163,7 @@ public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, T
         if (roles.Contains(Roles.Driver) && !wanted.Contains(Roles.Driver))
             await db.Drivers.Where(d => d.UserId == id).ExecuteUpdateAsync(s => s.SetProperty(d => d.IsAvailable, false));
         // Becoming a Driver without a profile: create one (offline until they switch it on).
-        if (request.Role == Roles.Driver && !await db.Drivers.AnyAsync(d => d.UserId == id))
+        if (wanted.Contains(Roles.Driver) && !await db.Drivers.AnyAsync(d => d.UserId == id))
         {
             var license = await db.UserVerifications.Where(v => v.UserId == id).Select(v => v.LicenseNumber).FirstOrDefaultAsync();
             db.Drivers.Add(new Driver { UserId = id, LicenseNumber = license ?? "", PricePerDay = 500, IsAvailable = false });
@@ -147,8 +171,8 @@ public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, T
         }
 
         audit.Log("RoleChanged", u.Id, u.FullName,
-            $"{oldRole} → {request.Role}{(extra.Count > 0 ? $" ({string.Join(", ", extra)})" : "")}");
-        notifier.Send(u.Id, "Your account was updated", $"Your DriveMate role is now {request.Role}.", PageFor(request.Role));
+            $"{oldLabel} → {newLabel}{(extra.Count > 0 ? $" ({string.Join(", ", extra)})" : "")}");
+        notifier.Send(u.Id, "Your account was updated", $"Your DriveMate role is now {newLabel}.", PageFor(mainRole));
         await users.UpdateAsync(u); // also saves the audit entry and notification (same DbContext)
         await tx.CommitAsync();
         return NoContent();
@@ -219,7 +243,7 @@ public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, T
         var (token, expiresAt) = tokens.Create(u!, roles, me);
         audit.Log("ViewAsStarted", u!.Id, u.FullName, "Signed in as this user for up to 1 hour");
         await db.SaveChangesAsync();
-        return new AuthResponse(token, expiresAt, AuthController.ToDto(u, me!.FullName));
+        return new AuthResponse(token, expiresAt, AuthController.ToDto(u, roles, me!.FullName));
     }
 
     [HttpGet("audit")]
@@ -246,6 +270,10 @@ public class SuperAdminController(AppDbContext db, UserManager<AppUser> users, T
                 title: u.Id == MyId ? "You can't change your own account here." : "Super admin accounts can't be changed here."));
         return (u, roles, null);
     }
+
+    /// <summary>"Owner + Driver" for someone with both roles, otherwise the main role (for the log and the notification).</summary>
+    private static string RoleLabel(string mainRole, IEnumerable<string> roles) =>
+        roles.Contains(Roles.Owner) && roles.Contains(Roles.Driver) ? "Owner + Driver" : mainRole;
 
     private static string PageFor(string role) => role switch
     {

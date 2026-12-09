@@ -4,7 +4,7 @@
 export type VehicleType = 'Sedan' | 'SUV' | 'Van' | 'Motorcycle';
 export type Transmission = 'Automatic' | 'Manual';
 export type FuelType = 'Gasoline' | 'Diesel' | 'Hybrid' | 'Electric';
-export type BookingStatus = 'Pending' | 'Confirmed' | 'Ongoing' | 'Completed' | 'Cancelled';
+export type BookingStatus = 'AwaitingApproval' | 'Pending' | 'Confirmed' | 'Ongoing' | 'Completed' | 'Cancelled';
 export type PaymentMethod = 'GCash' | 'Card' | 'CashOnPickup' | 'Maya' | 'BankTransfer';
 export type DepositChargeKind = 'Fuel' | 'LateReturn' | 'Cleaning' | 'TollsParking' | 'Damage' | 'Other';
 /** One thing kept from the deposit at return. */
@@ -200,6 +200,26 @@ export interface Message {
   mine: boolean;
   body: string;
   createdAt: string;
+  /** My message has been read by the other side. */
+  seen?: boolean;
+}
+
+/** One conversation in the chat box: "support" (DriveMate) or "booking-12". */
+export interface ChatSummary {
+  key: string;
+  bookingId: number | null;
+  /** Who I'm talking to, e.g. "Bea Lim" or "DriveMate Support". */
+  title: string;
+  /** e.g. "#12 · Toyota Vios". */
+  subtitle: string;
+  photoUrl: string | null;
+  lastMessage: string | null;
+  lastMine: boolean;
+  lastSeen: boolean;
+  lastAt: string | null;
+  unread: number;
+  /** The trip is over or cancelled; the chat can still be read. */
+  closed: boolean;
 }
 
 export interface AppNotification {
@@ -422,6 +442,8 @@ export interface OwnerBooking extends InspectionTarget {
   ownerPenalty: number;
   /** What cancelling now would cost the owner (0 if the booking is unpaid). */
   cancelPenalty: number;
+  /** New requests only: the last moment to accept or decline (24 hours after the request). */
+  respondBy: string | null;
   inspectionCount: number;
   canCheckIn: boolean;
   canSettleDeposit: boolean;
@@ -515,7 +537,10 @@ export interface User {
   fullName: string;
   email: string;
   phoneNumber: string | null;
+  /** The "main" role: the dashboard opened after login and the badge shown. */
   role: 'Customer' | 'Driver' | 'Owner' | 'Admin' | 'SuperAdmin';
+  /** Every role the account has (e.g. Customer + Owner + Driver). Use hasRole() to check page access. */
+  roles: User['role'][];
   profilePhotoUrl: string | null;
   /** Set when a super admin is viewing the app as this user. */
   impersonatedBy: string | null;
@@ -529,6 +554,8 @@ export interface UserListItem {
   email: string;
   phoneNumber: string | null;
   role: User['role'];
+  /** Every role the account has; badgeRoles() picks the ones worth showing. */
+  roles: User['role'][];
   isLocked: boolean;
   createdAt: string;
   bookingCount: number;
@@ -596,7 +623,7 @@ export interface AdminBooking {
   totalPrice: number;
   ownerPayout: number;
   driverPayout: number;
-  /** DriveMate's share: 15% of car + driver cost, plus protection, minus promo. 0 when cancelled. */
+  /** DriveMate's share: 15% of car cost + 10% of driver cost, plus protection, minus promo. 0 when cancelled. */
   profit: number;
 }
 
@@ -631,11 +658,78 @@ export interface SupportThread {
 export interface Kpis {
   registeredUsers: number; customers: number; owners: number; drivers: number; availableCars: number; featuredCars: number;
   completedBookings: number; paidBookings: number; startedBookings: number; startedToPaidRate: number;
+  /** DriveMate's share of the car cost (0.15) and of the driver cost (0.10). */
   commissionRate: number;
-  money: { grossBookingValue: number; commission: number; protectionFees: number; promoCost: number; driveMateNet: number; upcomingCommission: number };
+  driverCommissionRate: number;
+  money: { grossBookingValue: number; commission: number; protectionFees: number; promoCost: number; driveMateNet: number; upcomingCommission: number; ownerPayouts: number; driverPayouts: number };
   averageCarOnly: number | null; carOnlyCount: number; averageWithDriver: number | null; withDriverCount: number;
   averageCarRating: number | null; reviewCount: number; csat: number | null; csatSatisfiedShare: number | null; csatResponses: number;
   nps: number | null; promoters: number; passives: number; detractors: number;
   customersWithPaidBooking: number; repeatCustomers: number; repeatRate: number | null;
   months: { month: string; completedBookings: number; grossBookingValue: number; commission: number }[];
 }
+
+/** One booking DriveMate still has to pay a partner for. A cancellation penalty is negative. */
+export interface PayoutLine {
+  bookingId: number;
+  carName: string;
+  endDate: string;
+  kind: 'Trip' | 'Late cancellation' | 'Cancellation penalty';
+  amount: number;
+}
+
+export type PayoutMethod = 'GCash' | 'BankTransfer' | 'Cash' | 'Other';
+
+/** Money DriveMate sent to an owner or driver (the transfer itself is done in GCash or the bank). */
+export interface Payout {
+  id: number;
+  name: string;
+  amount: number;
+  method: PayoutMethod;
+  reference: string | null;
+  note: string | null;
+  paidAt: string;
+  paidByName: string;
+  /** What the payout was for: a car owner's or a driver's share. */
+  role: 'Owner' | 'Driver';
+}
+
+/** An owner or driver DriveMate owes money to (admin Payouts tab). */
+export interface Payee {
+  userId: string;
+  name: string;
+  phone: string | null;
+  role: 'Owner' | 'Driver';
+  owed: number;
+  lines: PayoutLine[];
+}
+
+export interface AdminPayouts { payees: Payee[]; history: Payout[]; paidThisMonth: number }
+
+/** A payout receipt: every booking it covers, with lines that add up to its subtotal; subtotals add up to the amount. */
+export interface PayoutReceipt {
+  id: number;
+  name: string;
+  role: 'Owner' | 'Driver';
+  amount: number;
+  method: PayoutMethod;
+  reference: string | null;
+  note: string | null;
+  paidAt: string;
+  paidByName: string;
+  bookings: {
+    bookingId: number;
+    carName: string;
+    startDate: string;
+    endDate: string;
+    kind: string;
+    /** What the renter paid for the booking (or the fee they were charged for a late cancellation). */
+    renterPaid: number;
+    /** Negative = taken off (DriveMate's fee, a penalty). */
+    items: { label: string; amount: number }[];
+    subtotal: number;
+  }[];
+}
+
+/** A partner's own payouts: what is waiting and what was already sent. */
+export interface MyPayouts { waiting: number; paidOut: number; lines: PayoutLine[]; payouts: Payout[] }

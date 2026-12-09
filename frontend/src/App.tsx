@@ -2,10 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { api } from './api';
-import { useAuth } from './auth';
+import { hasRole, useAuth } from './auth';
 import { useConfirm } from './confirm';
 import { useToast } from './toast';
 import { BottomTabs } from './components/shell/BottomTabs';
+import { ChatBox } from './components/chat/ChatBox';
 import { SiteFooter } from './components/shell/SiteFooter';
 import { SiteHeader } from './components/shell/SiteHeader';
 import { homePath } from './components/shell/nav';
@@ -21,6 +22,7 @@ import { AuthPage } from './pages/AuthPage';
 import { BookingsPage } from './pages/BookingsPage';
 import { ComparePage } from './pages/ComparePage';
 import { CreditsPage } from './pages/CreditsPage';
+import { CustomerDashboardPage } from './pages/CustomerDashboardPage';
 import { DriverPage } from './pages/DriverPage';
 import { HomePage } from './pages/HomePage';
 import { InspectionPage } from './pages/InspectionPage';
@@ -112,6 +114,7 @@ function App() {
                 <Route path="/login" element={<AuthPage mode="login" />} />
                 <Route path="/register" element={<AuthPage mode="register" />} />
 
+                <Route path="/dashboard" element={<RequireAuth><CustomerDashboardPage /></RequireAuth>} />
                 <Route path="/trips" element={<RequireAuth><BookingsPage /></RequireAuth>} />
                 <Route path="/pay/:id" element={<RequireAuth><PaymentPage /></RequireAuth>} />
                 <Route path="/inspect/:id/:stage" element={<RequireAuth><InspectionRoute /></RequireAuth>} />
@@ -145,6 +148,7 @@ function App() {
 
         <SiteFooter />
         <BottomTabs />
+        <ChatBox />
       </TooltipProvider>
     </MotionConfig>
   );
@@ -157,7 +161,7 @@ function RequireAuth({ children, role }: { children: ReactNode; role?: User['rol
   const allowed = role === undefined ? null : Array.isArray(role) ? role : [role];
   if (loading) return <main className="page"><p className="muted">Loading…</p></main>;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
-  if (allowed && !allowed.includes(user.role)) return <NoAccess allowed={allowed} user={user} />;
+  if (allowed && !allowed.some((r) => hasRole(user, r))) return <NoAccess allowed={allowed} user={user} />;
   return children;
 }
 

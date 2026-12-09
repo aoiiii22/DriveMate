@@ -106,7 +106,7 @@ export function HomePage() {
             <Link to="/partner/drive" className="category card">
               <IdCard className="tile-icon" aria-hidden="true" />
               <strong>Drive for us</strong>
-              <span className="muted small-text">Become a DriveMate driver</span>
+              <span className="muted small-text">Keep 90% of every booking</span>
             </Link>
           </div>
         </section>
@@ -170,7 +170,7 @@ export function HomePage() {
         <section className="card cta">
           <div>
             <h2>Become a DriveMate partner.</h2>
-            <p className="muted">List your car or drive for us. You keep 85% of every booking.</p>
+            <p className="muted">List your car and keep 85%, or drive for us and keep 90% of every booking.</p>
           </div>
           <Link className="primary" to="/partner">Become a partner</Link>
         </section>

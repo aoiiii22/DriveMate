@@ -152,6 +152,9 @@ namespace DriveMate.Server.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("CancellationFee")
                         .HasColumnType("REAL");
 
@@ -211,6 +214,9 @@ namespace DriveMate.Server.Data.Migrations
                     b.Property<double>("DriverPayout")
                         .HasColumnType("REAL");
 
+                    b.Property<int?>("DriverPayoutRecordId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("EndDate")
                         .HasColumnType("TEXT");
 
@@ -233,6 +239,9 @@ namespace DriveMate.Server.Data.Migrations
 
                     b.Property<double>("OwnerPayout")
                         .HasColumnType("REAL");
+
+                    b.Property<int?>("OwnerPayoutRecordId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<double>("OwnerPenalty")
                         .HasColumnType("REAL");
@@ -298,11 +307,41 @@ namespace DriveMate.Server.Data.Migrations
 
                     b.HasIndex("CustomerId");
 
+                    b.HasIndex("DriverPayoutRecordId");
+
+                    b.HasIndex("OwnerPayoutRecordId");
+
                     b.HasIndex("DriverId", "StartDate", "EndDate");
 
                     b.HasIndex("VehicleId", "StartDate", "EndDate");
 
                     b.ToTable("Bookings");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.ChatRead", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LastReadAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("BookingId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("ChatReads");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.CustomerProfile", b =>
@@ -590,6 +629,53 @@ namespace DriveMate.Server.Data.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("PartnerApplications");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.Payout", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Amount")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(250)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("PaidAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaidById")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaidByName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaidAt");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Payouts");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.PromoCode", b =>
@@ -1216,6 +1302,16 @@ namespace DriveMate.Server.Data.Migrations
                         .HasForeignKey("DriverId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("DriveMate.Server.Models.Payout", "DriverPayoutRecord")
+                        .WithMany()
+                        .HasForeignKey("DriverPayoutRecordId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("DriveMate.Server.Models.Payout", "OwnerPayoutRecord")
+                        .WithMany()
+                        .HasForeignKey("OwnerPayoutRecordId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("DriveMate.Server.Models.Vehicle", "Vehicle")
                         .WithMany("Bookings")
                         .HasForeignKey("VehicleId")
@@ -1253,7 +1349,30 @@ namespace DriveMate.Server.Data.Migrations
 
                     b.Navigation("Driver");
 
+                    b.Navigation("DriverPayoutRecord");
+
+                    b.Navigation("OwnerPayoutRecord");
+
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.ChatRead", b =>
+                {
+                    b.HasOne("DriveMate.Server.Models.Booking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DriveMate.Server.Models.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.CustomerProfile", b =>
@@ -1352,6 +1471,17 @@ namespace DriveMate.Server.Data.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.Payout", b =>
+                {
+                    b.HasOne("DriveMate.Server.Models.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("User");

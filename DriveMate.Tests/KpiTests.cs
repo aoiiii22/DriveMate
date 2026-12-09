@@ -16,19 +16,25 @@ public class KpiTests(DriveMateFactory factory) : IClassFixture<DriveMateFactory
     }
 
     [Fact]
-    public async Task Commission_is_15_percent_of_completed_car_and_driver_cost()
+    public async Task Commission_is_15_percent_of_car_cost_and_10_percent_of_driver_cost()
     {
         var k = await (await factory.As(Users.Admin)).GetFromJsonAsync<JsonElement>("/api/admin/kpis");
         Assert.Equal(0.15m, k.GetProperty("commissionRate").GetDecimal());
-        Assert.Equal(9, k.GetProperty("availableCars").GetInt32());
+        Assert.Equal(0.10m, k.GetProperty("driverCommissionRate").GetDecimal());
+        Assert.Equal(10, k.GetProperty("availableCars").GetInt32()); // 9 demo owner cars + Leo's
         Assert.Equal(2, k.GetProperty("completedBookings").GetInt32());
 
         // Demo completed trips: Vios 2 days x 1,800 (self-drive) and Fortuner 3 days x 2,800 + driver 3 x 500.
-        // 15% of (3,600 + 8,400 + 1,500) = 2,025.
+        // 15% of the cars (3,600 + 8,400) + 10% of the driver (1,500) = 1,800 + 150 = 1,950.
         var money = k.GetProperty("money");
-        Assert.Equal(2025m, money.GetProperty("commission").GetDecimal());
+        Assert.Equal(1950m, money.GetProperty("commission").GetDecimal());
         Assert.Equal(money.GetProperty("commission").GetDecimal() + money.GetProperty("protectionFees").GetDecimal()
             - money.GetProperty("promoCost").GetDecimal(), money.GetProperty("driveMateNet").GetDecimal());
+        // The split: owners + drivers + DriveMate add up to exactly what renters paid.
+        Assert.True(money.GetProperty("ownerPayouts").GetDecimal() > 0);
+        Assert.Equal(money.GetProperty("grossBookingValue").GetDecimal(),
+            money.GetProperty("ownerPayouts").GetDecimal() + money.GetProperty("driverPayouts").GetDecimal()
+            + money.GetProperty("driveMateNet").GetDecimal());
 
         // The seeded review answered CSAT 5 and NPS 9 (a promoter), so NPS = +100.
         Assert.Equal(100, k.GetProperty("nps").GetInt32());

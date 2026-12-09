@@ -135,6 +135,8 @@ public class PlaceTests(DriveMateFactory factory) : IClassFixture<DriveMateFacto
     [InlineData("hogwarts", "benguet")]                           // unknown meeting point
     [InlineData(null, "benguet")]                                 // no meeting point
     [InlineData("nueva-ecija/san-jose-city", null)]               // no destination
+    [InlineData("nueva-ecija/san-jose-city", "cebu")]             // Visayas: trips stay in Luzon
+    [InlineData("nueva-ecija/san-jose-city", "davao-del-sur")]    // Mindanao: trips stay in Luzon
     [InlineData("Nueva Ecija/San Jose City", "benguet")]          // ids are exact, not "close enough"
     public async Task Booking_rejects_places_that_are_not_in_the_list(string? pickupPlaceId, string? destinationPlaceId)
     {

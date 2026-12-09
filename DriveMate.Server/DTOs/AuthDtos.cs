@@ -56,9 +56,11 @@ public class ChangePasswordRequest
 }
 
 /// <summary>The signed-in user, as the React app needs it.</summary>
+/// <param name="Role">The "main" role: which dashboard the app opens first and the badge it shows.</param>
+/// <param name="Roles">Every role the account has (e.g. Customer, Owner and Driver). Page access checks this list.</param>
 /// <param name="ImpersonatedBy">The super admin's name when they are viewing the app as this user; otherwise null.</param>
-public record UserDto(string Id, string FullName, string Email, string? PhoneNumber, string Role, string? ProfilePhotoUrl,
-    string? ImpersonatedBy = null);
+public record UserDto(string Id, string FullName, string Email, string? PhoneNumber, string Role, IReadOnlyList<string> Roles,
+    string? ProfilePhotoUrl, string? ImpersonatedBy = null);
 
 /// <summary>Returned by login and register: the token plus who it belongs to.</summary>
 public record AuthResponse(string Token, DateTime ExpiresAt, UserDto User);

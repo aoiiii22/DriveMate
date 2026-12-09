@@ -58,7 +58,7 @@ public class PartnersController(AppDbContext db) : ControllerBase
 [ApiController]
 [Authorize(Roles = Roles.Admin)]
 [Route("api/admin/partners")]
-public class AdminPartnersController(AppDbContext db, UserManager<AppUser> userManager, Notifier notifier, Auditor audit) : ControllerBase
+public class AdminPartnersController(AppDbContext db, UserManager<AppUser> userManager, INotifier notifier, Auditor audit) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<List<PartnerApplicationDto>>> List([FromQuery] ApplicationStatus? status) =>

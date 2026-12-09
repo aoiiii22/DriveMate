@@ -21,7 +21,7 @@ public class AdminChatTests(DriveMateFactory factory) : IClassFixture<DriveMateF
         var list = (await admin.GetFromJsonAsync<JsonElement>($"/api/admin/booking-chats?search=%23{id}")).EnumerateArray().ToList();
         var chat = Assert.Single(list);
         Assert.Equal("Can I return the car at 7 PM?", chat.GetProperty("lastMessage").GetString());
-        Assert.Equal("Mark Natividad", chat.GetProperty("customerName").GetString());
+        Assert.Equal("Jhodel Sumaway", chat.GetProperty("customerName").GetString());
 
         // Opening it twice (the page refreshes) shows the messages but logs only one entry.
         for (var i = 0; i < 2; i++)
