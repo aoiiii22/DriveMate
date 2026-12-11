@@ -80,6 +80,7 @@ export function PaymentPage() {
         <dl className="summary">
           <dt>Vehicle</dt><dd>{peso(b.vehicleCost)}</dd>
           {b.longRentalDiscount > 0 && <><dt className="discount">Long-rental discount</dt><dd className="discount">−{peso(b.longRentalDiscount)}</dd></>}
+          {b.distanceFee > 0 && <><dt>Distance{b.distanceKm ? ` (${(b.distanceKm * 2).toLocaleString('en-PH')} km there and back)` : ''}</dt><dd>{peso(b.distanceFee)}</dd></>}
           {b.driverCost > 0 && <><dt>Driver</dt><dd>{peso(b.driverCost)}</dd></>}
           {b.outOfTownFee > 0 && <><dt>Out-of-town (driver meals &amp; lodging)</dt><dd>{peso(b.outOfTownFee)}</dd></>}
           {b.protectionCost > 0 && <><dt>{b.protectionPlan} protection</dt><dd>{peso(b.protectionCost)}</dd></>}

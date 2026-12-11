@@ -254,6 +254,39 @@ export interface Review {
   createdAt: string;
 }
 
+/** A driver in the customers' Drivers list (GET /api/drivers/directory). */
+export interface DriverCard {
+  id: number;
+  fullName: string;
+  profilePhotoUrl: string | null;
+  rating: number;
+  ratingCount: number;
+  yearsExperience: number;
+  pricePerDay: number;
+  isAvailable: boolean;
+  tripsCompleted: number;
+  /** The newest written comment about them, for a one-line quote. */
+  latestComment: string | null;
+}
+
+/** A customer's rating of a driver. The name is shortened, e.g. "Jhodel S.". */
+export interface DriverReview {
+  id: number;
+  stars: number;
+  comment: string | null;
+  customerName: string;
+  vehicleName: string | null;
+  createdAt: string;
+}
+
+/** A driver's public profile (GET /api/drivers/{id}/profile). */
+export interface DriverPublicProfile extends Omit<DriverCard, 'latestComment'> {
+  memberSince: string;
+  /** How many 1★ … 5★ ratings: index 0 = 1★, index 4 = 5★. */
+  starCounts: number[];
+  reviews: DriverReview[];
+}
+
 export interface VehicleDetail extends Omit<VehicleSummary, 'reviewCount' | 'offersDelivery' | 'offersAirport'>, VehicleSpecs {
   ratingCount: number;
   deliveryFee: number | null;
@@ -307,6 +340,12 @@ export interface Quote {
   subtotal: number;
   total: number;
   securityDeposit: number;
+  /** For the car's kilometers: there and back from San Jose City × ₱15, +20% on mountain roads. Goes to the owner. */
+  distanceFee: number;
+  /** One-way km from San Jose City to the destination (null when no destination is chosen yet). */
+  distanceKm: number | null;
+  /** The destination has steep mountain roads (the distance fee is 20% more). */
+  mountain: boolean;
 }
 
 export interface Booking {
@@ -363,6 +402,10 @@ export interface Booking {
   cancellationFee: number;
   /** Deposit handling fee paid with an online deposit (not refunded). */
   depositFee: number;
+  /** The car's distance fee (km there and back). 0 on older bookings. */
+  distanceFee: number;
+  /** One-way km from San Jose City when booked. */
+  distanceKm: number | null;
 }
 
 /** The few booking fields the check-in screen needs (customer, owner and driver views all have them). */

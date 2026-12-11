@@ -114,18 +114,21 @@ public static class SeedData
 
         // ---------- Sample bookings for the demo customer (dates relative to today) ----------
         var today = DateTime.Today;
+        var placeCatalog = scope.ServiceProvider.GetRequiredService<PlaceCatalog>();
         // pickup/dest are (place id from places.json, saved text); the text follows PlaceCatalog.DescribePickup and Place.Label.
         Booking B(Vehicle v, Driver? d, (string Id, string Text) pickup, (string Id, string Text) dest, int startOffset, int endOffset,
                   BookingStatus status, PaymentMethod? pay)
         {
             var start = today.AddDays(startOffset).AddHours(8);  // 8:00 AM pick-up
             var end = today.AddDays(endOffset).AddHours(8);      // 8:00 AM return (a day is 24 hours)
-            var q = PricingService.Quote(v.PricePerDay, d?.PricePerDay, start, end);
+            var destination = placeCatalog.Find(dest.Id);
+            var q = PricingService.Quote(v.PricePerDay, d?.PricePerDay, start, end, distanceFee: PricingService.DistanceFee(destination));
             return new Booking
             {
                 Customer = customer, Vehicle = v, Driver = d, WithDriver = d is not null,
                 PickupLocation = pickup.Text, PickupPlaceId = pickup.Id, Destination = dest.Text, DestinationPlaceId = dest.Id, StartDate = start, EndDate = end,
                 VehicleCost = q.VehicleCost, DriverCost = q.DriverCost, TotalPrice = q.Total,
+                DistanceFee = q.DistanceFee, DistanceKm = destination?.Km,
                 OwnerPayout = q.OwnerPayout, DriverPayout = q.DriverPayout, PlatformFee = q.PlatformFee,
                 DriverAcceptedAt = d is not null && status != BookingStatus.Cancelled ? DateTime.UtcNow : null,
                 Status = status, PaymentMethod = pay, IsPaid = pay is not null,

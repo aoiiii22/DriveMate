@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import {
   Bell, Briefcase, CalendarClock, ChevronRight, Handshake, Home, MapPin, MessageCircle, Search, ShieldAlert, ShieldCheck,
-  ShieldQuestion, type LucideIcon,
+  ShieldQuestion, UserRoundCheck, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -82,6 +82,7 @@ export function CustomerDashboardPage() {
           <Shortcut to="/search" icon={Search} title="Find a car" text="Self-drive or with a driver" />
           <Shortcut to="/trips" icon={Briefcase} title="My trips" text="Pay, chat, receipts and reviews" />
           <Shortcut to="/" icon={Home} title="Browse cars" text="Categories and featured cars" />
+          <Shortcut to="/drivers" icon={UserRoundCheck} title="Drivers" text="Ratings and customer comments" />
           <Shortcut to="/alerts" icon={Bell} title="Alerts" text="Booking updates and messages" />
           <Shortcut to="/support" icon={MessageCircle} title="Chat with DriveMate" text="Help from our support team" />
           <Shortcut to="/partner" icon={Handshake} title="Earn with DriveMate" text="List your car or drive for us" />

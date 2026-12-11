@@ -7,7 +7,7 @@ import { addDays, peso, pickupDateTime, returnDateTime, shortDate, toDateInput }
 import { defaultDates } from '../search';
 import { useToast } from '../toast';
 import type {
-  Agreement, Booking, BookingDraft, DriverOption, HandoverType, MyDetails, MyVerification, Quote, Review, VehicleDetail,
+  Agreement, Booking, BookingDraft, DriverOption, HandoverType, MyDetails, MyVerification, Quote, VehicleDetail,
 } from '../types';
 import {
   ArrowLeft, BadgeCheck, BadgePercent, Calendar, Car, CarFront, Check, Droplet, Fuel, Gauge, Heart, MapPin, Palette, Settings2,
@@ -28,6 +28,7 @@ function plusDays(date: string, days: number): string {
 import { CarGallery } from '../components/CarGallery';
 import { FeatureChips } from '../components/FeatureChips';
 import { Stars } from '../components/Stars';
+import { DriverProfileView } from '../components/DriverProfile';
 import { CancellationNote } from '../components/CancellationNote';
 import { PlaceCombobox } from '../components/PlaceCombobox';
 import { DriverPicker } from '../components/DriverPicker';
@@ -80,7 +81,6 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
   const { withDriver, driverId, pickupPlaceId, pickup, destinationPlaceId, acceptAgreement, acceptTerms, handover } = draft;
   const update = (changes: Partial<BookingDraft>) => onDraftChange({ ...draft, ...changes });
-  const [driverReviews, setDriverReviews] = useState<{ driverId: number; reviews: Review[] } | null>(null);
 
   const datesOk = Boolean(start && end && start < end);
   const setDates = (s: string, e: string) => setParams((p) => { p.set('start', s); p.set('end', e); return p; }, { replace: true });
@@ -135,10 +135,6 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
     })}`).then(setQuote).catch(() => setQuote(null));
   }, [vehicleId, chosenDriver, handover, destinationPlaceId, datesOk, start, end]);
 
-  async function showDriverReviews(id: number) {
-    if (driverReviews?.driverId === id) { setDriverReviews(null); return; }
-    setDriverReviews({ driverId: id, reviews: await api.get<Review[]>(`/drivers/${id}/reviews`) });
-  }
 
   async function toggleFavorite() {
     if (!vehicle) return;
@@ -345,22 +341,8 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
               {withDriver && datesOk && (
                 <>
-                  <DriverPicker drivers={drivers} status={driverStatus} onRetry={() => { setDriverLoad({ key: '', list: [] }); setDriverRetry((n) => n + 1); }} value={chosenDriver} onChange={(id) => { update({ driverId: id }); setDriverReviews(null); }} />
-                  {chosenDriver && (
-                    <button type="button" className="link small-text" onClick={() => showDriverReviews(chosenDriver)}>
-                      {driverReviews?.driverId === chosenDriver ? "Hide reviews" : `See ${drivers.find((d) => d.id === chosenDriver)?.fullName.split(" ")[0] ?? "driver"}’s reviews`}
-                    </button>
-                  )}
-                  {chosenDriver && driverReviews?.driverId === chosenDriver && (
-                    driverReviews.reviews.length === 0
-                      ? <p className="hint">No written reviews yet.</p>
-                      : driverReviews.reviews.map((r) => (
-                        <blockquote key={r.id} className="review">
-                          <strong><Stars value={r.stars} /></strong> {r.customerName}
-                          {r.comment && <p>{r.comment}</p>}
-                        </blockquote>
-                      ))
-                  )}
+                  <DriverPicker drivers={drivers} status={driverStatus} onRetry={() => { setDriverLoad({ key: '', list: [] }); setDriverRetry((n) => n + 1); }} value={chosenDriver} onChange={(id) => update({ driverId: id })} />
+                  {chosenDriver && <div className="tw driver-profile-card"><DriverProfileView driverId={chosenDriver} compact /></div>}
                 </>
               )}
 
@@ -554,6 +536,7 @@ function PriceSummary({ quote }: { quote: Quote | null }) {
         <dt className="discount">{quote.longRentalRate >= 0.25 ? 'Monthly' : 'Weekly'} discount ({quote.longRentalRate * 100}%)</dt>
         <dd className="discount">−{peso(quote.longRentalDiscount)}</dd>
       </>}
+      {quote.distanceFee > 0 && <><dt>Distance{quote.distanceKm ? ` (${(quote.distanceKm * 2).toLocaleString('en-PH')} km there and back${quote.mountain ? ', mountain roads +20%' : ''})` : ''}</dt><dd>{peso(quote.distanceFee)}</dd></>}
       {quote.driverCost > 0 && <><dt>Driver</dt><dd>{peso(quote.driverCost)}</dd></>}
       {quote.outOfTownFee > 0 && <><dt>Out-of-town (driver meals &amp; lodging)</dt><dd>{peso(quote.outOfTownFee)}</dd></>}
       {quote.deliveryFee > 0 && <><dt>{'Delivery'}</dt><dd>{peso(quote.deliveryFee)}</dd></>}

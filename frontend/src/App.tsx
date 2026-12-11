@@ -24,6 +24,7 @@ import { ComparePage } from './pages/ComparePage';
 import { CreditsPage } from './pages/CreditsPage';
 import { CustomerDashboardPage } from './pages/CustomerDashboardPage';
 import { DriverPage } from './pages/DriverPage';
+import { DriverProfilePage, DriversPage } from './pages/DriversPage';
 import { HomePage } from './pages/HomePage';
 import { InspectionPage } from './pages/InspectionPage';
 import { OwnerPage } from './pages/OwnerPage';
@@ -109,6 +110,8 @@ function App() {
               <Routes location={location}>
                 <Route path="/" element={<RoleHome />} />
                 <Route path="/search" element={<SearchPage />} />
+                <Route path="/drivers" element={<DriversPage />} />
+                <Route path="/drivers/:id" element={<DriverProfilePage />} />
                 <Route path="/compare" element={<ComparePage />} />
                 <Route path="/cars/:id" element={<CarRoute drafts={drafts} setDrafts={setDrafts} />} />
                 <Route path="/login" element={<AuthPage mode="login" />} />

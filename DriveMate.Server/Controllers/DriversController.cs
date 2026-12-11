@@ -1,5 +1,6 @@
 using DriveMate.Server.Data;
 using DriveMate.Server.DTOs;
+using DriveMate.Server.Models;
 using DriveMate.Server.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -59,9 +60,69 @@ public class DriversController(AppDbContext db) : ControllerBase
     /// <summary>What customers said about this driver (newest first).</summary>
     [HttpGet("{id:int}/reviews")]
     public async Task<ActionResult<List<ReviewDto>>> Reviews(int id) =>
-        await db.Reviews.AsNoTracking()
+        (await db.Reviews.AsNoTracking()
             .Where(r => r.DriverId == id && r.DriverStars != null)
             .OrderByDescending(r => r.CreatedAt).Take(20)
-            .Select(r => new ReviewDto(r.Id, r.DriverStars!.Value, r.Comment, r.Customer!.FullName, r.CreatedAt))
+            .Select(r => new { r.Id, Stars = r.DriverStars!.Value, Comment = r.DriverComment ?? r.Comment, r.Customer!.FullName, r.CreatedAt })
+            .ToListAsync())
+        .Select(r => new ReviewDto(r.Id, r.Stars, r.Comment, ShortName(r.FullName), r.CreatedAt))
+        .ToList();
+
+    /// <summary>
+    /// Every driver for the customers' "Drivers" list: best rated first, then most experienced.
+    /// Only public facts (name, photo, stars, trips, price), never phone numbers or licence details.
+    /// </summary>
+    [HttpGet("directory")]
+    public async Task<ActionResult<List<DriverCardDto>>> Directory()
+    {
+        var drivers = await db.Drivers.AsNoTracking()
+            .OrderByDescending(d => d.Rating).ThenByDescending(d => d.YearsExperience)
+            .Select(d => new
+            {
+                d.Id, d.User!.FullName, d.User.ProfilePhotoUrl, d.Rating, d.RatingCount, d.YearsExperience, d.PricePerDay, d.IsAvailable,
+                Trips = d.Bookings.Count(b => b.Status == BookingStatus.Completed),
+                // The newest written comment about this driver, for a one-line quote on the card.
+                Latest = db.Reviews.Where(r => r.DriverId == d.Id && r.DriverStars != null && (r.DriverComment != null || r.Comment != null))
+                    .OrderByDescending(r => r.CreatedAt).Select(r => r.DriverComment ?? r.Comment).FirstOrDefault(),
+            })
             .ToListAsync();
+        return drivers.Select(d => new DriverCardDto(d.Id, d.FullName, d.ProfilePhotoUrl, d.Rating, d.RatingCount,
+            d.YearsExperience, d.PricePerDay, d.IsAvailable, d.Trips, d.Latest)).ToList();
+    }
+
+    /// <summary>One driver's public profile: facts, the 1★–5★ split and the latest 30 reviews with comments.</summary>
+    [HttpGet("{id:int}/profile")]
+    public async Task<ActionResult<DriverPublicProfileDto>> Profile(int id)
+    {
+        var d = await db.Drivers.AsNoTracking().Where(x => x.Id == id)
+            .Select(x => new
+            {
+                x.Id, x.User!.FullName, x.User.ProfilePhotoUrl, x.Rating, x.RatingCount, x.YearsExperience, x.PricePerDay, x.IsAvailable,
+                x.User.CreatedAt, Trips = x.Bookings.Count(b => b.Status == BookingStatus.Completed),
+            })
+            .FirstOrDefaultAsync();
+        if (d is null) return NotFound();
+
+        var stars = await db.Reviews.AsNoTracking().Where(r => r.DriverId == id && r.DriverStars != null)
+            .GroupBy(r => r.DriverStars!.Value).Select(g => new { Stars = g.Key, Count = g.Count() }).ToListAsync();
+        var counts = new int[5];
+        foreach (var s in stars) if (s.Stars is >= 1 and <= 5) counts[s.Stars - 1] = s.Count;
+
+        var reviews = (await db.Reviews.AsNoTracking().Where(r => r.DriverId == id && r.DriverStars != null)
+                .OrderByDescending(r => r.CreatedAt).Take(30)
+                .Select(r => new { r.Id, Stars = r.DriverStars!.Value, Comment = r.DriverComment ?? r.Comment, r.Customer!.FullName, Vehicle = r.Vehicle!.Name, r.CreatedAt })
+                .ToListAsync())
+            .Select(r => new DriverReviewDto(r.Id, r.Stars, r.Comment, ShortName(r.FullName), r.Vehicle, DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc)))
+            .ToList();
+
+        return new DriverPublicProfileDto(d.Id, d.FullName, d.ProfilePhotoUrl, d.Rating, d.RatingCount, d.YearsExperience, d.PricePerDay,
+            d.IsAvailable, d.Trips, DateTime.SpecifyKind(d.CreatedAt, DateTimeKind.Utc), counts, reviews);
+    }
+
+    /// <summary>"Jhodel Sumaway" → "Jhodel S.": enough to feel real, without showing a customer's full name to everyone.</summary>
+    private static string ShortName(string fullName)
+    {
+        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch { 0 => "Customer", 1 => parts[0], _ => $"{parts[0]} {parts[^1][0]}." };
+    }
 }

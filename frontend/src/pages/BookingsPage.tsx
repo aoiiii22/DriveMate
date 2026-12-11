@@ -220,6 +220,7 @@ function ReviewForm({ booking, onDone }: { booking: Booking; onDone: () => void 
   const [stars, setStars] = useState(0);
   const [driverStars, setDriverStars] = useState(0);
   const [comment, setComment] = useState('');
+  const [driverComment, setDriverComment] = useState('');
   // About DriveMate itself (venture deck: NPS and CSAT after each trip). Private: only DriveMate admins see these.
   const [csat, setCsat] = useState<number | null>(null);
   const [nps, setNps] = useState<number | null>(null);
@@ -233,7 +234,8 @@ function ReviewForm({ booking, onDone }: { booking: Booking; onDone: () => void 
     setError(null);
     try {
       await api.post(`/bookings/${booking.id}/review`, {
-        stars, driverStars: booking.withDriver ? driverStars : null, comment, csat, nps,
+        stars, driverStars: booking.withDriver ? driverStars : null, comment,
+        driverComment: booking.withDriver ? driverComment : null, csat, nps,
       });
       onDone();
     } catch (err) {
@@ -258,6 +260,12 @@ function ReviewForm({ booking, onDone }: { booking: Booking; onDone: () => void 
         <textarea rows={3} maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)}
           placeholder="What went well? What could be better?" />
       </label>
+      {booking.withDriver && (
+        <label>Comment about {booking.driverName?.split(' ')[0] ?? 'your driver'} (optional, shown on their profile)
+          <textarea rows={3} maxLength={1000} value={driverComment} onChange={(e) => setDriverComment(e.target.value)}
+            placeholder="Safe driving? On time? Friendly?" />
+        </label>
+      )}
       {error && <p className="error">{error}</p>}
       <button className="primary small" disabled={saving || !ready}>Submit review</button>
     </form>

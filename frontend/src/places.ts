@@ -10,6 +10,10 @@ export interface Place {
   province: string;
   region: string;
   islandGroup: 'Luzon' | 'Visayas' | 'Mindanao';
+  /** Approximate one-way road km from San Jose City. Missing = can't be reached by car (island provinces). */
+  km?: number;
+  /** Steep mountain roads: the distance fee is 20% more. */
+  mountain?: boolean;
 }
 
 /** All places, already in dropdown order: San Jose City (launch area) first, then A-Z. */
@@ -24,6 +28,10 @@ export const findPlace = (id: string | null | undefined): Place | undefined => (
 
 /** The grey line under a name: "Nueva Ecija, Central Luzon", or just the region for a province. */
 export const placeContext = (p: Place) => (p.kind === 'province' ? p.region : `${p.province}, ${p.region}`);
+
+/** "150 km · Mountain roads" for the destination list; empty for San Jose City itself. */
+export const placeDistance = (p: Place) =>
+  p.km ? `${p.km.toLocaleString('en-PH')} km${p.mountain ? ' · Mountain roads' : ''}` : '';
 
 /** How a chosen place reads in sentences: "San Jose City, Nueva Ecija", or "Cebu" for a province. */
 export const placeLabel = (p: Place) => (p.kind === 'province' ? p.name : `${p.name}, ${p.province}`);
@@ -48,10 +56,10 @@ export const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').to
 const searchText = new Map(places.map((p) => [p.id, fold(`${p.name} ${p.province} ${p.region}`)]));
 
 /**
- * Trips may only go to places in Luzon (the server checks this too, in BookingService.Create).
- * Visayas and Mindanao places stay in the file so older bookings still show their names.
+ * Trips may only go to places on mainland Luzon that a car can reach by road (the server checks this too, in
+ * BookingService.Create). Other places stay in the file so older bookings still show their names.
  */
-export const destinationPlaces = places.filter((p) => p.islandGroup === 'Luzon');
+export const destinationPlaces = places.filter((p) => p.islandGroup === 'Luzon' && p.km !== undefined);
 
 /** Destinations whose name, province or region contains every typed word (in any order). Empty query = all. */
 export function searchPlaces(query: string): Place[] {

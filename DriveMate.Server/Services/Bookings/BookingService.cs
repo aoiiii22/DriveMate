@@ -57,11 +57,15 @@ public class BookingService(
             return ServiceError.BadRequest("This car doesn't offer that pick-up option.");
 
         // No protection plans or promo codes any more: the price is car + driver + hand-over fee.
-        var outOfTown = prices.IsOutOfTown(driverPrice is not null, places.Find(query.DestinationPlaceId));
-        var q = prices.Quote(vehicle.PricePerDay, driverPrice, query.Start!.Value, query.End!.Value, deliveryFee: fee, outOfTown: outOfTown);
+        var destination = places.Find(query.DestinationPlaceId);
+        if (destination is { ReachableByCar: false }) destination = null; // islands: no distance fee (booking rejects them)
+        var outOfTown = prices.IsOutOfTown(driverPrice is not null, destination);
+        var q = prices.Quote(vehicle.PricePerDay, driverPrice, query.Start!.Value, query.End!.Value, deliveryFee: fee, outOfTown: outOfTown,
+            distanceFee: prices.DistanceFee(destination));
 
         return new QuoteDto(q.Days, q.VehicleCost, q.LongRentalDiscount, prices.LongRentalRate(q.Days), q.DriverCost,
-            q.OutOfTownFee, q.DeliveryFee, q.Subtotal, q.Total, q.SecurityDeposit);
+            q.OutOfTownFee, q.DeliveryFee, q.Subtotal, q.Total, q.SecurityDeposit,
+            q.DistanceFee, destination?.Km, destination?.Mountain ?? false);
     }
 
     public async Task<ServiceResult<BookingDto>> CreateAsync(string customerId, CreateBookingRequest request)
@@ -73,9 +77,11 @@ public class BookingService(
         var destination = places.Find(request.DestinationPlaceId);
         if (destination is null)
             return ServiceError.BadRequest("Choose a destination from the list.");
-        // Trips stay in Luzon: cars can't drive to the Visayas or Mindanao without a ferry.
+        // Trips stay on mainland Luzon: cars can't drive to the Visayas, Mindanao or island provinces without a ferry.
         if (destination.IslandGroup != "Luzon")
             return ServiceError.BadRequest("DriveMate trips can only go to places in Luzon.");
+        if (!destination.ReachableByCar)
+            return ServiceError.BadRequest($"{destination.Label} can't be reached by car. Choose a destination on mainland Luzon.");
         // DriveMate operates in San Jose City only: each hand-over option knows its own rules and messages.
         var handover = handovers.Find(request.Handover);
         if (handover is null)
@@ -124,7 +130,7 @@ public class BookingService(
         // The server always calculates the price itself. Never trust a price sent by the browser.
         // No protection plan (stored as Basic, which costs nothing) and no promo code.
         var quote = prices.Quote(vehicle.PricePerDay, driver?.PricePerDay, start, end, deliveryFee: handoverFee,
-            outOfTown: prices.IsOutOfTown(driver is not null, destination));
+            outOfTown: prices.IsOutOfTown(driver is not null, destination), distanceFee: prices.DistanceFee(destination));
 
         var booking = new Booking
         {
@@ -157,6 +163,8 @@ public class BookingService(
             Handover = request.Handover,
             DeliveryFee = quote.DeliveryFee,
             OutOfTownFee = quote.OutOfTownFee,
+            DistanceFee = quote.DistanceFee,
+            DistanceKm = destination.Km,
         };
         db.Bookings.Add(booking);
         await db.SaveChangesAsync(); // first save gives the booking its Id for the notifications
@@ -305,6 +313,7 @@ public class BookingService(
             Stars = request.Stars,
             DriverStars = booking.Driver is null ? null : request.DriverStars,
             Comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim(),
+            DriverComment = booking.Driver is null || string.IsNullOrWhiteSpace(request.DriverComment) ? null : request.DriverComment.Trim(),
             Nps = request.Nps,
             Csat = request.Csat,
         });
@@ -361,6 +370,7 @@ public class BookingService(
                 ? CancellationPolicy.FeeIfCancelled(b, now)
                 : 0m,
             b.CancellationFee,
-            b.DepositFee);
+            b.DepositFee,
+            b.DistanceFee, b.DistanceKm);
     }
 }

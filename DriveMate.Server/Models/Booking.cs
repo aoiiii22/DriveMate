@@ -117,6 +117,12 @@ public class Booking
     /// <summary>Driver trips outside Nueva Ecija: ₱/day × days for the driver's meals and lodging (all goes to the driver).</summary>
     public decimal OutOfTownFee { get; set; }
 
+    /// <summary>Distance fee for the car (km there and back × rate, +20% on mountain roads). Part of the owner's payout.</summary>
+    public decimal DistanceFee { get; set; }
+
+    /// <summary>One-way km from San Jose City to the destination when booked (null on older bookings).</summary>
+    public int? DistanceKm { get; set; }
+
     public List<Message> Messages { get; set; } = [];
 
     public BookingStatus Status { get; set; } = BookingStatus.Pending;

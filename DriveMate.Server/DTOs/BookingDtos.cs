@@ -89,7 +89,8 @@ public class PayRequest
 /// <summary>Price before booking: car (minus any long-rental discount) + driver + hand-over fee. No protection plans or promo codes.</summary>
 public record QuoteDto(
     int Days, decimal VehicleCost, decimal LongRentalDiscount, decimal LongRentalRate, decimal DriverCost,
-    decimal OutOfTownFee, decimal DeliveryFee, decimal Subtotal, decimal Total, decimal SecurityDeposit);
+    decimal OutOfTownFee, decimal DeliveryFee, decimal Subtotal, decimal Total, decimal SecurityDeposit,
+    decimal DistanceFee, int? DistanceKm, bool Mountain);
 
 /// <summary>Body for POST /api/bookings/{id}/review.</summary>
 public class ReviewRequest
@@ -97,6 +98,8 @@ public class ReviewRequest
     [Range(1, 5)] public int Stars { get; set; }
     [Range(1, 5)] public int? DriverStars { get; set; }
     [MaxLength(1000)] public string? Comment { get; set; }
+    /// <summary>What the customer says about the driver (shown on the driver's profile).</summary>
+    [MaxLength(1000)] public string? DriverComment { get; set; }
 
     /// <summary>NPS: how likely to recommend DriveMate, 0–10 (venture deck: rating after each trip).</summary>
     [Required(ErrorMessage = "Please answer how likely you are to recommend DriveMate."), Range(0, 10)]
@@ -123,5 +126,6 @@ public record BookingDto(
     bool DriverAccepted, decimal DepositDeduction, string? DepositNote, string? CancellationReason,
     decimal LongRentalDiscount, string? PromoCode, decimal PromoDiscount, HandoverType Handover, decimal DeliveryFee,
     bool CanReview, int? ReviewStars, decimal OutOfTownFee, List<DepositCharge> DepositCharges,
-    decimal BookingFee, DateTime? PayBy, decimal CancelFeeNow, decimal CancellationFee, decimal DepositFee);
+    decimal BookingFee, DateTime? PayBy, decimal CancelFeeNow, decimal CancellationFee, decimal DepositFee,
+    decimal DistanceFee, int? DistanceKm);
 

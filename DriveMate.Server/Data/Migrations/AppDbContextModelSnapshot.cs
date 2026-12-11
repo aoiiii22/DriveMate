@@ -202,6 +202,12 @@ namespace DriveMate.Server.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<double>("DistanceFee")
+                        .HasColumnType("REAL");
+
+                    b.Property<int?>("DistanceKm")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime?>("DriverAcceptedAt")
                         .HasColumnType("TEXT");
 
@@ -747,6 +753,10 @@ namespace DriveMate.Server.Data.Migrations
 
                     b.Property<string>("CustomerId")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DriverComment")
+                        .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("DriverId")

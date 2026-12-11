@@ -25,9 +25,10 @@ public class KpiTests(DriveMateFactory factory) : IClassFixture<DriveMateFactory
         Assert.Equal(2, k.GetProperty("completedBookings").GetInt32());
 
         // Demo completed trips: Vios 2 days x 1,800 (self-drive) and Fortuner 3 days x 2,800 + driver 3 x 500.
-        // 15% of the cars (3,600 + 8,400) + 10% of the driver (1,500) = 1,800 + 150 = 1,950.
+        // Plus the cars' distance fees: Benguet 150 km × 2 × ₱15 × 1.2 (mountain) = 5,400; Pangasinan 110 km × 2 × ₱15 = 3,300.
+        // 15% of the cars (3,600 + 5,400 + 8,400 + 3,300) + 10% of the driver (1,500) = 3,105 + 150 = 3,255.
         var money = k.GetProperty("money");
-        Assert.Equal(1950m, money.GetProperty("commission").GetDecimal());
+        Assert.Equal(3255m, money.GetProperty("commission").GetDecimal());
         Assert.Equal(money.GetProperty("commission").GetDecimal() + money.GetProperty("protectionFees").GetDecimal()
             - money.GetProperty("promoCost").GetDecimal(), money.GetProperty("driveMateNet").GetDecimal());
         // The split: owners + drivers + DriveMate add up to exactly what renters paid.
