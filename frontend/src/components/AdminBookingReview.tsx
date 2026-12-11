@@ -5,7 +5,8 @@ import { PersonalDetailsPanel } from './PersonalDetailsPanel';
 
 type CheckLevel = 'Ok' | 'Warning' | 'Blocked';
 interface SafetyCheck { label: string; level: CheckLevel; detail: string }
-interface BookingReview { bookingId: number; checks: SafetyCheck[]; canApprove: boolean }
+interface RenterNote { stars: number; comment: string | null; createdAt: string }
+interface BookingReview { bookingId: number; checks: SafetyCheck[]; canApprove: boolean; renterNotes: RenterNote[] | null }
 
 const order: Record<CheckLevel, number> = { Blocked: 0, Warning: 1, Ok: 2 };
 const icon = { Ok: CircleCheck, Warning: CircleAlert, Blocked: CircleX };
@@ -55,6 +56,17 @@ export function AdminBookingReview({ bookingId, reviewPath, renterPath, busy, on
           );
         })}
       </ul>
+
+      {review.renterNotes && review.renterNotes.length > 0 && (
+        <div className="renter-notes">
+          <strong>What other owners said</strong>
+          <ul>
+            {review.renterNotes.map((n) => (
+              <li key={n.createdAt}><span aria-label={`${n.stars} out of 5 stars`}>{'★'.repeat(n.stars)}{'☆'.repeat(5 - n.stars)}</span> {n.comment}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {renterPath && <PersonalDetailsPanel path={renterPath} />}
 

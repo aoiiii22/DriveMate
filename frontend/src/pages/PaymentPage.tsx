@@ -9,7 +9,7 @@ import { Banknote, CircleCheck, CreditCard, Landmark, type LucideIcon, Smartphon
 import { PaymentTimeline } from '../components/PaymentTimeline';
 import { CancellationNote } from '../components/CancellationNote';
 import { ReceiptCard } from '../components/ReceiptCard';
-import { holidayLabel } from '../lib/holidays';
+import { holidayLabel, weekendLabel } from '../lib/holidays';
 
 const methods: { method: PaymentMethod; icon: LucideIcon; hint: string }[] = [
   { method: 'GCash', icon: Smartphone, hint: 'Pay now with your GCash wallet' },
@@ -80,8 +80,9 @@ export function PaymentPage() {
         <p className="muted">{b.pickupLocation} → {b.destination}</p>
 
         <dl className="summary">
-          <dt>Vehicle</dt><dd>{peso(b.vehicleCost - b.holidaySurcharge)}</dd>
+          <dt>Vehicle</dt><dd>{peso(b.vehicleCost - b.holidaySurcharge - b.weekendSurcharge)}</dd>
           {b.holidaySurcharge > 0 && <><dt>{holidayLabel(b.holidayPercent)}</dt><dd>{peso(b.holidaySurcharge)}</dd></>}
+          {b.weekendSurcharge > 0 && <><dt>{weekendLabel(b.weekendPercent)}</dt><dd>{peso(b.weekendSurcharge)}</dd></>}
           {b.longRentalDiscount > 0 && <><dt className="discount">Long-rental discount</dt><dd className="discount">−{peso(b.longRentalDiscount)}</dd></>}
           {b.distanceFee > 0 && <><dt>Distance{b.distanceKm ? ` (${(b.distanceKm * 2).toLocaleString('en-PH')} km there and back)` : ''}</dt><dd>{peso(b.distanceFee)}</dd></>}
           {b.driverCost > 0 && <><dt>Driver</dt><dd>{peso(b.driverCost)}</dd></>}

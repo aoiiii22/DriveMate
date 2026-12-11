@@ -88,6 +88,9 @@ public class Vehicle
     /// </summary>
     public int HolidayPercent { get; set; }
 
+    /// <summary>Weekend pricing: extra percent (0, 10, 20 or 30) on rental days starting Friday–Sunday. 0 = off.</summary>
+    public int WeekendPercent { get; set; }
+
     /// <summary>Paid extras this car offers (child seat, cooler box…), at the owner's prices.</summary>
     public List<VehicleAddOn> AddOns { get; set; } = [];
 

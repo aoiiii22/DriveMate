@@ -44,6 +44,10 @@ public class BookingsController(IBookingService bookings) : ControllerBase
     }
 
     /// <summary>The signed-in customer's bookings, newest trip first.</summary>
+    /// <summary>The renter's own average from owners' ratings (not who wrote what: those notes stay with owners).</summary>
+    [HttpGet("renter-rating")]
+    public Task<RenterRatingDto> MyRenterRating([FromServices] DriveMate.Server.Data.AppDbContext db) => RenterRatings.SummaryAsync(db, UserId);
+
     [HttpGet("mine")]
     public async Task<ActionResult<List<BookingDto>>> Mine() => await bookings.MineAsync(UserId);
 

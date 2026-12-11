@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { peso } from '../format';
 import type { VehicleSummary } from '../types';
-import { BadgeCheck, Heart, MapPin, Plane, Star, Truck, Zap } from 'lucide-react';
+import { Award, BadgeCheck, Heart, MapPin, Plane, Star, Truck, Zap } from 'lucide-react';
 
 interface Props {
   vehicle: VehicleSummary;
@@ -31,7 +31,12 @@ export function VehicleCard({ vehicle: v, to, onToggleFavorite, compare }: Props
             <span className="muted"> · {v.type} · {v.seats} seats · {v.transmission}</span>
           </p>
           <p className="muted"><MapPin className="ico" aria-hidden="true" /> {v.location}</p>
-          {v.ownerVerified && <p className="verified-owner"><BadgeCheck className="ico" aria-hidden="true" /> Verified owner</p>}
+          {(v.ownerVerified || v.topOwner) && (
+            <p className="verified-owner">
+              {v.ownerVerified && <><BadgeCheck className="ico" aria-hidden="true" /> Verified owner</>}
+              {v.topOwner && <span className="top-owner"><Award className="ico" aria-hidden="true" /> Top owner</span>}
+            </p>
+          )}
           {(v.instantBook || v.offersDelivery || v.offersAirport) && (
             <p className="tags">
               {v.instantBook && <span className="tag"><Zap className="ico" aria-hidden="true" /> Instant book</span>}

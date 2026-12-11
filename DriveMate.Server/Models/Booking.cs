@@ -142,6 +142,10 @@ public class Booking
     public int HolidayPercent { get; set; }
     public decimal HolidaySurcharge { get; set; }
 
+    /// <summary>Weekend pricing: the car's Friday–Sunday percent when booked, and the extra it added (included in VehicleCost).</summary>
+    public int WeekendPercent { get; set; }
+    public decimal WeekendSurcharge { get; set; }
+
     /// <summary>Extras the customer chose (child seat, full tank…), and their total. The owner gets 85% of it.</summary>
     public List<BookingAddOn> AddOns { get; set; } = [];
     public decimal AddOnsCost { get; set; }

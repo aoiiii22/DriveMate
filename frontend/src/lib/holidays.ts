@@ -46,6 +46,30 @@ export function peakDaysIn(periods: PeakPeriod[], start: string, days: number): 
   return count;
 }
 
+/** Weekend pricing: rental days starting Friday, Saturday or Sunday (same rule as the server). */
+const isWeekend = (d: Date) => d.getDay() === 5 || d.getDay() === 6 || d.getDay() === 0;
+
+/**
+ * Which extra days get the holiday rate and which the weekend rate (same as HolidayCalendar.SplitDays):
+ * a day that is both gets only the higher percent, a tie counts as holiday.
+ */
+export function splitDays(periods: PeakPeriod[], start: string, days: number, holidayPercent: number, weekendPercent: number) {
+  const first = new Date(start);
+  let peak = 0, weekend = 0;
+  for (let i = 0; i < days; i++) {
+    const date = new Date(first.getTime() + i * 24 * 3600 * 1000);
+    const h = holidayPercent > 0 && periods.some((p) => localDate(date) >= p.from && localDate(date) <= p.to) ? holidayPercent : 0;
+    const w = weekendPercent > 0 && isWeekend(date) ? weekendPercent : 0;
+    if (h === 0 && w === 0) continue;
+    if (h >= w) peak++; else weekend++;
+  }
+  return { peak, weekend };
+}
+
+/** "Weekend rate (+10%, 2 days)". */
+export const weekendLabel = (percent: number, days?: number) =>
+  `Weekend rate (+${percent}%${days ? `, ${days} day${days === 1 ? '' : 's'}` : ''})`;
+
 /** "Holiday rate (+20%, 2 peak days)". */
 export const holidayLabel = (percent: number, peakDays?: number) =>
   `Holiday rate (+${percent}%${peakDays ? `, ${peakDays} peak day${peakDays === 1 ? '' : 's'}` : ''})`;

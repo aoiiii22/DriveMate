@@ -31,6 +31,27 @@ public static class HolidayCalendar
 
     public static bool IsPeak(DateOnly day) => Periods(day.Year).Any(p => p.Contains(day));
 
+    /// <summary>Weekend pricing: rental days that start on a Friday, Saturday or Sunday.</summary>
+    public static bool IsWeekend(DateOnly day) => day.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday;
+
+    /// <summary>
+    /// Which rental days get the holiday rate and which the weekend rate. A day that is both gets only the higher
+    /// percent (never both), and a tie counts as holiday. Days with neither are not counted.
+    /// </summary>
+    public static (int PeakDays, int WeekendDays) SplitDays(DateTime start, int days, int holidayPercent, int weekendPercent)
+    {
+        int peak = 0, weekend = 0;
+        for (var i = 0; i < days; i++)
+        {
+            var day = DateOnly.FromDateTime(start.AddDays(i));
+            var h = holidayPercent > 0 && IsPeak(day) ? holidayPercent : 0;
+            var w = weekendPercent > 0 && IsWeekend(day) ? weekendPercent : 0;
+            if (h == 0 && w == 0) continue;
+            if (h >= w) peak++; else weekend++;
+        }
+        return (peak, weekend);
+    }
+
     /// <summary>
     /// How many rental days start on a peak date. Day 1 starts at pick-up, day 2 exactly 24 hours later, and so on
     /// (the same 24-hour days as PricingService.CalculateDays).

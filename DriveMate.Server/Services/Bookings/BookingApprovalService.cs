@@ -11,7 +11,7 @@ public enum CheckLevel { Ok, Warning, Blocked }
 public record SafetyCheckDto(string Label, CheckLevel Level, string Detail);
 
 /// <summary>Everything the owner (or an admin) should look at before a request is accepted.</summary>
-public record BookingReviewDto(int BookingId, List<SafetyCheckDto> Checks, bool CanApprove);
+public record BookingReviewDto(int BookingId, List<SafetyCheckDto> Checks, bool CanApprove, IReadOnlyList<RenterNoteDto>? RenterNotes = null);
 
 /// <summary>
 /// The car owner accepts or declines each booking request for their car, so nobody is forced to cancel a trip they
@@ -71,7 +71,8 @@ public class BookingApprovalService(AppDbContext db, INotifier notifier, TimePro
         if (booking is null) return null;
         var checks = await ChecksFor(booking);
         return new BookingReviewDto(booking.Id, checks,
-            booking.Status == BookingStatus.AwaitingApproval && checks.All(c => c.Level != CheckLevel.Blocked));
+            booking.Status == BookingStatus.AwaitingApproval && checks.All(c => c.Level != CheckLevel.Blocked),
+            await RenterRatings.NotesAsync(db, booking.CustomerId));
     }
 
     public async Task<ServiceError?> AcceptAsync(int bookingId, string ownerId)
@@ -230,6 +231,12 @@ public class BookingApprovalService(AppDbContext db, INotifier notifier, TimePro
         Add("Trip history", problems.Count > 0 ? CheckLevel.Warning : CheckLevel.Ok,
             problems.Count > 0 ? $"{string.Join(", ", problems)} in {completed} completed trip{(completed == 1 ? "" : "s")}."
             : completed == 0 ? "First trip on DriveMate." : $"{completed} completed trip{(completed == 1 ? "" : "s")}, no problems.");
+
+        // Owners' ratings of this renter after earlier trips (private to owners).
+        var rating = await RenterRatings.SummaryAsync(db, b.CustomerId);
+        if (rating.Average is { } avg)
+            Add("Owner ratings", avg < RenterRatings.WarnBelow ? CheckLevel.Warning : CheckLevel.Ok,
+                $"{avg:0.0} stars from {rating.Count} owner rating{(rating.Count == 1 ? "" : "s")}.");
 
         if (utcNow - user.CreatedAt < NewAccount)
             Add("New account", CheckLevel.Warning, $"Joined {AsLocal(user.CreatedAt):MMM d}. Their ID is checked, but they have little history on DriveMate yet.");

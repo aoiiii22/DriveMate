@@ -22,6 +22,7 @@ import { EmptyState } from '../components/EmptyState';
 import { PartnerExtension } from '../components/TripExtensionCard';
 import { describePeaks, HOLIDAY_PERCENTS, usePeakDates } from '../lib/holidays';
 import { useAddOnCatalog } from '../lib/addOns';
+import { RateRenter, RenterRating, TopOwnerCard } from '../components/OwnerTrust';
 
 type Tab = 'bookings' | 'cars' | 'earnings';
 
@@ -40,6 +41,7 @@ export function OwnerPage({ onInspect }: Props) {
     <main className="page">
       <OwnerSummary key={summaryVersion} />
       <OwnerFeesCard />
+      <TopOwnerCard key={`top-${summaryVersion}`} />
       <div className="filters" role="tablist">
         {([['bookings', 'Bookings'], ['cars', 'My cars'], ['earnings', 'Earnings']] as const).map(([key, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'primary small' : 'ghost small'}
@@ -63,6 +65,7 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
   const [settling, setSettling] = useState<number | null>(null);
   const [cancelling, setCancelling] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState<number | null>(null);
+  const [rating, setRating] = useState<number | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const { ask } = useConfirm();
 
@@ -122,7 +125,7 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
             {b.customerPhotoUrl
               ? <img src={b.customerPhotoUrl} alt="" className="renter-photo" />
               : <User className="ico" aria-hidden="true" />}
-            <span>{b.customerName}{b.customerAge !== null && `, ${b.customerAge}`}{b.customerCity && ` · ${b.customerCity}`}{b.customerPhone && <> · <a href={`tel:${b.customerPhone}`}>{b.customerPhone}</a></>}</span>
+            <span>{b.customerName}{b.customerAge !== null && `, ${b.customerAge}`}{b.customerCity && ` · ${b.customerCity}`}{b.customerPhone && <> · <a href={`tel:${b.customerPhone}`}>{b.customerPhone}</a></>}<RenterRating average={b.renterAverage} count={b.renterRatings} />{b.myRenterStars !== null && <span className="muted small-text"> · You rated {b.myRenterStars}★</span>}</span>
           </p>
           {/* A cancelled booking only pays the owner their share of a late cancellation. */}
           {(b.status !== 'Cancelled' || (b.cancellationFee > 0 && b.ownerPayout > 0)) && (
@@ -171,6 +174,11 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
             {b.canCheckIn && <button className="primary small" onClick={() => void onInspect(b, 'PickUp').then((ok) => { if (ok) reload(); })}>Hand over (start trip)</button>}
             {b.canReturn && <button className="primary small" onClick={() => void onInspect(b, 'Return').then((ok) => { if (ok) reload(); })}>Car is back (end trip)</button>}
             {b.canSettleDeposit && <button className="primary small" onClick={() => setSettling(settling === b.id ? null : b.id)}>Settle deposit</button>}
+            {b.canRateRenter && !b.canSettleDeposit && (
+              <button className="ghost small" onClick={() => setRating(rating === b.id ? null : b.id)}>
+                {rating === b.id ? 'Close' : <><Star className="ico" aria-hidden="true" /> Rate renter</>}
+              </button>
+            )}
             {b.inspectionCount > 0 && (
               <button className="ghost small" onClick={() => setOpenPhotos(openPhotos === b.id ? null : b.id)}>
                 {openPhotos === b.id ? 'Hide trip photos' : 'Trip photos'}
@@ -191,6 +199,7 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
           )}
           {cancelling === b.id && <OwnerCancel bookingId={b.id} penalty={b.cancelPenalty} onDone={() => { setCancelling(null); reload(); }} />}
           {settling === b.id && <SettleDeposit booking={b} onDone={() => { setSettling(null); reload(); }} />}
+          {rating === b.id && <RateRenter bookingId={b.id} customerName={b.customerName} onDone={() => { setRating(null); load(); }} />}
           {openPhotos === b.id && <TripPhotos bookingId={b.id} />}
           {openChat === b.id && <MessageThread path={`/bookings/${b.id}/messages`} />}
         </article>
@@ -398,6 +407,7 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
     hasInsurance: car?.hasInsurance ?? false,
     insuranceParticipationFee: car?.insuranceParticipationFee != null ? String(car.insuranceParticipationFee) : '',
     holidayPercent: String(car?.holidayPercent ?? 0),
+    weekendPercent: String(car?.weekendPercent ?? 0),
     instantBook: car?.instantBook ?? false,
     // Empty text = "I don't offer this".
     deliveryFee: car?.deliveryFee != null ? String(car.deliveryFee) : '',
@@ -433,7 +443,7 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
     const body = {
       ...form, seats: Number(form.seats), pricePerDay: Number(form.pricePerDay),
       deliveryFee: numberOrNull(form.deliveryFee), airportFee: numberOrNull(form.airportFee),
-      insuranceParticipationFee: numberOrNull(form.insuranceParticipationFee), holidayPercent: Number(form.holidayPercent),
+      insuranceParticipationFee: numberOrNull(form.insuranceParticipationFee), holidayPercent: Number(form.holidayPercent), weekendPercent: Number(form.weekendPercent),
       addOns: Object.entries(addOnPrices).map(([kind, price]) => ({ kind, price: Number(price) })),
       year: numberOrNull(form.year), engineLiters: numberOrNull(form.engineLiters), kmPerLitre: numberOrNull(form.kmPerLitre),
       features: [...features],
@@ -525,6 +535,12 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
         </select>
       </label>
       <p className="hint">Peak dates are the same for every car{peaks.length > 0 ? `: ${describePeaks(peaks)}` : ''}. Only rental days on those dates cost more, and you get 85% of the extra too.</p>
+      <label>Weekend pricing
+        <select value={form.weekendPercent} onChange={set('weekendPercent')}>
+          {HOLIDAY_PERCENTS.map((p) => <option key={p} value={p}>{p === 0 ? 'Off (same price every day)' : `+${p}% on Fri, Sat and Sun`}</option>)}
+        </select>
+      </label>
+      <p className="hint">Rental days that start on a Friday, Saturday or Sunday cost more. If a day is also a holiday, only the higher of the two rates applies.</p>
       <fieldset className="addon-picker">
         <legend>Extras you can rent out</legend>
         {addOnCatalog.map((a) => {

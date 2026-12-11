@@ -104,7 +104,9 @@ public record QuoteDto(
     /// <summary>Signed in with an unused invite reward: what comes off (already taken off Total).</summary>
     decimal ReferralDiscount,
     /// <summary>The car has Instant book and this customer passes every check: no waiting for the owner.</summary>
-    bool InstantBook);
+    bool InstantBook,
+    /// <summary>Weekend pricing: extra for WeekendDays Friday–Sunday rental days at WeekendPercent (included in VehicleCost).</summary>
+    decimal WeekendSurcharge, int WeekendDays, int WeekendPercent);
 
 /// <summary>One chosen extra with its total for the trip.</summary>
 public record BookingAddOnDto(AddOnKind Kind, string Name, bool PerDay, decimal Price, decimal Total);
@@ -159,7 +161,9 @@ public record BookingDto(
     /// <summary>Holiday pricing extra, already included in VehicleCost.</summary>
     decimal HolidaySurcharge, int HolidayPercent,
     /// <summary>Chosen extras (included in TotalPrice), and whether it was approved by Instant book.</summary>
-    IReadOnlyList<BookingAddOnDto> AddOns, decimal AddOnsCost, bool InstantBooked);
+    IReadOnlyList<BookingAddOnDto> AddOns, decimal AddOnsCost, bool InstantBooked,
+    /// <summary>Weekend pricing extra, already included in VehicleCost.</summary>
+    decimal WeekendSurcharge, int WeekendPercent);
 
 /// <summary>A request to keep the car longer. ExpiresAt (UTC) = when the current step runs out.</summary>
 public record TripExtensionDto(int Id, ExtensionStatus Status, DateTime OldEndDate, DateTime NewEndDate, int Days,
