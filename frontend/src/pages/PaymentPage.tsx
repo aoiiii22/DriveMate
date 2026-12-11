@@ -1,5 +1,5 @@
 import { usePageTitle } from '../lib/usePageTitle';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { api } from '../api';
 import { depositHandlingFee, paymentLabel, peso, shortDateTime } from '../format';
@@ -9,6 +9,7 @@ import { Banknote, CircleCheck, CreditCard, Landmark, type LucideIcon, Smartphon
 import { PaymentTimeline } from '../components/PaymentTimeline';
 import { CancellationNote } from '../components/CancellationNote';
 import { ReceiptCard } from '../components/ReceiptCard';
+import { holidayLabel } from '../lib/holidays';
 
 const methods: { method: PaymentMethod; icon: LucideIcon; hint: string }[] = [
   { method: 'GCash', icon: Smartphone, hint: 'Pay now with your GCash wallet' },
@@ -79,14 +80,16 @@ export function PaymentPage() {
         <p className="muted">{b.pickupLocation} → {b.destination}</p>
 
         <dl className="summary">
-          <dt>Vehicle</dt><dd>{peso(b.vehicleCost)}</dd>
+          <dt>Vehicle</dt><dd>{peso(b.vehicleCost - b.holidaySurcharge)}</dd>
+          {b.holidaySurcharge > 0 && <><dt>{holidayLabel(b.holidayPercent)}</dt><dd>{peso(b.holidaySurcharge)}</dd></>}
           {b.longRentalDiscount > 0 && <><dt className="discount">Long-rental discount</dt><dd className="discount">−{peso(b.longRentalDiscount)}</dd></>}
           {b.distanceFee > 0 && <><dt>Distance{b.distanceKm ? ` (${(b.distanceKm * 2).toLocaleString('en-PH')} km there and back)` : ''}</dt><dd>{peso(b.distanceFee)}</dd></>}
           {b.driverCost > 0 && <><dt>Driver</dt><dd>{peso(b.driverCost)}</dd></>}
           {b.outOfTownFee > 0 && <><dt>Out-of-town (driver meals &amp; lodging)</dt><dd>{peso(b.outOfTownFee)}</dd></>}
           {b.protectionCost > 0 && <><dt>{b.protectionPlan} protection</dt><dd>{peso(b.protectionCost)}</dd></>}
           {b.deliveryFee > 0 && <><dt>{b.handover === 'Airport' ? 'Airport hand-over' : 'Delivery'}</dt><dd>{peso(b.deliveryFee)}</dd></>}
-          {b.promoDiscount > 0 && <><dt className="discount">Promo {b.promoCode}</dt><dd className="discount">−{peso(b.promoDiscount)}</dd></>}
+          {b.addOns.map((a) => <Fragment key={a.kind}><dt>{a.name}</dt><dd>{peso(a.total)}</dd></Fragment>)}
+          {b.promoDiscount > 0 && <><dt className="discount">{b.promoCode === 'INVITE' ? 'Invite reward' : `Promo ${b.promoCode}`}</dt><dd className="discount">−{peso(b.promoDiscount)}</dd></>}
           <dt>Rental total</dt><dd>{peso(b.totalPrice)}</dd>
           {b.securityDeposit > 0 && <><dt>{shownMethod === 'Card' ? 'Deposit (held on card)' : 'Refundable deposit'}</dt><dd>{peso(b.securityDeposit)}</dd></>}
           {depositFee > 0 && <><dt>Deposit handling fee (not refunded)</dt><dd>{peso(depositFee)}</dd></>}

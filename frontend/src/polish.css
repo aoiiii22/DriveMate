@@ -941,3 +941,24 @@ label.compare-toggle input { margin: 0; flex: none; }
 .owner-fees h3 .ico { color: #F59E0B; vertical-align: -3px; }
 .owner-fee-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .owner-fee-form input { width: 9.5rem; min-width: 0; }
+
+/* Trip extension: the request / answer box on trip cards. */
+.extension-box { display: grid; gap: 6px; margin: 8px 0; }
+.extension-box p { margin: 0; }
+.extension-box > button { justify-self: start; }
+.extension-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.extension-box label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Extras (add-ons): the checklist on the car page and the owner's car form. */
+.addon-picker { display: grid; gap: 8px; border: 1px solid var(--border, #e5e7eb); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.addon-picker legend { font-weight: 600; padding: 0 4px; }
+.addon-row { display: grid; gap: 4px; }
+.addon-row input[type='number'] { max-width: 180px; margin-left: 26px; }
+
+/* Invite friends page. */
+.invite-card { display: grid; gap: 10px; margin-bottom: 16px; }
+.invite-code { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.invite-code strong { font-size: 1.4rem; letter-spacing: 0.08em; }
+.invite-code input { flex: 1; min-width: 200px; }
+.invite-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.invite-list li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border, #e5e7eb); padding-bottom: 6px; }

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using DriveMate.Server.Models;
+using DriveMate.Server.Services;
 
 namespace DriveMate.Server.DTOs;
 
@@ -36,6 +37,15 @@ public class VehicleListingRequest : IValidatableObject
     /// <summary>The insurance participation fee (deductible): the most a renter pays towards a claim.</summary>
     [Range(0, 100_000)] public decimal? InsuranceParticipationFee { get; set; }
 
+    /// <summary>Holiday pricing: 0 (off), 10, 20 or 30 percent more on peak dates.</summary>
+    public int HolidayPercent { get; set; }
+
+    /// <summary>Extras this car offers (from DriveMate's list), each with the owner's price. Each kind at most once.</summary>
+    [MaxLength(10)] public List<AddOnPriceRequest> AddOns { get; set; } = [];
+
+    /// <summary>Instant book: verified customers skip the owner's approval.</summary>
+    public bool InstantBook { get; set; }
+
     // Photos are managed separately: /api/owner/vehicles/{id}/photos.
 
     /// <summary>
@@ -56,6 +66,10 @@ public class VehicleListingRequest : IValidatableObject
     {
         if (IsAvailable && !HasInsurance)
             yield return new ValidationResult("Confirm the car has comprehensive insurance before offering it for booking.", [nameof(HasInsurance)]);
+        if (AddOns.Select(a => a.Kind).Distinct().Count() != AddOns.Count)
+            yield return new ValidationResult("Each extra can be listed once.", [nameof(AddOns)]);
+        if (!HolidayCalendar.AllowedPercents.Contains(HolidayPercent))
+            yield return new ValidationResult("Holiday pricing can be off, +10%, +20% or +30%.", [nameof(HolidayPercent)]);
         if (HasInsurance && InsuranceParticipationFee is null)
             yield return new ValidationResult("Enter the insurance participation fee (what a renter pays towards a claim).", [nameof(InsuranceParticipationFee)]);
         if (Year > DateTime.Today.Year + 1)
@@ -74,7 +88,15 @@ public record OwnerVehicleDto(
     decimal? DeliveryFee, decimal? AirportFee, int RatingCount,
     IReadOnlyList<VehiclePhotoDto> Photos, IReadOnlyList<CarFeature> Features,
     int? Year, string? Color, decimal? EngineLiters, decimal? KmPerLitre,
-    bool HasInsurance, decimal? InsuranceParticipationFee);
+    bool HasInsurance, decimal? InsuranceParticipationFee, int HolidayPercent,
+    IReadOnlyList<VehicleAddOnDto> AddOns, bool InstantBook);
+
+/// <summary>One extra the owner offers on a car, at their price (per day or per trip is fixed by DriveMate).</summary>
+public class AddOnPriceRequest
+{
+    public AddOnKind Kind { get; set; }
+    [Range(1, 50_000)] public decimal Price { get; set; }
+}
 
 /// <summary>Add an uploaded photo (POST /api/files first) to a car's gallery.</summary>
 public class AddVehiclePhotoRequest
@@ -115,7 +137,8 @@ public record OwnerBookingDto(
     List<DepositCharge>? DepositCharges = null, bool CanReturn = false, decimal CashToCollect = 0m,
     decimal CancellationFee = 0m, decimal LateReturnFee = 0m, DateTime? ReturnedAt = null, DateTime? SettleBy = null,
     bool CanCancel = false, string? CancellationReason = null, decimal OwnerPenalty = 0m, decimal CancelPenalty = 0m,
-    DateTime? RespondBy = null, PaymentMethod? PaymentMethod = null);
+    DateTime? RespondBy = null, PaymentMethod? PaymentMethod = null, TripExtensionDto? Extension = null,
+    IReadOnlyList<string>? AddOns = null, bool InstantBooked = false);
 
 /// <summary>The owner cancels a booking before the trip starts (e.g. the car broke down). The customer is fully refunded.</summary>
 public class OwnerCancelRequest
@@ -180,7 +203,7 @@ public record DriverTripDto(
     string VehicleName, string VehiclePlate, string CustomerName, string? CustomerPhone,
     string PickupLocation, string Destination, decimal DriverPayout, bool Accepted,
     DepositStatus DepositStatus, int InspectionCount,
-    bool CanRespond, bool CanCheckIn, bool CanReturn);
+    bool CanRespond, bool CanCheckIn, bool CanReturn, TripExtensionDto? Extension = null);
 
 public class DeclineTripRequest
 {

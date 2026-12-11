@@ -10,7 +10,7 @@ export interface AuthState {
   loading: boolean;
   /** Both resolve with the signed-in user, so the caller knows which dashboard to open. */
   login: (email: string, password: string) => Promise<User>;
-  register: (fullName: string, email: string, phoneNumber: string, password: string) => Promise<User>;
+  register: (fullName: string, email: string, phoneNumber: string, password: string, referralCode?: string) => Promise<User>;
   logout: () => void;
   /** Use a fresh session from the server (e.g. after editing the profile, the name inside the token changes). */
   applySession: (session: AuthResponse) => void;

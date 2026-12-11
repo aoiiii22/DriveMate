@@ -31,7 +31,7 @@ public static class OwnerFees
         b.PaymentMethod == PaymentMethod.OwnerGCash
         && (b.Status == BookingStatus.Ongoing || b.Status == BookingStatus.Completed)
         && b.OwnerFeePaidAt == null
-        && b.PlatformFee > 0);
+        && b.PlatformFee - b.ExtensionsPlatformFee > 0);
 
     public static DateTime DueBy(DateTime tripEnd) => tripEnd.AddDays(DueDays);
 
@@ -44,7 +44,7 @@ public static class OwnerFees
             .Select(b => new
             {
                 b.Id, b.Vehicle!.OwnerId, b.Vehicle.Owner!.FullName, b.Vehicle.Owner.PhoneNumber, CarName = b.Vehicle.Name,
-                b.EndDate, b.PlatformFee, b.OwnerFeeReference, b.OwnerFeeSubmittedAt,
+                b.EndDate, PlatformFee = b.PlatformFee - b.ExtensionsPlatformFee, b.OwnerFeeReference, b.OwnerFeeSubmittedAt,
             })
             .ToListAsync();
         return [.. rows

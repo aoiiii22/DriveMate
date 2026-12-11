@@ -13,11 +13,21 @@ public record PriceQuote(
     /// <summary>Driver trips leaving Nueva Ecija: a daily fee for the driver's meals and lodging (see PricingService).</summary>
     public decimal OutOfTownFee { get; init; }
 
+    /// <summary>Holiday pricing: the extra for rental days on peak dates. Already included in VehicleCost.</summary>
+    public decimal HolidaySurcharge { get; init; }
+
+    /// <summary>How many rental days fall on peak dates, and the car's surcharge (percent) at the time.</summary>
+    public int PeakDays { get; init; }
+    public int HolidayPercent { get; init; }
+
     /// <summary>Distance fee for the car: km there and back × rate, +20% on mountain roads. Goes to the owner (see PricingService).</summary>
     public decimal DistanceFee { get; init; }
 
+    /// <summary>Paid extras (child seat, full tank…). Goes to the owner like the car price (85%).</summary>
+    public decimal AddOnsCost { get; init; }
+
     /// <summary>Everything before the promo code.</summary>
-    public decimal Subtotal => VehicleCost - LongRentalDiscount + DistanceFee + DriverCost + OutOfTownFee + ProtectionCost + DeliveryFee;
+    public decimal Subtotal => VehicleCost - LongRentalDiscount + DistanceFee + AddOnsCost + DriverCost + OutOfTownFee + ProtectionCost + DeliveryFee;
 
     /// <summary>What the customer pays (the deposit is separate because it's refunded).</summary>
     public decimal Total => Subtotal - PromoDiscount;
@@ -26,7 +36,7 @@ public record PriceQuote(
     /// Owner's share: 85% of the (discounted) vehicle cost and of the distance fee (it pays for the car's fuel and wear),
     /// plus the full delivery fee (they do the driving).
     /// </summary>
-    public decimal OwnerPayout => PricingService.Payout(VehicleCost - LongRentalDiscount + DistanceFee) + DeliveryFee;
+    public decimal OwnerPayout => PricingService.Payout(VehicleCost - LongRentalDiscount + DistanceFee + AddOnsCost) + DeliveryFee;
 
     /// <summary>Driver's share: 90% of the driver cost, plus the whole out-of-town fee (it pays for their meals and lodging).</summary>
     public decimal DriverPayout => PricingService.DriverPayout(DriverCost) + OutOfTownFee;
@@ -138,15 +148,22 @@ public static class PricingService
         return Math.Round(fee, 2);
     }
 
+    /// <summary>Holiday pricing: the car's daily price × the owner's percent, for each rental day on a peak date.</summary>
+    public static decimal HolidaySurcharge(decimal pricePerDay, int percent, int peakDays) =>
+        Math.Round(pricePerDay * percent / 100m * peakDays, 2);
+
     /// <summary>
     /// Total = vehicle cost − long-rental discount + distance + driver + protection + delivery (− promo, applied later).
     /// The discount only applies to the vehicle: drivers are paid their full daily rate.
     /// </summary>
     public static PriceQuote Quote(decimal vehiclePricePerDay, decimal? driverPricePerDay, DateTime start, DateTime end,
-        ProtectionPlan plan = ProtectionPlan.Basic, decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m)
+        ProtectionPlan plan = ProtectionPlan.Basic, decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m,
+        int holidayPercent = 0)
     {
         var days = CalculateDays(start, end);
-        var vehicleCost = vehiclePricePerDay * days;
+        var peakDays = holidayPercent > 0 ? HolidayCalendar.PeakDays(start, days) : 0;
+        var surcharge = HolidaySurcharge(vehiclePricePerDay, holidayPercent, peakDays);
+        var vehicleCost = vehiclePricePerDay * days + surcharge;
         var longDiscount = Math.Round(vehicleCost * LongRentalRate(days), 2);
         var driverCost = (driverPricePerDay ?? 0m) * days;
         var protectionCost = PlanInfo(plan).PricePerDay * days;
@@ -155,6 +172,7 @@ public static class PricingService
         {
             OutOfTownFee = outOfTown && driverPricePerDay is not null ? OutOfTownFeePerDay * days : 0m,
             DistanceFee = distanceFee,
+            HolidaySurcharge = surcharge, PeakDays = peakDays, HolidayPercent = holidayPercent,
         };
     }
 }

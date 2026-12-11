@@ -167,6 +167,14 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
     {
         var items = new List<ReceiptItemDto>();
         var cancelled = b.Status == BookingStatus.Cancelled;
+        if (PaidToPartner(b) && !cancelled)
+        {
+            // Cash / owner's-GCash trip: the owner collected the trip money; DriveMate pays only the online extension.
+            var fee = b.ExtensionsTotal - b.ExtensionsDriverPayout - b.ExtensionsOwnerPayout;
+            items.Add(new("Trip extension (paid online)", b.ExtensionsTotal - b.ExtensionsDriverPayout));
+            items.Add(new($"DriveMate fee{Percent(fee, b.ExtensionsTotal - b.ExtensionsDriverPayout)}", -fee));
+            return new(b.Id, b.Vehicle!.Name, b.StartDate, b.EndDate, "Trip extension", b.ExtensionsTotal, items, b.ExtensionsOwnerPayout);
+        }
         if (cancelled)
         {
             if (b.OwnerPayout > 0) items.Add(new("Your share of the late-cancellation fee", b.OwnerPayout));
@@ -197,11 +205,19 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
             items, b.OwnerPayout + b.DepositDeduction - b.OwnerPenalty);
     }
 
+    /// <summary>Cash on pick-up and owner's-GCash trips: the trip money went to the owner, not through DriveMate.</summary>
+    private static bool PaidToPartner(Booking b) => b.PaymentMethod is PaymentMethod.CashOnPickup or PaymentMethod.OwnerGCash;
+
     /// <summary>A driver's line: the driver fee after DriveMate's cut, plus the out-of-town fee.</summary>
     private static ReceiptBookingDto DriverReceipt(Booking b)
     {
         var items = new List<ReceiptItemDto>();
         var cancelled = b.Status == BookingStatus.Cancelled;
+        if (PaidToPartner(b) && !cancelled)
+        {
+            items.Add(new("Trip extension: your share (paid online)", b.ExtensionsDriverPayout));
+            return new(b.Id, b.Vehicle!.Name, b.StartDate, b.EndDate, "Trip extension", b.ExtensionsTotal, items, b.ExtensionsDriverPayout);
+        }
         if (cancelled) items.Add(new("Your share of the late-cancellation fee", b.DriverPayout));
         else
         {

@@ -23,4 +23,12 @@ public class AppUser : IdentityUser
     public string? ProfilePhotoUrl { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>This user's invite code (made the first time they open "Invite friends"), e.g. "JHODEL4821".</summary>
+    [MaxLength(20)]
+    public string? ReferralCode { get; set; }
+
+    /// <summary>Who invited this user (the code they entered when signing up), if anyone.</summary>
+    public string? ReferredById { get; set; }
+    public AppUser? ReferredBy { get; set; }
 }

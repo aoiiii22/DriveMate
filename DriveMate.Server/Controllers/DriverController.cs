@@ -46,7 +46,7 @@ public class DriverController(AppDbContext db, INotifier notifier) : ControllerB
         var uid = UserId;
         var now = DateTime.Now;
         var endOfToday = DateTime.Today.AddDays(1);
-        return await db.Bookings.AsNoTracking()
+        var trips = await db.Bookings.AsNoTracking()
             .Where(b => b.Driver != null && b.Driver.UserId == uid)
             .OrderByDescending(b => b.StartDate)
             .Select(b => new DriverTripDto(b.Id, b.Status, b.StartDate, b.EndDate,
@@ -60,6 +60,8 @@ public class DriverController(AppDbContext db, INotifier notifier) : ControllerB
                     && !b.Inspections.Any(i => i.Stage == InspectionStage.PickUp),
                 b.Status == BookingStatus.Ongoing && !b.Inspections.Any(i => i.Stage == InspectionStage.Return)))
             .ToListAsync();
+        var extensions = await TripExtensionService.LatestAsync(db, trips.Select(t => t.Id).ToList());
+        return trips.Select(t => extensions.GetValueOrDefault(t.Id) is { } e ? t with { Extension = e } : t).ToList();
     }
 
     [HttpPost("trips/{id:int}/accept")]

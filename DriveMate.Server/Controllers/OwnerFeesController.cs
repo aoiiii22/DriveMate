@@ -64,7 +64,7 @@ public class OwnerFeesController(AppDbContext db, INotifier notifier, Auditor au
         booking.OwnerFeeSubmittedAt = DateTime.UtcNow;
         foreach (var adminId in await AdminIdsAsync())
             notifier.Send(adminId, "Owner fee to check",
-                $"#{bookingId} {booking.Vehicle!.Name}: the owner says they sent ₱{booking.PlatformFee:N0} to DriveMate's GCash (ref {booking.OwnerFeeReference}).",
+                $"#{bookingId} {booking.Vehicle!.Name}: the owner says they sent ₱{booking.PlatformFee - booking.ExtensionsPlatformFee:N0} to DriveMate's GCash (ref {booking.OwnerFeeReference}).",
                 "admin-payouts", bookingId);
         await db.SaveChangesAsync();
         return NoContent();
@@ -89,8 +89,8 @@ public class OwnerFeesController(AppDbContext db, INotifier notifier, Auditor au
 
         booking.OwnerFeePaidAt = DateTime.UtcNow;
         var owner = booking.Vehicle!.Owner!;
-        audit.Log("OwnerFeeConfirmed", owner.Id, owner.FullName, $"#{bookingId} ₱{booking.PlatformFee:N0} ref {booking.OwnerFeeReference ?? "(none)"}");
-        notifier.Send(owner.Id, "DriveMate fee received", $"Thanks! We received ₱{booking.PlatformFee:N0} for #{bookingId} {booking.Vehicle.Name}.",
+        audit.Log("OwnerFeeConfirmed", owner.Id, owner.FullName, $"#{bookingId} ₱{booking.PlatformFee - booking.ExtensionsPlatformFee:N0} ref {booking.OwnerFeeReference ?? "(none)"}");
+        notifier.Send(owner.Id, "DriveMate fee received", $"Thanks! We received ₱{booking.PlatformFee - booking.ExtensionsPlatformFee:N0} for #{bookingId} {booking.Vehicle.Name}.",
             "owner-earnings", bookingId);
         await db.SaveChangesAsync();
         return NoContent();

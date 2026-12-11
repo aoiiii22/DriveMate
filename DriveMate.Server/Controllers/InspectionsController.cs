@@ -103,6 +103,9 @@ public class InspectionsController(AppDbContext db, INotifier notifier) : Contro
         {
             // The deposit stays Held until the owner settles it (or BookingTimers does after 3 days).
             RecordReturn(booking);
+            // The car is back: an extension still being asked about is no longer needed.
+            await db.TripExtensions.Where(e => e.BookingId == booking.Id && TripExtensionService.OpenStatuses.Contains(e.Status))
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExtensionStatus.Withdrawn));
         }
 
         notifier.BookingParties(await db.Bookings.Parties(bookingId).FirstAsync(), uid,
@@ -147,6 +150,9 @@ public class InspectionsController(AppDbContext db, INotifier notifier) : Contro
             if (booking.Status != BookingStatus.Ongoing)
                 return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Only ongoing trips can be returned.");
             RecordReturn(booking);
+            // The car is back: an extension still being asked about is no longer needed.
+            await db.TripExtensions.Where(e => e.BookingId == booking.Id && TripExtensionService.OpenStatuses.Contains(e.Status))
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExtensionStatus.Withdrawn));
         }
 
         notifier.BookingParties(await db.Bookings.Parties(bookingId).FirstAsync(), uid,

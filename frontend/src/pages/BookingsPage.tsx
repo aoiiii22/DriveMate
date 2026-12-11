@@ -16,6 +16,7 @@ import type { Booking } from '../types';
 import { Briefcase, CalendarPlus, CircleX, CreditCard, History, MessageSquare, Plane, ReceiptText, ShieldCheck, Star, Truck } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 import { Stars } from '../components/Stars';
+import { CustomerExtension } from '../components/TripExtensionCard';
 
 /** Which extra panel is open under a booking (only one at a time). */
 type Panel = { id: number; kind: 'photos' | 'chat' | 'review' | 'receipt' } | null;
@@ -184,6 +185,7 @@ export function BookingsPage() {
                   : ' (unpaid)'}</span>}
                 {b.canPay && b.payBy && <span className="muted"> · pay by {shortDateTime(b.payBy)}</span>}
               </p>
+              <CustomerExtension booking={b} onChanged={load} />
               <p className="muted small-text">
                 {b.securityDeposit > 0 && <><ShieldCheck className="ico" aria-hidden="true" /> Deposit {peso(b.securityDeposit)}: {depositText(b)}</>}
                 {b.depositDeduction > 0 && <> ({peso(b.depositDeduction)} kept: {chargesText(b.depositCharges) || b.depositNote}{b.depositCharges.length > 0 && b.depositNote && `. ${b.depositNote}`})</>}

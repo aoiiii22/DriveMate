@@ -79,3 +79,9 @@ public static class Roles
 
     public static readonly string[] All = [Customer, Driver, Owner, Admin, SuperAdmin];
 }
+
+/// <summary>
+/// A trip extension's steps: the owner answers, then the driver (driver trips only), then the customer pays.
+/// Declined, Withdrawn (by the customer) and Expired end it without changing the trip.
+/// </summary>
+public enum ExtensionStatus { AwaitingOwner, AwaitingDriver, AwaitingPayment, Paid, Declined, Withdrawn, Expired }

@@ -33,6 +33,18 @@ public interface IBookingApprovalService
     Task<ServiceError?> AcceptAsync(int bookingId, string ownerId);
 
     /// <summary>
+    /// Instant book: true when this customer would pass every check for this trip with no warnings at all
+    /// (ID and licence approved, details complete, no problem history, not a brand-new account, not short notice…).
+    /// </summary>
+    Task<bool> QualifiesForInstantBookAsync(string customerId, int vehicleId, bool withDriver, DateTime start, DateTime end);
+
+    /// <summary>
+    /// Called right after a request is saved on an Instant book car: approves it straight away (AwaitingApproval → Pending,
+    /// the 30-minute payment clock starts) when the customer qualifies. Returns false to leave it for the owner.
+    /// </summary>
+    Task<bool> TryInstantAcceptAsync(Booking booking);
+
+    /// <summary>
     /// AwaitingApproval → Cancelled, with the reason shown to the customer. With <paramref name="ownerId"/> the owner
     /// declines their own request; without it an admin turns it down. Nothing was paid, so nothing is kept.
     /// </summary>
@@ -76,22 +88,68 @@ public class BookingApprovalService(AppDbContext db, INotifier notifier, TimePro
         if (checks.FirstOrDefault(c => c.Level == CheckLevel.Blocked) is { } blocked)
             return ServiceError.BadRequest($"Can't accept yet: {blocked.Label}. {blocked.Detail}");
 
-        booking.Status = BookingStatus.Pending;
-        booking.ApprovedAt = clock.GetUtcNow().UtcDateTime;
+        Approve(booking);
 
         var warnings = checks.Where(c => c.Level == CheckLevel.Warning).Select(c => c.Label).ToList();
         audit.Log("BookingApproved", booking.CustomerId, booking.Customer?.FullName,
             $"Booking #{booking.Id} ({booking.Vehicle!.Name}) accepted by the owner."
             + (warnings.Count > 0 ? $" Warnings accepted: {string.Join(", ", warnings)}." : " No warnings."));
 
-        var mins = BookingTimers.PayWithin.TotalMinutes;
-        var when = $"{booking.StartDate:MMM d}–{booking.EndDate:MMM d}";
-        notifier.Send(booking.CustomerId, "Booking accepted",
-            $"The owner accepted {booking.Vehicle.Name}, {when}. Please pay within {mins:0} minutes to confirm it.", "pay", booking.Id);
-        if (booking.Driver is { } driver)
-            notifier.Send(driver.UserId, "New trip request", $"{booking.Vehicle.Name}, {when}. Please accept or decline.", "driver", booking.Id);
+        NotifyApproved(booking, "The owner accepted");
         await db.SaveChangesAsync();
         return null;
+    }
+
+    public async Task<bool> QualifiesForInstantBookAsync(string customerId, int vehicleId, bool withDriver, DateTime start, DateTime end)
+    {
+        var vehicle = await db.Vehicles.AsNoTracking().FirstOrDefaultAsync(v => v.Id == vehicleId);
+        if (vehicle is not { InstantBook: true }) return false;
+        // A preview for the price box: the agreement is ticked when they book, so count it as accepted here.
+        return Clean(await ChecksFor(new Booking
+        {
+            CustomerId = customerId, VehicleId = vehicleId, Vehicle = vehicle, WithDriver = withDriver, StartDate = start, EndDate = end,
+            AgreementAcceptedAt = clock.GetUtcNow().UtcDateTime,
+        }));
+    }
+
+    public async Task<bool> TryInstantAcceptAsync(Booking booking)
+    {
+        var vehicle = booking.Vehicle ?? await db.Vehicles.FindAsync(booking.VehicleId);
+        if (vehicle is not { InstantBook: true } || booking.Status != BookingStatus.AwaitingApproval) return false;
+        booking.Vehicle ??= vehicle; // the safety review reads the car
+        if (!Clean(await ChecksFor(booking))) return false;
+
+        Approve(booking);
+        booking.InstantBooked = true;
+        audit.Log("BookingApproved", booking.CustomerId, null,
+            $"Booking #{booking.Id} ({vehicle.Name}) approved by Instant book: every check passed, no warnings.");
+        NotifyApproved(booking, "Instant book confirmed");
+        notifier.Send(vehicle.OwnerId, "Instant booking",
+            $"{vehicle.Name}, {booking.StartDate:MMM d}–{booking.EndDate:MMM d}, booked with Instant book. The customer is paying now.",
+            "owner", booking.Id);
+        return true;
+    }
+
+    /// <summary>Instant book needs a spotless review: nothing blocked and no warnings for the owner to weigh.</summary>
+    private static bool Clean(List<SafetyCheckDto> checks) => checks.All(c => c.Level == CheckLevel.Ok);
+
+    private void Approve(Booking booking)
+    {
+        booking.Status = BookingStatus.Pending;
+        booking.ApprovedAt = clock.GetUtcNow().UtcDateTime;
+    }
+
+    /// <summary>The customer has 30 minutes to pay; the driver (if any) is asked to confirm.</summary>
+    private void NotifyApproved(Booking booking, string title)
+    {
+        var mins = BookingTimers.PayWithin.TotalMinutes;
+        var when = $"{booking.StartDate:MMM d}–{booking.EndDate:MMM d}";
+        var name = booking.Vehicle?.Name ?? "Your car";
+        notifier.Send(booking.CustomerId, title == "The owner accepted" ? "Booking accepted" : title,
+            $"{(title == "The owner accepted" ? $"The owner accepted {name}" : name)}, {when}. Please pay within {mins:0} minutes to confirm it.",
+            "pay", booking.Id);
+        if (booking.Driver is { } driver)
+            notifier.Send(driver.UserId, "New trip request", $"{name}, {when}. Please accept or decline.", "driver", booking.Id);
     }
 
     public async Task<ServiceError?> DeclineAsync(int bookingId, string reason, string? ownerId = null)

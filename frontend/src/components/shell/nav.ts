@@ -136,6 +136,7 @@ export function pageToPath(page: string, bookingId?: number | null): string {
     case 'driver-earnings': return '/driver?tab=earnings';
     case 'pay': return bookingId ? `/pay/${bookingId}` : '/trips';
     case 'search': return '/search';
+    case 'invite': return '/account/invite';
     case 'verify':
     case 'partner': return `/${page}`;
     case 'owner':

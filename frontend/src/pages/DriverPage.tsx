@@ -11,6 +11,7 @@ import { TripPhotos } from '../components/TripPhotos';
 import { peso, shortDateTime, statusLabel } from '../format';
 import type { DriverProfile, DriverTrip, InspectionStage, InspectionTarget } from '../types';
 import { MessageSquare, Star, User } from 'lucide-react';
+import { PartnerExtension } from '../components/TripExtensionCard';
 
 interface Props {
   onInspect: (target: InspectionTarget, stage: InspectionStage) => Promise<boolean>;
@@ -129,6 +130,7 @@ export function DriverPage({ onInspect }: Props) {
               <p className="muted">{t.pickupLocation} → {t.destination} · {t.vehiclePlate}</p>
               <p><User className="ico" aria-hidden="true" /> {t.customerName}{t.customerPhone && <> · <a href={`tel:${t.customerPhone}`}>{t.customerPhone}</a></>}</p>
               <p>You receive <strong>{peso(t.driverPayout)}</strong>{t.accepted && <span className="muted"> · accepted</span>}</p>
+              <PartnerExtension extension={t.extension} role="driver" onChanged={loadTrips} />
               <div className="actions">
                 {t.canRespond && <button className="primary small" onClick={() => respond(t, true)}>Accept</button>}
                 {t.canRespond && <button className="ghost small" onClick={() => respond(t, false)}>Decline</button>}

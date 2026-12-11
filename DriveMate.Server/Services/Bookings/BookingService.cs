@@ -9,7 +9,7 @@ namespace DriveMate.Server.Services;
 /// <summary>Everything a customer can do with their bookings. Used by BookingsController.</summary>
 public interface IBookingService
 {
-    Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query);
+    Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query, string? customerId = null);
     Task<ServiceResult<BookingDto>> CreateAsync(string customerId, CreateBookingRequest request);
     Task<List<BookingDto>> MineAsync(string customerId);
     Task<BookingDto?> GetAsync(string customerId, int bookingId);
@@ -34,15 +34,17 @@ public class BookingService(
     IPriceCalculator prices,
     HandoverCatalog handovers,
     ICustomerEligibility eligibility,
+    IBookingApprovalService approvals,
     TimeProvider clock) : IBookingService
 {
     private DateTime LocalNow => clock.GetLocalNow().DateTime;
     private DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
 
-    public async Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query)
+    public async Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query, string? customerId = null)
     {
         var vehicle = await db.Vehicles.AsNoTracking().Where(v => v.Id == query.VehicleId)
-            .Select(v => new { v.PricePerDay, v.DeliveryFee, v.AirportFee }).FirstOrDefaultAsync();
+            .Select(v => new { v.Id, v.PricePerDay, v.DeliveryFee, v.AirportFee, v.HolidayPercent, v.InstantBook, AddOns = v.AddOns.ToList() })
+            .FirstOrDefaultAsync();
         if (vehicle is null) return ServiceError.NotFound();
 
         decimal? driverPrice = null;
@@ -61,11 +63,20 @@ public class BookingService(
         if (destination is { ReachableByCar: false }) destination = null; // islands: no distance fee (booking rejects them)
         var outOfTown = prices.IsOutOfTown(driverPrice is not null, destination);
         var q = prices.Quote(vehicle.PricePerDay, driverPrice, query.Start!.Value, query.End!.Value, deliveryFee: fee, outOfTown: outOfTown,
-            distanceFee: prices.DistanceFee(destination));
+            distanceFee: prices.DistanceFee(destination), holidayPercent: vehicle.HolidayPercent);
+        if (ChooseAddOns(vehicle.AddOns, query.AddOns, q.Days) is not { } chosen)
+            return ServiceError.BadRequest("This car doesn't offer one of those extras.");
+        q = q with { AddOnsCost = chosen.Sum(a => a.Total) };
+        var reward = customerId is null ? 0m : Referrals.DiscountFor(await Referrals.AvailableAsync(db, customerId), q.PlatformFee);
+        q = q with { PromoDiscount = reward };
+        var instant = vehicle.InstantBook && customerId is not null
+            && await approvals.QualifiesForInstantBookAsync(customerId, vehicle.Id, query.DriverId is not null, query.Start!.Value, query.End!.Value);
 
         return new QuoteDto(q.Days, q.VehicleCost, q.LongRentalDiscount, prices.LongRentalRate(q.Days), q.DriverCost,
             q.OutOfTownFee, q.DeliveryFee, q.Subtotal, q.Total, q.SecurityDeposit,
-            q.DistanceFee, destination?.Km, destination?.Mountain ?? false);
+            q.DistanceFee, destination?.Km, destination?.Mountain ?? false,
+            q.HolidaySurcharge, q.PeakDays, q.HolidayPercent,
+            chosen.Select(ToDto).ToList(), q.AddOnsCost, reward, instant);
     }
 
     public async Task<ServiceResult<BookingDto>> CreateAsync(string customerId, CreateBookingRequest request)
@@ -133,7 +144,15 @@ public class BookingService(
         // The server always calculates the price itself. Never trust a price sent by the browser.
         // No protection plan (stored as Basic, which costs nothing) and no promo code.
         var quote = prices.Quote(vehicle.PricePerDay, driver?.PricePerDay, start, end, deliveryFee: handoverFee,
-            outOfTown: prices.IsOutOfTown(driver is not null, destination), distanceFee: prices.DistanceFee(destination));
+            outOfTown: prices.IsOutOfTown(driver is not null, destination), distanceFee: prices.DistanceFee(destination),
+            holidayPercent: vehicle.HolidayPercent);
+        await db.Entry(vehicle).Collection(v => v.AddOns).LoadAsync();
+        if (ChooseAddOns(vehicle.AddOns, request.AddOns, quote.Days) is not { } addOns)
+            return ServiceError.BadRequest("This car doesn't offer one of those extras.");
+        quote = quote with { AddOnsCost = addOns.Sum(a => a.Total) };
+        // Invite reward (₱200, paid by DriveMate): taken off DriveMate's own fee, never the partners' share.
+        var reward = await Referrals.AvailableAsync(db, customerId);
+        quote = quote with { PromoDiscount = Referrals.DiscountFor(reward, quote.PlatformFee) };
 
         var booking = new Booking
         {
@@ -168,14 +187,23 @@ public class BookingService(
             OutOfTownFee = quote.OutOfTownFee,
             DistanceFee = quote.DistanceFee,
             DistanceKm = destination.Km,
+            HolidayPercent = quote.HolidayPercent,
+            HolidaySurcharge = quote.HolidaySurcharge,
+            AddOns = addOns,
+            AddOnsCost = quote.AddOnsCost,
+            PromoCode = quote.PromoDiscount > 0 ? Referrals.BookingCode : null,
+            PromoDiscount = quote.PromoDiscount,
         };
         db.Bookings.Add(booking);
         await db.SaveChangesAsync(); // first save gives the booking its Id for the notifications
+        if (quote.PromoDiscount > 0) reward!.UsedOnBookingId = booking.Id;
 
         var when = $"{start:MMM d}–{end:MMM d}";
         var hours = BookingTimers.ApproveWithin.TotalHours;
-        notifier.Send(vehicle.OwnerId, "New booking request",
-            $"{vehicle.Name}, {when}. Please accept or decline within {hours:0} hours.", "owner", booking.Id);
+        // Instant book: a customer who passes every check skips the owner's answer (BookingApprovalService notifies everyone).
+        if (!await approvals.TryInstantAcceptAsync(booking))
+            notifier.Send(vehicle.OwnerId, "New booking request",
+                $"{vehicle.Name}, {when}. Please accept or decline within {hours:0} hours.", "owner", booking.Id);
         // The driver is asked to accept only after the owner accepts, so they never act on a request that gets declined.
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -360,6 +388,21 @@ public class BookingService(
     /// An Expression (not a plain method) so EF Core can translate it into SQL.
     /// The Can* flags must match the rules in CancelAsync() and InspectionsController.
     /// </summary>
+/// <summary>The extras the customer asked for, at this car's prices. Null when the car doesn't offer one of them.</summary>
+    private static List<BookingAddOn>? ChooseAddOns(List<VehicleAddOn> offered, List<AddOnKind> wanted, int days)
+    {
+        var chosen = new List<BookingAddOn>();
+        foreach (var kind in wanted.Distinct())
+        {
+            if (offered.FirstOrDefault(a => a.Kind == kind) is not { } a) return null;
+            chosen.Add(new BookingAddOn { Kind = kind, Price = a.Price, Total = AddOnCatalog.Cost(kind, a.Price, days) });
+        }
+        return chosen;
+    }
+
+    private static BookingAddOnDto ToDto(BookingAddOn a) =>
+        new(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, a.Total);
+
     private Expression<Func<Booking, BookingDto>> ToDto()
     {
         var now = LocalNow;
@@ -393,6 +436,16 @@ public class BookingService(
             b.DistanceFee, b.DistanceKm,
             // Shown only once the customer chose to pay the owner's GCash and the booking is confirmed (GCash numbers are phone numbers).
             b.PaymentMethod == PaymentMethod.OwnerGCash && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Ongoing)
-                ? b.Vehicle.Owner!.PhoneNumber : null);
+                ? b.Vehicle.Owner!.PhoneNumber : null,
+            b.Extensions.OrderByDescending(e => e.Id)
+                .Select(e => new TripExtensionDto(e.Id, e.Status, e.OldEndDate, e.NewEndDate, e.Days, e.Total, e.OwnerPayout, e.DriverPayout,
+                    e.ExpiresAt, e.DeclineReason))
+                .FirstOrDefault(),
+            b.ExtensionsTotal,
+            b.Status == BookingStatus.Ongoing && b.EndDate > now
+                && !b.Extensions.Any(e => TripExtensionService.OpenStatuses.Contains(e.Status)),
+            b.HolidaySurcharge, b.HolidayPercent,
+            b.AddOns.OrderBy(a => a.Kind).Select(a => new BookingAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, a.Total)).ToList(),
+            b.AddOnsCost, b.InstantBooked);
     }
 }

@@ -15,6 +15,10 @@ public class RegisterRequest
 
     [Required, MinLength(8), MaxLength(100)]
     public string Password { get; set; } = string.Empty;
+
+    /// <summary>A friend's invite code (optional): ₱200 off the first trip, and ₱200 for the friend after it.</summary>
+    [MaxLength(20)]
+    public string? ReferralCode { get; set; }
 }
 
 public class LoginRequest
@@ -64,3 +68,11 @@ public record UserDto(string Id, string FullName, string Email, string? PhoneNum
 
 /// <summary>Returned by login and register: the token plus who it belongs to.</summary>
 public record AuthResponse(string Token, DateTime ExpiresAt, UserDto User);
+
+/// <summary>The "Invite friends" card: the user's code and what their invites earned.</summary>
+public record ReferralSummaryDto(string Code, decimal RewardAmount, int Invited, int Rewarded, decimal Available,
+    IReadOnlyList<ReferralRewardDto> Rewards);
+
+/// <summary>One ₱200 reward: why it was given, and whether it is still free or which booking used it.</summary>
+public record ReferralRewardDto(int Id, DriveMate.Server.Models.ReferralRewardKind Kind, decimal Amount, string? FriendName,
+    DateTime CreatedAt, int? UsedOnBookingId);
