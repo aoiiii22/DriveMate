@@ -15,7 +15,7 @@ public record PayoutLine(string UserId, string Name, string? Phone, string Role,
 /// finished, and that no payout has covered yet.
 /// - Owners: their 85% share (+ delivery fee) and anything kept from the deposit, minus cancellation penalties.
 /// - Drivers: their 90% share (+ out-of-town fee).
-/// Cash on pick-up bookings are left out: the owner already collected that money from the customer.
+/// Cash on pick-up and owner's-GCash bookings are left out: the owner already collected that money from the customer.
 /// </summary>
 public static class PayoutLedger
 {
@@ -25,11 +25,11 @@ public static class PayoutLedger
     /// <summary>Every unpaid line, or only one person's when <paramref name="userId"/> is given.</summary>
     public static async Task<List<PayoutLine>> UnpaidAsync(AppDbContext db, string? userId = null)
     {
-        const PaymentMethod cash = PaymentMethod.CashOnPickup;
+        const PaymentMethod cash = PaymentMethod.CashOnPickup, ownerGCash = PaymentMethod.OwnerGCash;
 
         var owners = db.Bookings.AsNoTracking()
             .Where(b => b.OwnerPayoutRecordId == null)
-            .Where(b => (b.PaymentMethod != cash
+            .Where(b => (b.PaymentMethod != cash && b.PaymentMethod != ownerGCash
                          && (b.Status == BookingStatus.Completed || (b.Status == BookingStatus.Cancelled && b.OwnerPayout > 0)))
                         || b.OwnerPenalty > 0);
         if (userId != null) owners = owners.Where(b => b.Vehicle!.OwnerId == userId);
@@ -41,7 +41,7 @@ public static class PayoutLedger
             .ToListAsync();
 
         var drivers = db.Bookings.AsNoTracking()
-            .Where(b => b.Driver != null && b.DriverPayoutRecordId == null && b.PaymentMethod != cash)
+            .Where(b => b.Driver != null && b.DriverPayoutRecordId == null && b.PaymentMethod != cash && b.PaymentMethod != ownerGCash)
             .Where(b => b.Status == BookingStatus.Completed || (b.Status == BookingStatus.Cancelled && b.DriverPayout > 0));
         if (userId != null) drivers = drivers.Where(b => b.Driver!.UserId == userId);
         var driverLines = await drivers

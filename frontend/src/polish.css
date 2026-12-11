@@ -934,3 +934,10 @@ label.compare-toggle input { margin: 0; flex: none; }
 /* Destination list: the distance from San Jose City (it sets the distance fee). */
 .combo-km { color: var(--dm-navy); font-weight: 500; }
 .driver-profile-card { margin-top: 12px; }
+
+/* Owner dashboard: DriveMate fees owed for "Pay the owner's GCash" trips. Red border when the cars are hidden. */
+.owner-fees { border-left: 4px solid #F59E0B; }
+.owner-fees.on-hold { border-left-color: #DC2626; }
+.owner-fees h3 .ico { color: #F59E0B; vertical-align: -3px; }
+.owner-fee-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.owner-fee-form input { width: 9.5rem; min-width: 0; }

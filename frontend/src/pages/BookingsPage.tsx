@@ -180,6 +180,7 @@ export function BookingsPage() {
                 )}
                 {b.paymentMethod && <span className="muted"> · {paymentLabel[b.paymentMethod]}{b.isPaid ? ' (paid)'
                   : b.paymentMethod === 'CashOnPickup' && b.status === 'Confirmed' ? ` (booking fee ${peso(b.bookingFee)} paid, ${peso(b.totalPrice - b.bookingFee)} + deposit in cash at pick-up)`
+                  : b.paymentMethod === 'OwnerGCash' && b.status === 'Confirmed' ? ` (send ${peso(b.totalPrice + b.securityDeposit)} to ${b.ownerGCash ?? 'the owner'} at pick-up)`
                   : ' (unpaid)'}</span>}
                 {b.canPay && b.payBy && <span className="muted"> · pay by {shortDateTime(b.payBy)}</span>}
               </p>

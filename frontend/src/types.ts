@@ -5,7 +5,8 @@ export type VehicleType = 'Sedan' | 'SUV' | 'Van' | 'Motorcycle';
 export type Transmission = 'Automatic' | 'Manual';
 export type FuelType = 'Gasoline' | 'Diesel' | 'Hybrid' | 'Electric';
 export type BookingStatus = 'AwaitingApproval' | 'Pending' | 'Confirmed' | 'Ongoing' | 'Completed' | 'Cancelled';
-export type PaymentMethod = 'GCash' | 'Card' | 'CashOnPickup' | 'Maya' | 'BankTransfer';
+/** OwnerGCash: the customer pays the whole rental to the owner's GCash at pick-up (self-drive only). */
+export type PaymentMethod = 'GCash' | 'Card' | 'CashOnPickup' | 'Maya' | 'BankTransfer' | 'OwnerGCash';
 export type DepositChargeKind = 'Fuel' | 'LateReturn' | 'Cleaning' | 'TollsParking' | 'Damage' | 'Other';
 /** One thing kept from the deposit at return. */
 export interface DepositCharge { kind: DepositChargeKind; amount: number }
@@ -254,6 +255,31 @@ export interface Review {
   createdAt: string;
 }
 
+/** One DriveMate fee an owner owes for a "Pay the owner's GCash" trip. */
+export interface OwnerFee {
+  bookingId: number;
+  carName: string;
+  endDate: string;
+  dueBy: string;
+  amount: number;
+  overdue: boolean;
+  /** The GCash reference the owner sent; an admin is checking it. Null = not sent yet. */
+  reference: string | null;
+  submittedAt: string | null;
+  ownerName: string;
+  ownerPhone: string | null;
+}
+
+/** GET /api/owner/fees: what the owner owes DriveMate and whether their cars are hidden. */
+export interface MyOwnerFees {
+  owed: number;
+  onHold: boolean;
+  dueDays: number;
+  holdLimit: number;
+  driveMateGCash: string;
+  fees: OwnerFee[];
+}
+
 /** A driver in the customers' Drivers list (GET /api/drivers/directory). */
 export interface DriverCard {
   id: number;
@@ -406,6 +432,8 @@ export interface Booking {
   distanceFee: number;
   /** One-way km from San Jose City when booked. */
   distanceKm: number | null;
+  /** The owner's GCash number, when the customer pays the owner directly (shown once confirmed). */
+  ownerGCash: string | null;
 }
 
 /** The few booking fields the check-in screen needs (customer, owner and driver views all have them). */
@@ -454,6 +482,7 @@ export interface CalendarEntry {
 
 export interface OwnerBooking extends InspectionTarget {
   status: BookingStatus;
+  paymentMethod: PaymentMethod | null;
   startDate: string;
   endDate: string;
   vehicleId: number;

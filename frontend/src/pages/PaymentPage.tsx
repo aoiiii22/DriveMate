@@ -16,6 +16,7 @@ const methods: { method: PaymentMethod; icon: LucideIcon; hint: string }[] = [
   { method: 'BankTransfer', icon: Landmark, hint: 'InstaPay from any bank app, confirmed right away' },
   { method: 'Card', icon: CreditCard, hint: 'Visa, Mastercard, JCB. The deposit is only held, not charged, so no deposit fee' },
   { method: 'CashOnPickup', icon: Banknote, hint: 'Booking fee online now, the rest and the deposit in cash to the owner' },
+  { method: 'OwnerGCash', icon: Smartphone, hint: 'Nothing online now. Send the rental and deposit to the owner’s GCash at pick-up (self-drive only)' },
 ];
 
 /** Simulated checkout at /pay/:id: no real money moves. Loads the booking from the URL, so refresh works. */
@@ -43,7 +44,7 @@ export function PaymentPage() {
     try {
       const result = await api.post<Booking>(`/bookings/${id}/pay`, { method });
       setPaid(result);
-      toast(method === 'CashOnPickup' ? 'Booking confirmed!' : 'Payment received. Booking confirmed!');
+      toast(method === 'CashOnPickup' || method === 'OwnerGCash' ? 'Booking confirmed!' : 'Payment received. Booking confirmed!');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -100,7 +101,10 @@ export function PaymentPage() {
         {paid ? (
           <>
             <p>Paid with <strong>{paymentLabel[paid.paymentMethod ?? '']}</strong>
-              {paid.isPaid ? ' (paid)' : ` — booking fee ${peso(paid.bookingFee)} paid online. Pay the owner ${peso(paid.totalPrice - paid.bookingFee + paid.securityDeposit)} in cash at pick-up.`}</p>
+              {paid.isPaid ? ' (paid)'
+                : paid.paymentMethod === 'OwnerGCash'
+                  ? <> — send {peso(paid.totalPrice + paid.securityDeposit)} to the owner’s GCash <strong>{paid.ownerGCash ?? ''}</strong> when you get the car.</>
+                  : ` — booking fee ${peso(paid.bookingFee)} paid online. Pay the owner ${peso(paid.totalPrice - paid.bookingFee + paid.securityDeposit)} in cash at pick-up.`}</p>
             <h2 className="section-title">Your receipt</h2>
             <ReceiptCard booking={paid} />
             <ol className="next-steps">
@@ -112,7 +116,7 @@ export function PaymentPage() {
         ) : (
           <>
             <h3>Payment method</h3>
-            {methods.map((m) => (
+            {methods.filter((m) => m.method !== 'OwnerGCash' || !b.withDriver).map((m) => (
               <label key={m.method} className={`driver-option ${method === m.method ? 'selected' : ''}`}>
                 <input type="radio" name="method" checked={method === m.method} onChange={() => setMethod(m.method)} />
                 <span><strong><m.icon className="ico" aria-hidden="true" /> {paymentLabel[m.method]}</strong><br /><span className="muted small-text">{m.hint}</span></span>
@@ -123,6 +127,7 @@ export function PaymentPage() {
             <button className="primary" disabled={saving} onClick={pay}>
               {saving ? 'Processing…'
                 : method === 'CashOnPickup' ? `Pay ${peso(b.bookingFee)} booking fee, rest in cash`
+                : method === 'OwnerGCash' ? 'Confirm: I’ll pay the owner’s GCash at pick-up'
                 : method === 'Card' && b.securityDeposit > 0 ? `Pay ${peso(b.totalPrice)} and hold the deposit`
                 : `Pay ${peso(b.totalPrice + b.securityDeposit + depositFee)}`}
             </button>

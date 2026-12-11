@@ -297,7 +297,10 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
                 b.Status == BookingStatus.Ongoing,
                 // Cash on pick-up: DriveMate's booking fee was paid online; the owner collects the rest and the deposit.
                 b.PaymentMethod == PaymentMethod.CashOnPickup && !b.IsPaid && b.Status == BookingStatus.Confirmed
-                    ? b.TotalPrice - b.PlatformFee + b.SecurityDeposit : 0m,
+                    ? b.TotalPrice - b.PlatformFee + b.SecurityDeposit
+                // Owner's GCash: the customer pays the whole rental and the deposit to the owner at pick-up.
+                : b.PaymentMethod == PaymentMethod.OwnerGCash && !b.IsPaid && b.Status == BookingStatus.Confirmed
+                    ? b.TotalPrice + b.SecurityDeposit : 0m,
                 b.CancellationFee,
                 b.LateReturnFee,
                 b.ReturnedAt,
@@ -311,7 +314,7 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
         var today = DateOnly.FromDateTime(DateTime.Today);
         return rows.Select(r =>
         {
-            var dto = r.BirthDate is { } birth ? r.Dto with { CustomerAge = CustomerDetails.Age(birth, today) } : r.Dto;
+            var dto = (r.BirthDate is { } birth ? r.Dto with { CustomerAge = CustomerDetails.Age(birth, today) } : r.Dto) with { PaymentMethod = r.Paid.PaymentMethod };
             if (dto.CanSettleDeposit) dto = dto with { SettleBy = BookingTimers.SettleBy(dto.ReturnedAt, dto.EndDate) };
             if (dto.Status == BookingStatus.AwaitingApproval) dto = dto with { RespondBy = BookingTimers.RespondBy(r.CreatedAt) };
             return dto.CanCancel ? dto with { CancelPenalty = CancellationPolicy.OwnerPenalty(r.Paid) } : dto;

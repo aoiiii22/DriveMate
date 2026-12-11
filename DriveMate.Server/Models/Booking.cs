@@ -130,6 +130,16 @@ public class Booking
     public PaymentMethod? PaymentMethod { get; set; }
     public bool IsPaid { get; set; }
 
+    /// <summary>"Pay the owner's GCash" trips: the GCash reference the owner sent for DriveMate's fee (see OwnerFees).</summary>
+    [MaxLength(60)]
+    public string? OwnerFeeReference { get; set; }
+
+    /// <summary>When the owner sent that reference (UTC). An admin then confirms or rejects it.</summary>
+    public DateTime? OwnerFeeSubmittedAt { get; set; }
+
+    /// <summary>When an admin confirmed DriveMate received its fee from the owner (UTC). Null = still owed.</summary>
+    public DateTime? OwnerFeePaidAt { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     /// <summary>When the owner accepted the request (UTC; older bookings: when an admin approved it). The 30-minute pay timer starts here.</summary>

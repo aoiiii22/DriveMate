@@ -7,6 +7,7 @@ import { AdminBookingReview } from '../components/AdminBookingReview';
 import { OwnerSummary } from '../components/WelcomeSummary';
 import { useTabParam } from '../lib/useTabParam';
 import { EarningsPanel } from '../components/EarningsPanel';
+import { OwnerFeesCard } from '../components/OwnerFeesCard';
 import { MessageThread } from '../components/MessageThread';
 import { MonthCalendar } from '../components/MonthCalendar';
 import { TripPhotos } from '../components/TripPhotos';
@@ -35,6 +36,7 @@ export function OwnerPage({ onInspect }: Props) {
   return (
     <main className="page">
       <OwnerSummary key={summaryVersion} />
+      <OwnerFeesCard />
       <div className="filters" role="tablist">
         {([['bookings', 'Bookings'], ['cars', 'My cars'], ['earnings', 'Earnings']] as const).map(([key, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'primary small' : 'ghost small'}
@@ -133,7 +135,10 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
             <p className="notice">New request: accept or decline{b.respondBy ? <> by <strong>{shortDateTime(b.respondBy)}</strong></> : ' within 24 hours'}.
               The customer pays only after you accept. If you don&apos;t answer in time, the request is cancelled.</p>
           )}
-          {b.cashToCollect > 0 && (
+          {b.cashToCollect > 0 && b.paymentMethod === 'OwnerGCash' && (
+            <p className="notice">Paid to your GCash: the customer sends <strong>{peso(b.cashToCollect)}</strong> to your GCash at hand-over (rental + {peso(b.securityDeposit)} deposit). Tap Hand over only once it arrives. After the trip, pay DriveMate&apos;s 15% fee within 3 days (see the card at the top).</p>
+          )}
+          {b.cashToCollect > 0 && b.paymentMethod !== 'OwnerGCash' && (
             <p className="notice">Cash on pick-up: collect <strong>{peso(b.cashToCollect)}</strong> at hand-over (rental{b.securityDeposit > 0 ? ` + ${peso(b.securityDeposit)} deposit` : ''}; DriveMate's fee was already paid online{b.withDriver ? '. Pass the driver their share' : ''}). Tap Hand over only once you have it.</p>
           )}
           {b.status === 'Cancelled' && b.cancellationFee > 0 && b.ownerPayout > 0 && (

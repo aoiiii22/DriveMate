@@ -127,5 +127,7 @@ public record BookingDto(
     decimal LongRentalDiscount, string? PromoCode, decimal PromoDiscount, HandoverType Handover, decimal DeliveryFee,
     bool CanReview, int? ReviewStars, decimal OutOfTownFee, List<DepositCharge> DepositCharges,
     decimal BookingFee, DateTime? PayBy, decimal CancelFeeNow, decimal CancellationFee, decimal DepositFee,
-    decimal DistanceFee, int? DistanceKm);
+    decimal DistanceFee, int? DistanceKm,
+    /// <summary>The owner's GCash number, when the customer pays the owner directly (null otherwise).</summary>
+    string? OwnerGCash);
 

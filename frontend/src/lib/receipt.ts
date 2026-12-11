@@ -75,6 +75,8 @@ function costRows(b: Booking): Row[] {
     rows.push({ label: 'Booking fee paid online', value: `−${peso(b.bookingFee)}`, tone: 'discount' });
     rows.push({ label: 'Cash to pay at pick-up', value: peso(b.totalPrice - b.bookingFee + b.securityDeposit), tone: 'total' });
   }
+  if (b.paymentMethod === 'OwnerGCash' && !b.isPaid && b.status === 'Confirmed')
+    rows.push({ label: `To the owner's GCash${b.ownerGCash ? ` ${b.ownerGCash}` : ''} at pick-up`, value: peso(b.totalPrice + b.securityDeposit), tone: 'total' });
   if (b.cancellationFee > 0) rows.push({ label: 'Kept for late cancellation', value: peso(b.cancellationFee) });
   // After return: each thing kept from the deposit, then what came back.
   for (const c of b.depositCharges ?? []) rows.push({ label: `Kept from deposit: ${chargeLabel[c.kind] ?? c.kind}`, value: `−${peso(c.amount)}`, tone: 'discount' });

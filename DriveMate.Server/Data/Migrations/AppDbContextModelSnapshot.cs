@@ -243,6 +243,16 @@ namespace DriveMate.Server.Data.Migrations
                     b.Property<double>("OutOfTownFee")
                         .HasColumnType("REAL");
 
+                    b.Property<DateTime?>("OwnerFeePaidAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnerFeeReference")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("OwnerFeeSubmittedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("OwnerPayout")
                         .HasColumnType("REAL");
 

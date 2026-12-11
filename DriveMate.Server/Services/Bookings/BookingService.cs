@@ -105,6 +105,9 @@ public class BookingService(
         var vehicle = await db.Vehicles.FirstOrDefaultAsync(v => v.Id == request.VehicleId);
         if (vehicle is null || !vehicle.IsAvailable)
             return ServiceError.BadRequest("This vehicle can't be booked right now.");
+        // The owner hasn't paid DriveMate's fee from an owner's-GCash trip (see OwnerFees): their cars are on hold.
+        if (OwnerFees.IsOnHold(await OwnerFees.UnpaidAsync(db, vehicle.OwnerId), LocalNow))
+            return ServiceError.BadRequest("This vehicle can't be booked right now.");
         // Damage cover: only cars whose owner confirmed comprehensive insurance can be booked.
         if (!vehicle.HasInsurance)
             return ServiceError.BadRequest("This car can't be booked until its owner confirms its insurance.");
@@ -211,7 +214,12 @@ public class BookingService(
         if (booking.Status != BookingStatus.Pending)
             return ServiceError.BadRequest("Only pending bookings can be paid.");
 
-        var paysNow = request.Method != PaymentMethod.CashOnPickup;
+        // A driver's pay must go through DriveMate, so paying the owner directly is only for self-drive trips.
+        if (request.Method == PaymentMethod.OwnerGCash && booking.WithDriver)
+            return ServiceError.BadRequest("Trips with a driver are paid to DriveMate. Choose GCash, Maya, card or cash on pick-up.");
+
+        // Cash on pick-up and the owner's GCash: nothing (or only the booking fee) is paid online now.
+        var paysNow = request.Method is not (PaymentMethod.CashOnPickup or PaymentMethod.OwnerGCash);
         booking.PaymentMethod = request.Method;
         booking.IsPaid = paysNow;
         booking.DepositFee = CancellationPolicy.DepositFee(request.Method, booking.SecurityDeposit);
@@ -233,11 +241,20 @@ public class BookingService(
         var parties = await db.Bookings.Parties(booking.Id).FirstAsync();
         var car = await db.Vehicles.Where(v => v.Id == booking.VehicleId).Select(v => v.Name).FirstAsync();
         var customer = await db.Users.Where(u => u.Id == booking.CustomerId).Select(u => u.FullName).FirstAsync();
-        var method = booking.PaymentMethod == PaymentMethod.CashOnPickup ? "cash on pick-up" : $"{booking.PaymentMethod}";
+        var method = booking.PaymentMethod switch
+        {
+            PaymentMethod.CashOnPickup => "cash on pick-up",
+            PaymentMethod.OwnerGCash => "the owner's GCash at pick-up",
+            _ => $"{booking.PaymentMethod}",
+        };
         var cashAtPickup = booking.TotalPrice - booking.PlatformFee + booking.SecurityDeposit;
+        var ownerGCash = booking.PaymentMethod == PaymentMethod.OwnerGCash;
 
         notifier.Send(parties.OwnerId, "Booking paid",
-            paysNow
+            ownerGCash
+                ? $"#{booking.Id} {car}: the customer pays ₱{booking.TotalPrice + booking.SecurityDeposit:N0} to your GCash at pick-up (rental and deposit). "
+                  + $"Then pay DriveMate's fee of ₱{booking.PlatformFee:N0} within {OwnerFees.DueDays} days after the trip, or your cars will be hidden."
+            : paysNow
                 ? $"#{booking.Id} {car} is paid online. You'll get ₱{booking.OwnerPayout:N0} after the trip."
                 : $"#{booking.Id} {car}: the booking fee is paid. The customer pays ₱{cashAtPickup:N0} in cash at pick-up (rental and deposit).",
             "owner", booking.Id);
@@ -245,14 +262,16 @@ public class BookingService(
             notifier.Send(driver, "Booking confirmed", $"Trip #{booking.Id} is paid. You'll get ₱{booking.DriverPayout:N0} after the trip.",
                 "driver", booking.Id);
 
-        // Online: rental + deposit + deposit handling fee. Cash: only DriveMate's fee is paid now.
-        var paidNow = paysNow ? booking.TotalPrice + booking.SecurityDeposit + booking.DepositFee : booking.PlatformFee;
+        // Online: rental + deposit + deposit handling fee. Cash: only DriveMate's fee is paid now. Owner's GCash: nothing yet.
+        var paidNow = paysNow ? booking.TotalPrice + booking.SecurityDeposit + booking.DepositFee : ownerGCash ? 0m : booking.PlatformFee;
         var shares = $"DriveMate fee ₱{booking.PlatformFee:N0}, owner ₱{booking.OwnerPayout:N0}"
             + (booking.DriverPayout > 0 ? $", driver ₱{booking.DriverPayout:N0}" : "")
             + (booking.SecurityDeposit > 0 && paysNow ? $", deposit ₱{booking.SecurityDeposit:N0} held" : "");
         foreach (var adminId in await AdminIdsAsync())
             notifier.Send(adminId, "Payment received",
-                $"#{booking.Id} {car}: {customer} paid ₱{paidNow:N0} ({method}). {shares}.", "admin-bookings", booking.Id);
+                ownerGCash
+                    ? $"#{booking.Id} {car}: {customer} will pay the owner by GCash at pick-up. The owner owes DriveMate ₱{booking.PlatformFee:N0}."
+                    : $"#{booking.Id} {car}: {customer} paid ₱{paidNow:N0} ({method}). {shares}.", "admin-bookings", booking.Id);
     }
 
     private async Task<List<string>> AdminIdsAsync() =>
@@ -371,6 +390,9 @@ public class BookingService(
                 : 0m,
             b.CancellationFee,
             b.DepositFee,
-            b.DistanceFee, b.DistanceKm);
+            b.DistanceFee, b.DistanceKm,
+            // Shown only once the customer chose to pay the owner's GCash and the booking is confirmed (GCash numbers are phone numbers).
+            b.PaymentMethod == PaymentMethod.OwnerGCash && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Ongoing)
+                ? b.Vehicle.Owner!.PhoneNumber : null);
     }
 }

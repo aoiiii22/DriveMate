@@ -25,7 +25,9 @@ public class VehiclesController(AppDbContext db) : ControllerBase
     public async Task<ActionResult<List<VehicleSummaryDto>>> GetVehicles([FromQuery] VehicleQuery query)
     {
         // Only cars with confirmed insurance can be booked, so only they are shown.
-        var vehicles = db.Vehicles.AsNoTracking().Where(v => v.IsAvailable && v.HasInsurance);
+        // Owners who haven't paid DriveMate's fee from an owner's-GCash trip are on hold: their cars are hidden (see OwnerFees).
+        var onHold = await OwnerFees.OwnersOnHoldAsync(db, DateTime.Now);
+        var vehicles = db.Vehicles.AsNoTracking().Where(v => v.IsAvailable && v.HasInsurance && !onHold.Contains(v.OwnerId));
         var nowUtc = DateTime.UtcNow;
         // The search is public, but if a token was sent we know who it is (for the ♥ hearts).
         var uid = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
