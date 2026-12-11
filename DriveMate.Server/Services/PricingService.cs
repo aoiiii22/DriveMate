@@ -20,6 +20,11 @@ public record PriceQuote(
     public int PeakDays { get; init; }
     public int HolidayPercent { get; init; }
 
+    /// <summary>Weekend pricing: the extra for Friday–Sunday rental days (not already holiday days). Included in VehicleCost.</summary>
+    public decimal WeekendSurcharge { get; init; }
+    public int WeekendDays { get; init; }
+    public int WeekendPercent { get; init; }
+
     /// <summary>Distance fee for the car: km there and back × rate, +20% on mountain roads. Goes to the owner (see PricingService).</summary>
     public decimal DistanceFee { get; init; }
 
@@ -158,12 +163,13 @@ public static class PricingService
     /// </summary>
     public static PriceQuote Quote(decimal vehiclePricePerDay, decimal? driverPricePerDay, DateTime start, DateTime end,
         ProtectionPlan plan = ProtectionPlan.Basic, decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m,
-        int holidayPercent = 0)
+        int holidayPercent = 0, int weekendPercent = 0)
     {
         var days = CalculateDays(start, end);
-        var peakDays = holidayPercent > 0 ? HolidayCalendar.PeakDays(start, days) : 0;
+        var (peakDays, weekendDays) = HolidayCalendar.SplitDays(start, days, holidayPercent, weekendPercent);
         var surcharge = HolidaySurcharge(vehiclePricePerDay, holidayPercent, peakDays);
-        var vehicleCost = vehiclePricePerDay * days + surcharge;
+        var weekend = HolidaySurcharge(vehiclePricePerDay, weekendPercent, weekendDays);
+        var vehicleCost = vehiclePricePerDay * days + surcharge + weekend;
         var longDiscount = Math.Round(vehicleCost * LongRentalRate(days), 2);
         var driverCost = (driverPricePerDay ?? 0m) * days;
         var protectionCost = PlanInfo(plan).PricePerDay * days;
@@ -173,6 +179,7 @@ public static class PricingService
             OutOfTownFee = outOfTown && driverPricePerDay is not null ? OutOfTownFeePerDay * days : 0m,
             DistanceFee = distanceFee,
             HolidaySurcharge = surcharge, PeakDays = peakDays, HolidayPercent = holidayPercent,
+            WeekendSurcharge = weekend, WeekendDays = weekendDays, WeekendPercent = weekendPercent,
         };
     }
 }

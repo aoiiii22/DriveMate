@@ -7,11 +7,14 @@ namespace DriveMate.Server.DTOs;
 public record VehicleSummaryDto(
     int Id, string Name, VehicleType Type, int Seats, Transmission Transmission, FuelType FuelType,
     decimal PricePerDay, string ImageUrl, string Location, double Rating, int ReviewCount,
-    bool IsFavorite, bool OffersDelivery, bool OffersAirport, bool OwnerVerified, bool IsFeatured, int HolidayPercent, bool InstantBook)
+    bool IsFavorite, bool OffersDelivery, bool OffersAirport, bool OwnerVerified, bool IsFeatured, int HolidayPercent, bool InstantBook, int WeekendPercent)
 {
     /// <summary>When dates are searched: the number of days and the car's total (with long-rental discount).</summary>
     public int? TripDays { get; init; }
     public decimal? TripTotal { get; init; }
+
+    /// <summary>The owner meets the Top owner rules (see OwnerStats).</summary>
+    public bool TopOwner { get; init; }
 }
 
 /// <summary>Everything the "Vehicle details" page needs.</summary>
@@ -23,7 +26,12 @@ public record VehicleDetailDto(
     IReadOnlyList<VehiclePhotoDto> Photos, IReadOnlyList<CarFeature> Features,
     int? Year, string? Color, decimal? EngineLiters, decimal? KmPerLitre,
     bool HasInsurance, decimal? InsuranceParticipationFee, int HolidayPercent,
-    IReadOnlyList<VehicleAddOnDto> AddOns, bool InstantBook);
+    IReadOnlyList<VehicleAddOnDto> AddOns, bool InstantBook, int WeekendPercent)
+{
+    /// <summary>"Usually replies within an hour" (null until the owner has answered a few requests).</summary>
+    public string? OwnerReplyLabel { get; init; }
+    public bool TopOwner { get; init; }
+}
 
 /// <summary>One busy travel period (holiday pricing), e.g. Christmas Dec 20 – Jan 2.</summary>
 public record PeakPeriodDto(string Name, DateOnly From, DateOnly To);

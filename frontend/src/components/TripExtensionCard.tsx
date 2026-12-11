@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useConfirm } from '../confirm';
 import { paymentLabel, peso, shortDateTime } from '../format';
 import { useToast } from '../toast';
-import { peakDaysIn, usePeakDates, type PeakPeriod } from '../lib/holidays';
+import { usePeakDates, type PeakPeriod, splitDays } from '../lib/holidays';
 import type { Booking, PaymentMethod, TripExtension } from '../types';
 
 const DAY = 24 * 3600 * 1000;
@@ -19,8 +19,9 @@ const ONLINE: PaymentMethod[] = ['GCash', 'Maya', 'BankTransfer', 'Card'];
 function estimate(b: Booking, days: number, peaks: PeakPeriod[]) {
   const oldDays = Math.max(1, Math.ceil((new Date(b.endDate).getTime() - new Date(b.startDate).getTime()) / DAY));
   const newDays = oldDays + days;
-  const daily = (b.vehicleCost - b.holidaySurcharge) / oldDays;
-  const car = daily * days + daily * b.holidayPercent / 100 * (b.holidayPercent > 0 ? peakDaysIn(peaks, b.endDate, days) : 0);
+  const daily = (b.vehicleCost - b.holidaySurcharge - b.weekendSurcharge) / oldDays;
+  const split = splitDays(peaks, b.endDate, days, b.holidayPercent, b.weekendPercent);
+  const car = daily * days + daily * (b.holidayPercent * split.peak + b.weekendPercent * split.weekend) / 100;
   const discount = car * (newDays >= 28 ? 0.25 : newDays >= 7 ? 0.10 : 0);
   return Math.round((car - discount + (b.driverCost + b.outOfTownFee) / oldDays * days) * 100) / 100;
 }

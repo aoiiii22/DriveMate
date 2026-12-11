@@ -352,6 +352,12 @@ namespace DriveMate.Server.Data.Migrations
                     b.Property<int>("VehicleId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("WeekendPercent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("WeekendSurcharge")
+                        .HasColumnType("REAL");
+
                     b.Property<bool>("WithDriver")
                         .HasColumnType("INTEGER");
 
@@ -844,6 +850,45 @@ namespace DriveMate.Server.Data.Migrations
                     b.ToTable("ReferralRewards");
                 });
 
+            modelBuilder.Entity("DriveMate.Server.Models.RenterReview", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("RenterReviews");
+                });
+
             modelBuilder.Entity("DriveMate.Server.Models.Review", b =>
                 {
                     b.Property<int>("Id")
@@ -1049,6 +1094,9 @@ namespace DriveMate.Server.Data.Migrations
                         .HasColumnType("REAL");
 
                     b.Property<double>("VehicleCost")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("WeekendSurcharge")
                         .HasColumnType("REAL");
 
                     b.HasKey("Id");
@@ -1276,6 +1324,9 @@ namespace DriveMate.Server.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("WeekendPercent")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("Year")
                         .HasColumnType("INTEGER");
@@ -1758,6 +1809,33 @@ namespace DriveMate.Server.Data.Migrations
                     b.Navigation("UsedOnBooking");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.RenterReview", b =>
+                {
+                    b.HasOne("DriveMate.Server.Models.Booking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DriveMate.Server.Models.AppUser", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DriveMate.Server.Models.AppUser", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Owner");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.Review", b =>

@@ -2,6 +2,7 @@ import { usePageTitle } from '../lib/usePageTitle';
 import { Link } from 'react-router';
 import { hasRole, useAuth } from '../auth';
 import { InstallCard } from '../components/InstallCard';
+import { MyRenterRating } from '../components/OwnerTrust';
 import { Briefcase, ChevronRight, Gift, Handshake, Headset, Heart, IdCard, LayoutDashboard, LifeBuoy, type LucideIcon, ShieldCheck, UserRoundCheck, Wrench } from 'lucide-react';
 
 /** "Account" tab: who you are and every place you can go. Mostly for phones, where the top menu is hidden. */
@@ -40,6 +41,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
           <Link to="/account/profile" className="small-text">Edit profile & password</Link>
         </div>
       </section>
+      {user.role === 'Customer' && <MyRenterRating />}
       <InstallCard />
       <nav className="menu-list card" aria-label="Account">
         {links.map((l) => (

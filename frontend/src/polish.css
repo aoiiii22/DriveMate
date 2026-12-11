@@ -962,3 +962,24 @@ label.compare-toggle input { margin: 0; flex: none; }
 .invite-code input { flex: 1; min-width: 200px; }
 .invite-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .invite-list li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border, #e5e7eb); padding-bottom: 6px; }
+
+/* ---------- Owner trust: Top owner badge, renter ratings, weekend pricing ---------- */
+.top-owner { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #FEF3C7; color: #92400E; font-size: 0.78rem; font-weight: 700; vertical-align: middle; }
+.top-owner .ico { width: 14px; height: 14px; }
+.top-owner-card { margin-bottom: 16px; }
+.top-owner-card h2 { display: flex; align-items: center; gap: 6px; font-size: 1.05rem; margin: 0 0 4px; }
+.top-owner-card h2 .ico { color: #B45309; }
+.top-owner-rules { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 0.9rem; }
+.top-owner-rules li { display: flex; align-items: center; gap: 8px; color: #6B7280; }
+.top-owner-rules li .ico { width: 16px; height: 16px; flex: none; color: #DC2626; }
+.top-owner-rules li.is-ok { color: inherit; }
+.top-owner-rules li.is-ok .ico { color: #047857; }
+.renter-rating { font-weight: 600; }
+.renter-rating .ico { width: 14px; height: 14px; color: #D97706; vertical-align: -2px; }
+.renter-rating.is-low { color: #B91C1C; }
+.rate-renter { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #E5E7EB; }
+.renter-notes { margin: 10px 0; font-size: 0.9rem; }
+.renter-notes ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.renter-notes li span { color: #D97706; letter-spacing: 1px; }
+.renter-rating-card { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; }
+.renter-rating-card p { margin: 4px 0 0; }

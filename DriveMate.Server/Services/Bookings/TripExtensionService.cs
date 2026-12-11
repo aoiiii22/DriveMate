@@ -49,11 +49,12 @@ public class TripExtensionService(AppDbContext db, INotifier notifier, IBookingS
     public static TripExtension Price(Booking b, int days)
     {
         var oldDays = PricingService.CalculateDays(b.StartDate, b.EndDate);
-        // The booked daily rate without any holiday extra, then the booking's holiday percent on extra days that are peak dates.
-        var dailyRate = (b.VehicleCost - b.HolidaySurcharge) / oldDays;
-        var holiday = b.HolidayPercent > 0
-            ? PricingService.HolidaySurcharge(dailyRate, b.HolidayPercent, HolidayCalendar.PeakDays(b.EndDate, days)) : 0m;
-        var vehicle = Math.Round(dailyRate * days, 2) + holiday;
+        // The booked daily rate without holiday or weekend extras, then the booking's own percents on the extra days.
+        var dailyRate = (b.VehicleCost - b.HolidaySurcharge - b.WeekendSurcharge) / oldDays;
+        var (peak, weekendDays) = HolidayCalendar.SplitDays(b.EndDate, days, b.HolidayPercent, b.WeekendPercent);
+        var holiday = PricingService.HolidaySurcharge(dailyRate, b.HolidayPercent, peak);
+        var weekend = PricingService.HolidaySurcharge(dailyRate, b.WeekendPercent, weekendDays);
+        var vehicle = Math.Round(dailyRate * days, 2) + holiday + weekend;
         var discount = Math.Round(vehicle * PricingService.LongRentalRate(oldDays + days), 2);
         var driver = Math.Round(b.DriverCost / oldDays * days, 2);
         var outOfTown = Math.Round(b.OutOfTownFee / oldDays * days, 2);
@@ -63,7 +64,7 @@ public class TripExtensionService(AppDbContext db, INotifier notifier, IBookingS
         return new TripExtension
         {
             BookingId = b.Id, OldEndDate = b.EndDate, NewEndDate = b.EndDate.AddDays(days), Days = days,
-            VehicleCost = vehicle, HolidaySurcharge = holiday, LongRentalDiscount = discount, DriverCost = driver, OutOfTownFee = outOfTown,
+            VehicleCost = vehicle, HolidaySurcharge = holiday, WeekendSurcharge = weekend, LongRentalDiscount = discount, DriverCost = driver, OutOfTownFee = outOfTown,
             Total = total, OwnerPayout = owner, DriverPayout = driverPay, PlatformFee = total - owner - driverPay,
         };
     }
@@ -192,6 +193,7 @@ public class TripExtensionService(AppDbContext db, INotifier notifier, IBookingS
         b.EndDate = e.NewEndDate;
         b.VehicleCost += e.VehicleCost;
         b.HolidaySurcharge += e.HolidaySurcharge;
+        b.WeekendSurcharge += e.WeekendSurcharge;
         b.LongRentalDiscount += e.LongRentalDiscount;
         b.DriverCost += e.DriverCost;
         b.OutOfTownFee += e.OutOfTownFee;

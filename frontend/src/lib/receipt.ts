@@ -1,6 +1,6 @@
 import { chargeLabel, depositText, paymentLabel, peso } from '../format';
 import type { Booking } from '../types';
-import { holidayLabel } from './holidays';
+import { holidayLabel, weekendLabel } from './holidays';
 
 /**
  * A GCash-style booking receipt, drawn as a picture (PNG) with the browser's built-in <canvas>.
@@ -60,8 +60,9 @@ function detailRows(b: Booking, customerName: string): Row[] {
 const cashFeePaid = (b: Booking) => b.paymentMethod === 'CashOnPickup' && !b.isPaid && b.status === 'Confirmed';
 
 function costRows(b: Booking): Row[] {
-  const rows: Row[] = [{ label: 'Vehicle', value: peso(b.vehicleCost - b.holidaySurcharge) }];
+  const rows: Row[] = [{ label: 'Vehicle', value: peso(b.vehicleCost - b.holidaySurcharge - b.weekendSurcharge) }];
   if (b.holidaySurcharge > 0) rows.push({ label: holidayLabel(b.holidayPercent), value: peso(b.holidaySurcharge) });
+  if (b.weekendSurcharge > 0) rows.push({ label: weekendLabel(b.weekendPercent), value: peso(b.weekendSurcharge) });
   if (b.longRentalDiscount > 0) rows.push({ label: 'Long-rental discount', value: `−${peso(b.longRentalDiscount)}`, tone: 'discount' });
   if (b.distanceFee > 0) rows.push({ label: b.distanceKm ? `Distance (${(b.distanceKm * 2).toLocaleString('en-PH')} km there and back)` : 'Distance', value: peso(b.distanceFee) });
   if (b.driverCost > 0) rows.push({ label: 'Driver', value: peso(b.driverCost) });

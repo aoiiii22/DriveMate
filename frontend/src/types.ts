@@ -214,9 +214,13 @@ export interface VehicleSummary {
   isFeatured: boolean;
   /** Holiday pricing: extra percent on DriveMate's peak dates (0 = off). */
   holidayPercent: number;
+  /** Weekend pricing: extra percent on Friday–Sunday rental days (0 = off). */
+  weekendPercent: number;
   /** Only when dates were searched. */
   tripDays?: number | null;
   tripTotal?: number | null;
+  /** The owner meets every Top owner rule (3+ trips, 4.7+ rating, quick replies, no recent cancellations). */
+  topOwner: boolean;
 }
 
 export type HandoverType = 'OwnerLocation' | 'Delivery' | 'Airport';
@@ -343,6 +347,8 @@ export interface DriverPublicProfile extends Omit<DriverCard, 'latestComment'> {
 
 export interface VehicleDetail extends Omit<VehicleSummary, 'reviewCount' | 'offersDelivery' | 'offersAirport'>, VehicleSpecs {
   addOns: VehicleAddOn[];
+  /** "Usually replies within an hour" (null until the owner has answered a few requests). */
+  ownerReplyLabel: string | null;
   ratingCount: number;
   deliveryFee: number | null;
   airportFee: number | null;
@@ -357,6 +363,8 @@ export interface VehicleDetail extends Omit<VehicleSummary, 'reviewCount' | 'off
   insuranceParticipationFee: number | null;
   /** Holiday pricing: extra percent on DriveMate's peak dates (0 = off). */
   holidayPercent: number;
+  /** Weekend pricing: extra percent on Friday–Sunday rental days (0 = off). */
+  weekendPercent: number;
 }
 
 export interface Driver {
@@ -407,6 +415,10 @@ export interface Quote {
   holidaySurcharge: number;
   peakDays: number;
   holidayPercent: number;
+  /** Weekend pricing: extra for weekendDays Fri–Sun days (not holiday days) at weekendPercent. Already in vehicleCost. */
+  weekendSurcharge: number;
+  weekendDays: number;
+  weekendPercent: number;
   addOns: BookingAddOn[];
   addOnsCost: number;
   /** Signed in with an unused invite reward: already taken off total. */
@@ -506,6 +518,9 @@ export interface Booking {
   /** Holiday pricing extra (already included in vehicleCost) and the car's percent when booked. */
   holidaySurcharge: number;
   holidayPercent: number;
+  /** Weekend pricing extra (already in vehicleCost) and the car's percent when booked. */
+  weekendSurcharge: number;
+  weekendPercent: number;
 }
 
 /** The few booking fields the check-in screen needs (customer, owner and driver views all have them). */
@@ -545,6 +560,8 @@ export interface OwnerVehicle extends VehicleSpecs {
   insuranceParticipationFee: number | null;
   /** Holiday pricing: extra percent on DriveMate's peak dates (0 = off). */
   holidayPercent: number;
+  /** Weekend pricing: extra percent on Friday–Sunday rental days (0 = off). */
+  weekendPercent: number;
 }
 
 export interface CalendarEntry {
@@ -596,6 +613,12 @@ export interface OwnerBooking extends InspectionTarget {
   cancelPenalty: number;
   /** New requests only: the last moment to accept or decline (24 hours after the request). */
   respondBy: string | null;
+  /** The renter's average from owner ratings (owners only; null with none yet). */
+  renterAverage: number | null;
+  renterRatings: number;
+  /** Completed trip the owner hasn't rated the renter for yet. */
+  canRateRenter: boolean;
+  myRenterStars: number | null;
   inspectionCount: number;
   canCheckIn: boolean;
   canSettleDeposit: boolean;

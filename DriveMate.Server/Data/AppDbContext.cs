@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Driver> Drivers => Set<Driver>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<RenterReview> RenterReviews => Set<RenterReview>();
     public DbSet<PartnerApplication> PartnerApplications => Set<PartnerApplication>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<UserVerification> UserVerifications => Set<UserVerification>();
@@ -211,6 +212,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
             // The deposit charges are a short list that only belongs to this booking: one JSON column, no extra table.
             e.OwnsMany(b => b.DepositCharges, c => c.ToJson());
+        });
+
+        builder.Entity<RenterReview>(e =>
+        {
+            // One rating per booking; deleting a booking removes it.
+            e.HasIndex(r => r.BookingId).IsUnique();
+            e.HasIndex(r => r.CustomerId);
+            e.HasOne(r => r.Booking).WithMany().HasForeignKey(r => r.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.Customer).WithMany().HasForeignKey(r => r.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Owner).WithMany().HasForeignKey(r => r.OwnerId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Review>(e =>

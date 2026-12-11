@@ -43,7 +43,7 @@ public class BookingService(
     public async Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query, string? customerId = null)
     {
         var vehicle = await db.Vehicles.AsNoTracking().Where(v => v.Id == query.VehicleId)
-            .Select(v => new { v.Id, v.PricePerDay, v.DeliveryFee, v.AirportFee, v.HolidayPercent, v.InstantBook, AddOns = v.AddOns.ToList() })
+            .Select(v => new { v.Id, v.PricePerDay, v.DeliveryFee, v.AirportFee, v.HolidayPercent, v.WeekendPercent, v.InstantBook, AddOns = v.AddOns.ToList() })
             .FirstOrDefaultAsync();
         if (vehicle is null) return ServiceError.NotFound();
 
@@ -63,7 +63,7 @@ public class BookingService(
         if (destination is { ReachableByCar: false }) destination = null; // islands: no distance fee (booking rejects them)
         var outOfTown = prices.IsOutOfTown(driverPrice is not null, destination);
         var q = prices.Quote(vehicle.PricePerDay, driverPrice, query.Start!.Value, query.End!.Value, deliveryFee: fee, outOfTown: outOfTown,
-            distanceFee: prices.DistanceFee(destination), holidayPercent: vehicle.HolidayPercent);
+            distanceFee: prices.DistanceFee(destination), holidayPercent: vehicle.HolidayPercent, weekendPercent: vehicle.WeekendPercent);
         if (ChooseAddOns(vehicle.AddOns, query.AddOns, q.Days) is not { } chosen)
             return ServiceError.BadRequest("This car doesn't offer one of those extras.");
         q = q with { AddOnsCost = chosen.Sum(a => a.Total) };
@@ -76,7 +76,7 @@ public class BookingService(
             q.OutOfTownFee, q.DeliveryFee, q.Subtotal, q.Total, q.SecurityDeposit,
             q.DistanceFee, destination?.Km, destination?.Mountain ?? false,
             q.HolidaySurcharge, q.PeakDays, q.HolidayPercent,
-            chosen.Select(ToDto).ToList(), q.AddOnsCost, reward, instant);
+            chosen.Select(ToDto).ToList(), q.AddOnsCost, reward, instant, q.WeekendSurcharge, q.WeekendDays, q.WeekendPercent);
     }
 
     public async Task<ServiceResult<BookingDto>> CreateAsync(string customerId, CreateBookingRequest request)
@@ -145,7 +145,7 @@ public class BookingService(
         // No protection plan (stored as Basic, which costs nothing) and no promo code.
         var quote = prices.Quote(vehicle.PricePerDay, driver?.PricePerDay, start, end, deliveryFee: handoverFee,
             outOfTown: prices.IsOutOfTown(driver is not null, destination), distanceFee: prices.DistanceFee(destination),
-            holidayPercent: vehicle.HolidayPercent);
+            holidayPercent: vehicle.HolidayPercent, weekendPercent: vehicle.WeekendPercent);
         await db.Entry(vehicle).Collection(v => v.AddOns).LoadAsync();
         if (ChooseAddOns(vehicle.AddOns, request.AddOns, quote.Days) is not { } addOns)
             return ServiceError.BadRequest("This car doesn't offer one of those extras.");
@@ -189,6 +189,8 @@ public class BookingService(
             DistanceKm = destination.Km,
             HolidayPercent = quote.HolidayPercent,
             HolidaySurcharge = quote.HolidaySurcharge,
+            WeekendPercent = quote.WeekendPercent,
+            WeekendSurcharge = quote.WeekendSurcharge,
             AddOns = addOns,
             AddOnsCost = quote.AddOnsCost,
             PromoCode = quote.PromoDiscount > 0 ? Referrals.BookingCode : null,
@@ -446,6 +448,6 @@ public class BookingService(
                 && !b.Extensions.Any(e => TripExtensionService.OpenStatuses.Contains(e.Status)),
             b.HolidaySurcharge, b.HolidayPercent,
             b.AddOns.OrderBy(a => a.Kind).Select(a => new BookingAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, a.Total)).ToList(),
-            b.AddOnsCost, b.InstantBooked);
+            b.AddOnsCost, b.InstantBooked, b.WeekendSurcharge, b.WeekendPercent);
     }
 }

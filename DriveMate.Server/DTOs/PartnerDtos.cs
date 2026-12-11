@@ -40,6 +40,9 @@ public class VehicleListingRequest : IValidatableObject
     /// <summary>Holiday pricing: 0 (off), 10, 20 or 30 percent more on peak dates.</summary>
     public int HolidayPercent { get; set; }
 
+    /// <summary>Weekend pricing: 0 (off), 10, 20 or 30 percent more on Friday–Sunday days.</summary>
+    public int WeekendPercent { get; set; }
+
     /// <summary>Extras this car offers (from DriveMate's list), each with the owner's price. Each kind at most once.</summary>
     [MaxLength(10)] public List<AddOnPriceRequest> AddOns { get; set; } = [];
 
@@ -70,6 +73,8 @@ public class VehicleListingRequest : IValidatableObject
             yield return new ValidationResult("Each extra can be listed once.", [nameof(AddOns)]);
         if (!HolidayCalendar.AllowedPercents.Contains(HolidayPercent))
             yield return new ValidationResult("Holiday pricing can be off, +10%, +20% or +30%.", [nameof(HolidayPercent)]);
+        if (!HolidayCalendar.AllowedPercents.Contains(WeekendPercent))
+            yield return new ValidationResult("Weekend pricing can be off, +10%, +20% or +30%.", [nameof(WeekendPercent)]);
         if (HasInsurance && InsuranceParticipationFee is null)
             yield return new ValidationResult("Enter the insurance participation fee (what a renter pays towards a claim).", [nameof(InsuranceParticipationFee)]);
         if (Year > DateTime.Today.Year + 1)
@@ -89,7 +94,7 @@ public record OwnerVehicleDto(
     IReadOnlyList<VehiclePhotoDto> Photos, IReadOnlyList<CarFeature> Features,
     int? Year, string? Color, decimal? EngineLiters, decimal? KmPerLitre,
     bool HasInsurance, decimal? InsuranceParticipationFee, int HolidayPercent,
-    IReadOnlyList<VehicleAddOnDto> AddOns, bool InstantBook);
+    IReadOnlyList<VehicleAddOnDto> AddOns, bool InstantBook, int WeekendPercent);
 
 /// <summary>One extra the owner offers on a car, at their price (per day or per trip is fixed by DriveMate).</summary>
 public class AddOnPriceRequest
@@ -138,7 +143,18 @@ public record OwnerBookingDto(
     decimal CancellationFee = 0m, decimal LateReturnFee = 0m, DateTime? ReturnedAt = null, DateTime? SettleBy = null,
     bool CanCancel = false, string? CancellationReason = null, decimal OwnerPenalty = 0m, decimal CancelPenalty = 0m,
     DateTime? RespondBy = null, PaymentMethod? PaymentMethod = null, TripExtensionDto? Extension = null,
-    IReadOnlyList<string>? AddOns = null, bool InstantBooked = false);
+    IReadOnlyList<string>? AddOns = null, bool InstantBooked = false,
+    double? RenterAverage = null, int RenterRatings = 0, bool CanRateRenter = false, int? MyRenterStars = null);
+
+/// <summary>The owner rates the renter after a completed trip.</summary>
+public class RateRenterRequest
+{
+    [Range(1, 5)]
+    public int Stars { get; set; }
+
+    [MaxLength(500)]
+    public string? Comment { get; set; }
+}
 
 /// <summary>The owner cancels a booking before the trip starts (e.g. the car broke down). The customer is fully refunded.</summary>
 public class OwnerCancelRequest

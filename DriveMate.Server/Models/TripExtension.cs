@@ -45,6 +45,9 @@ public class TripExtension
     /// <summary>The holiday extra for extra days on peak dates (included in VehicleCost).</summary>
     public decimal HolidaySurcharge { get; set; }
 
+    /// <summary>The weekend extra for extra Friday–Sunday days (included in VehicleCost).</summary>
+    public decimal WeekendSurcharge { get; set; }
+
     /// <summary>Why the owner or driver said no (shown to the customer).</summary>
     [MaxLength(300)]
     public string? DeclineReason { get; set; }

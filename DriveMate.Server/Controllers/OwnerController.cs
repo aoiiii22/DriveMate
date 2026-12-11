@@ -41,7 +41,7 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
                 v.Features.OrderBy(f => f.Feature).Select(f => f.Feature).ToList(),
                 v.Year, v.Color, v.EngineLiters, v.KmPerLitre,
                 v.HasInsurance, v.InsuranceParticipationFee, v.HolidayPercent,
-                v.AddOns.OrderBy(a => a.Kind).Select(a => new VehicleAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, AddOnCatalog.Info(a.Kind).Hint)).ToList(), v.InstantBook))
+                v.AddOns.OrderBy(a => a.Kind).Select(a => new VehicleAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, AddOnCatalog.Info(a.Kind).Hint)).ToList(), v.InstantBook, v.WeekendPercent))
             .ToListAsync();
     }
 
@@ -94,6 +94,7 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
         v.HasInsurance = r.HasInsurance;
         v.InsuranceParticipationFee = r.HasInsurance ? r.InsuranceParticipationFee : null;
         v.HolidayPercent = r.HolidayPercent; // only affects new bookings
+        v.WeekendPercent = r.WeekendPercent;
         v.InstantBook = r.InstantBook;
         // Extras: remove unticked ones, update prices, add new ones (bookings keep the price they were made with).
         v.AddOns.RemoveAll(a => r.AddOns.All(x => x.Kind != a.Kind));
@@ -289,6 +290,8 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
                 b.CreatedAt,
                 AddOnKinds = b.AddOns.Select(a => a.Kind).ToList(),
                 b.InstantBooked,
+                b.CustomerId,
+                MyRenterStars = db.RenterReviews.Where(r => r.BookingId == b.Id).Select(r => (int?)r.Stars).FirstOrDefault(),
                 BirthDate = db.CustomerProfiles.Where(p => p.UserId == b.CustomerId).Select(p => p.BirthDate).FirstOrDefault(),
                 // For the "what cancelling costs you" preview, worked out below.
                 Paid = new Booking { Status = b.Status, PaymentMethod = b.PaymentMethod, TotalPrice = b.TotalPrice, PlatformFee = b.PlatformFee, DepositFee = b.DepositFee },
@@ -325,6 +328,11 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
             .ToListAsync();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var extensions = await TripExtensionService.LatestAsync(db, rows.Select(r => r.Dto.Id).ToList());
+        // Each renter's average from all owners' ratings (one query for the whole list).
+        var customerIds = rows.Select(r => r.CustomerId).Distinct().ToList();
+        var ratings = (await db.RenterReviews.AsNoTracking().Where(r => customerIds.Contains(r.CustomerId))
+                .Select(r => new { r.CustomerId, r.Stars }).ToListAsync())
+            .GroupBy(r => r.CustomerId).ToDictionary(g => g.Key, g => (Average: Math.Round(g.Average(x => x.Stars), 1), Count: g.Count()));
         return rows.Select(r =>
         {
             if (extensions.GetValueOrDefault(r.Dto.Id) is { } ext) r = r with { Dto = r.Dto with { Extension = ext } };
@@ -334,6 +342,10 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
                 // Extras the owner must prepare for pick-up (child seat, full tank…).
                 AddOns = r.AddOnKinds.Order().Select(k => AddOnCatalog.Info(k).Name).ToList(),
                 InstantBooked = r.InstantBooked,
+                RenterAverage = ratings.TryGetValue(r.CustomerId, out var rr) ? rr.Average : null,
+                RenterRatings = ratings.TryGetValue(r.CustomerId, out var rc) ? rc.Count : 0,
+                MyRenterStars = r.MyRenterStars,
+                CanRateRenter = r.Dto.Status == BookingStatus.Completed && r.MyRenterStars is null,
             };
             if (dto.CanSettleDeposit) dto = dto with { SettleBy = BookingTimers.SettleBy(dto.ReturnedAt, dto.EndDate) };
             if (dto.Status == BookingStatus.AwaitingApproval) dto = dto with { RespondBy = BookingTimers.RespondBy(r.CreatedAt) };
@@ -348,6 +360,26 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
     [HttpGet("bookings/{id:int}/review")]
     public async Task<ActionResult<BookingReviewDto>> Review(int id) =>
         await approvals.ReviewAsync(id, UserId) is { } review ? review : NotFound();
+
+    /// <summary>After a completed trip the owner rates the renter once (private: only owners see the notes).</summary>
+    [HttpPost("bookings/{id:int}/rate-renter")]
+    public async Task<IActionResult> RateRenter(int id, RateRenterRequest request)
+    {
+        var booking = await MyBookings().FirstOrDefaultAsync(b => b.Id == id);
+        if (booking is null) return NotFound();
+        if (booking.Status != BookingStatus.Completed)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "You can rate the renter once the trip is completed.");
+        if (await db.RenterReviews.AnyAsync(r => r.BookingId == id))
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "You already rated this renter for this trip.");
+
+        db.RenterReviews.Add(new RenterReview
+        {
+            BookingId = id, CustomerId = booking.CustomerId, OwnerId = UserId,
+            Stars = request.Stars, Comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim(),
+        });
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
 
     /// <summary>Accept a request: the customer can now pay (within 30 minutes). Refused while a check is blocked.</summary>
     [HttpPost("bookings/{id:int}/accept")]
@@ -444,6 +476,10 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
     }
 
     // ------------------------------- Earnings -------------------------------
+
+    /// <summary>The owner's own reply time, rating and Top owner progress (for the dashboard).</summary>
+    [HttpGet("stats")]
+    public Task<OwnerStatsDto> Stats() => OwnerStats.ForOwnerAsync(db, UserId, DateTime.UtcNow);
 
     [HttpGet("earnings")]
     public async Task<ActionResult<EarningsDto>> Earnings()
