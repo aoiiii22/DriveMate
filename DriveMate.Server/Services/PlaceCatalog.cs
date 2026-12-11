@@ -4,8 +4,14 @@ using DriveMate.Server.Models;
 namespace DriveMate.Server.Services;
 
 /// <summary>One place from the shared list (frontend/src/data/places.json).</summary>
-public record Place(string Id, string Name, string Kind, string Province, string Region, string IslandGroup)
+/// <param name="Km">Approximate one-way road distance from San Jose City; null = can't be reached by car (island provinces).</param>
+/// <param name="Mountain">Steep mountain roads (Cordillera, Sierra Madre): the distance fee costs 20% more.</param>
+public record Place(string Id, string Name, string Kind, string Province, string Region, string IslandGroup,
+    int? Km = null, bool Mountain = false)
 {
+    /// <summary>Trips can go here: on mainland Luzon, reachable by road (not an island province).</summary>
+    public bool ReachableByCar => IslandGroup == "Luzon" && Km is not null;
+
     /// <summary>"San Jose City, Nueva Ecija", or just "Cebu" for a province. Same rule as placeLabel() in places.ts.</summary>
     public string Label => Kind == "province" ? Name : $"{Name}, {Province}";
 }

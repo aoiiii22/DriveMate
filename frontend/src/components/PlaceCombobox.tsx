@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown, MapPin, X } from 'lucide-react';
-import { findPlace, placeContext, placeLabel, searchPlaces, type Place } from '../places';
+import { findPlace, placeContext, placeDistance, placeLabel, searchPlaces, type Place } from '../places';
 
 interface Props {
   label: string;
@@ -161,7 +161,10 @@ export function PlaceCombobox({ label, value, onChange, placeholder = 'Search ci
               >
                 <span className="combo-text">
                   <span className="combo-name">{p.name}</span>
-                  <span className="combo-context">{p.kind === 'province' ? `Province · ${p.region}` : placeContext(p)}</span>
+                  <span className="combo-context">
+                    {p.kind === 'province' ? `Province · ${p.region}` : placeContext(p)}
+                    {placeDistance(p) && <> · <span className="combo-km">{placeDistance(p)}</span></>}
+                  </span>
                 </span>
                 {p.id === value && <Check className="combo-check" aria-hidden="true" />}
               </li>

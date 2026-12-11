@@ -27,8 +27,13 @@ public class Review
     [Range(1, 5)]
     public int? DriverStars { get; set; }
 
+    /// <summary>About the trip and the car (shown on the car's page).</summary>
     [MaxLength(1000)]
     public string? Comment { get; set; }
+
+    /// <summary>About the driver (shown on the driver's profile). Null for self-drive trips and older reviews.</summary>
+    [MaxLength(1000)]
+    public string? DriverComment { get; set; }
 
     /// <summary>
     /// NPS question about DriveMate itself: "How likely are you to recommend DriveMate to a friend?" 0–10.

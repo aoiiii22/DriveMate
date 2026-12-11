@@ -26,7 +26,7 @@ public class OutOfTownFeeTests(DriveMateFactory factory) : IClassFixture<DriveMa
         var days = q.GetProperty("days").GetInt32();
         Assert.Equal(PricingService.OutOfTownFeePerDay * days, q.GetProperty("outOfTownFee").GetDecimal());
         Assert.Equal(q.GetProperty("vehicleCost").GetDecimal() - q.GetProperty("longRentalDiscount").GetDecimal()
-            + q.GetProperty("driverCost").GetDecimal() + q.GetProperty("outOfTownFee").GetDecimal(),
+            + q.GetProperty("distanceFee").GetDecimal() + q.GetProperty("driverCost").GetDecimal() + q.GetProperty("outOfTownFee").GetDecimal(),
             q.GetProperty("total").GetDecimal());
     }
 

@@ -224,7 +224,7 @@ public class BookingApprovalTests(DriveMateFactory factory) : IClassFixture<Driv
         Assert.Equal(HttpStatusCode.OK, (await mark.PostAsJsonAsync($"/api/bookings/{id}/pay", new { method = "Maya" })).StatusCode);
 
         var b = await Load(id);
-        Assert.Equal(PricingService.Payout(b.VehicleCost - b.LongRentalDiscount) + b.DeliveryFee, b.OwnerPayout); // owner gets 85%
+        Assert.Equal(PricingService.Payout(b.VehicleCost - b.LongRentalDiscount + b.DistanceFee) + b.DeliveryFee, b.OwnerPayout); // owner gets 85% (distance fee included)
 
         static async Task<string> Latest(HttpClient c, string title, int id) =>
             (await c.GetFromJsonAsync<JsonElement>("/api/notifications")).EnumerateArray()

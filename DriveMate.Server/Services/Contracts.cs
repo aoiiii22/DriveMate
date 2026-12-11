@@ -46,7 +46,10 @@ public interface ITokenService
 public interface IPriceCalculator
 {
     PriceQuote Quote(decimal vehiclePricePerDay, decimal? driverPricePerDay, DateTime start, DateTime end,
-        decimal deliveryFee = 0m, bool outOfTown = false);
+        decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m);
+
+    /// <summary>The distance fee for the car to this destination (km there and back, +20% on mountain roads).</summary>
+    decimal DistanceFee(Place? destination);
 
     /// <summary>True when a driver trip goes outside the home province (adds the out-of-town fee).</summary>
     bool IsOutOfTown(bool withDriver, Place? destination);
@@ -59,8 +62,11 @@ public interface IPriceCalculator
 public class PriceCalculator : IPriceCalculator
 {
     public PriceQuote Quote(decimal vehiclePricePerDay, decimal? driverPricePerDay, DateTime start, DateTime end,
-        decimal deliveryFee = 0m, bool outOfTown = false) =>
-        PricingService.Quote(vehiclePricePerDay, driverPricePerDay, start, end, deliveryFee: deliveryFee, outOfTown: outOfTown);
+        decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m) =>
+        PricingService.Quote(vehiclePricePerDay, driverPricePerDay, start, end, deliveryFee: deliveryFee, outOfTown: outOfTown,
+            distanceFee: distanceFee);
+
+    public decimal DistanceFee(Place? destination) => PricingService.DistanceFee(destination);
 
     public bool IsOutOfTown(bool withDriver, Place? destination) => PricingService.IsOutOfTown(withDriver, destination);
 

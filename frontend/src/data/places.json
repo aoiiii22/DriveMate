@@ -11,6 +11,7 @@
     "PHINMA Araullo University San Jose Campus",
     "St. Joseph the Worker Cathedral"
   ],
+  "$distances": "km = approximate one-way road distance from San Jose City (to the town, or the province capital), used for the distance fee. mountain = steep mountain roads, +20%. Places with no km (island provinces like Palawan or Batanes) cannot be reached by car, so they are not offered as destinations.",
   "places": [
     {
       "id": "nueva-ecija/san-jose-city",
@@ -18,7 +19,8 @@
       "kind": "city",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 0
     },
     {
       "id": "abra",
@@ -26,7 +28,9 @@
       "kind": "province",
       "province": "Abra",
       "region": "Cordillera Administrative Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 330,
+      "mountain": true
     },
     {
       "id": "agusan-del-norte",
@@ -58,7 +62,8 @@
       "kind": "province",
       "province": "Albay",
       "region": "Bicol Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 620
     },
     {
       "id": "nueva-ecija/aliaga",
@@ -66,7 +71,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 35
     },
     {
       "id": "antique",
@@ -82,7 +88,9 @@
       "kind": "province",
       "province": "Apayao",
       "region": "Cordillera Administrative Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 450,
+      "mountain": true
     },
     {
       "id": "aurora",
@@ -90,7 +98,9 @@
       "kind": "province",
       "province": "Aurora",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 140,
+      "mountain": true
     },
     {
       "id": "basilan",
@@ -106,7 +116,8 @@
       "kind": "province",
       "province": "Bataan",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 150
     },
     {
       "id": "batanes",
@@ -122,7 +133,8 @@
       "kind": "province",
       "province": "Batangas",
       "region": "Calabarzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 260
     },
     {
       "id": "benguet",
@@ -130,7 +142,9 @@
       "kind": "province",
       "province": "Benguet",
       "region": "Cordillera Administrative Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 150,
+      "mountain": true
     },
     {
       "id": "biliran",
@@ -154,7 +168,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 45
     },
     {
       "id": "bukidnon",
@@ -170,7 +185,8 @@
       "kind": "province",
       "province": "Bulacan",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 120
     },
     {
       "id": "nueva-ecija/cabanatuan-city",
@@ -178,7 +194,8 @@
       "kind": "city",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 47
     },
     {
       "id": "nueva-ecija/cabiao",
@@ -186,7 +203,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 80
     },
     {
       "id": "cagayan",
@@ -194,7 +212,8 @@
       "kind": "province",
       "province": "Cagayan",
       "region": "Cagayan Valley",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 330
     },
     {
       "id": "metro-manila/caloocan",
@@ -202,7 +221,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 150
     },
     {
       "id": "camarines-norte",
@@ -210,7 +230,8 @@
       "kind": "province",
       "province": "Camarines Norte",
       "region": "Bicol Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 500
     },
     {
       "id": "camarines-sur",
@@ -218,7 +239,8 @@
       "kind": "province",
       "province": "Camarines Sur",
       "region": "Bicol Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 560
     },
     {
       "id": "camiguin",
@@ -242,7 +264,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 30
     },
     {
       "id": "catanduanes",
@@ -258,7 +281,8 @@
       "kind": "province",
       "province": "Cavite",
       "region": "Calabarzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 175
     },
     {
       "id": "cebu",
@@ -282,7 +306,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 45
     },
     {
       "id": "davao-de-oro",
@@ -346,7 +371,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 70
     },
     {
       "id": "nueva-ecija/gapan-city",
@@ -354,7 +380,8 @@
       "kind": "city",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 75
     },
     {
       "id": "nueva-ecija/general-mamerto-natividad",
@@ -362,7 +389,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 50
     },
     {
       "id": "nueva-ecija/general-tinio",
@@ -370,7 +398,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 85
     },
     {
       "id": "guimaras",
@@ -386,7 +415,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 40
     },
     {
       "id": "ifugao",
@@ -394,7 +424,9 @@
       "kind": "province",
       "province": "Ifugao",
       "region": "Cordillera Administrative Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 190,
+      "mountain": true
     },
     {
       "id": "ilocos-norte",
@@ -402,7 +434,8 @@
       "kind": "province",
       "province": "Ilocos Norte",
       "region": "Ilocos Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 420
     },
     {
       "id": "ilocos-sur",
@@ -410,7 +443,8 @@
       "kind": "province",
       "province": "Ilocos Sur",
       "region": "Ilocos Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 330
     },
     {
       "id": "iloilo",
@@ -426,7 +460,8 @@
       "kind": "province",
       "province": "Isabela",
       "region": "Cagayan Valley",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 250
     },
     {
       "id": "nueva-ecija/jaen",
@@ -434,7 +469,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 60
     },
     {
       "id": "kalinga",
@@ -442,7 +478,9 @@
       "kind": "province",
       "province": "Kalinga",
       "region": "Cordillera Administrative Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 340,
+      "mountain": true
     },
     {
       "id": "la-union",
@@ -450,7 +488,8 @@
       "kind": "province",
       "province": "La Union",
       "region": "Ilocos Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 170
     },
     {
       "id": "laguna",
@@ -458,7 +497,8 @@
       "kind": "province",
       "province": "Laguna",
       "region": "Calabarzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 230
     },
     {
       "id": "lanao-del-norte",
@@ -482,7 +522,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 180
     },
     {
       "id": "nueva-ecija/laur",
@@ -490,7 +531,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 60
     },
     {
       "id": "leyte",
@@ -506,7 +548,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 50
     },
     {
       "id": "nueva-ecija/llanera",
@@ -514,7 +557,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 30
     },
     {
       "id": "nueva-ecija/lupao",
@@ -522,7 +566,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 15
     },
     {
       "id": "maguindanao-del-norte",
@@ -546,7 +591,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 165
     },
     {
       "id": "metro-manila/malabon",
@@ -554,7 +600,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 155
     },
     {
       "id": "metro-manila/mandaluyong",
@@ -562,7 +609,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 165
     },
     {
       "id": "metro-manila/manila",
@@ -570,7 +618,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 160
     },
     {
       "id": "metro-manila/marikina",
@@ -578,7 +627,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 165
     },
     {
       "id": "marinduque",
@@ -618,7 +668,9 @@
       "kind": "province",
       "province": "Mountain Province",
       "region": "Cordillera Administrative Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 270,
+      "mountain": true
     },
     {
       "id": "metro-manila/muntinlupa",
@@ -626,7 +678,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 190
     },
     {
       "id": "nueva-ecija/nampicuan",
@@ -634,7 +687,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 50
     },
     {
       "id": "metro-manila/navotas",
@@ -642,7 +696,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 155
     },
     {
       "id": "negros-occidental",
@@ -674,7 +729,8 @@
       "kind": "province",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 45
     },
     {
       "id": "nueva-vizcaya",
@@ -682,7 +738,9 @@
       "kind": "province",
       "province": "Nueva Vizcaya",
       "region": "Cagayan Valley",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 110,
+      "mountain": true
     },
     {
       "id": "occidental-mindoro",
@@ -714,7 +772,8 @@
       "kind": "city",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 50
     },
     {
       "id": "pampanga",
@@ -722,7 +781,8 @@
       "kind": "province",
       "province": "Pampanga",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 120
     },
     {
       "id": "pangasinan",
@@ -730,7 +790,8 @@
       "kind": "province",
       "province": "Pangasinan",
       "region": "Ilocos Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 110
     },
     {
       "id": "nueva-ecija/pantabangan",
@@ -738,7 +799,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 35
     },
     {
       "id": "metro-manila/paranaque",
@@ -746,7 +808,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 180
     },
     {
       "id": "metro-manila/pasay",
@@ -754,7 +817,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 170
     },
     {
       "id": "metro-manila/pasig",
@@ -762,7 +826,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 170
     },
     {
       "id": "metro-manila/pateros",
@@ -770,7 +835,8 @@
       "kind": "municipality",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 172
     },
     {
       "id": "nueva-ecija/penaranda",
@@ -778,7 +844,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 70
     },
     {
       "id": "nueva-ecija/quezon",
@@ -786,7 +853,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 45
     },
     {
       "id": "quezon",
@@ -794,7 +862,8 @@
       "kind": "province",
       "province": "Quezon",
       "region": "Calabarzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 290
     },
     {
       "id": "metro-manila/quezon-city",
@@ -802,7 +871,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 150
     },
     {
       "id": "quirino",
@@ -810,7 +880,9 @@
       "kind": "province",
       "province": "Quirino",
       "region": "Cagayan Valley",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 170,
+      "mountain": true
     },
     {
       "id": "nueva-ecija/rizal",
@@ -818,7 +890,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 25
     },
     {
       "id": "rizal",
@@ -826,7 +899,8 @@
       "kind": "province",
       "province": "Rizal",
       "region": "Calabarzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 175
     },
     {
       "id": "romblon",
@@ -850,7 +924,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 85
     },
     {
       "id": "nueva-ecija/san-isidro",
@@ -858,7 +933,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 75
     },
     {
       "id": "metro-manila/san-juan",
@@ -866,7 +942,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 162
     },
     {
       "id": "nueva-ecija/san-leonardo",
@@ -874,7 +951,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 65
     },
     {
       "id": "nueva-ecija/santa-rosa",
@@ -882,7 +960,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 55
     },
     {
       "id": "nueva-ecija/santo-domingo",
@@ -890,7 +969,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 30
     },
     {
       "id": "sarangani",
@@ -906,7 +986,8 @@
       "kind": "city",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 20
     },
     {
       "id": "siquijor",
@@ -922,7 +1003,8 @@
       "kind": "province",
       "province": "Sorsogon",
       "region": "Bicol Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 680
     },
     {
       "id": "south-cotabato",
@@ -978,7 +1060,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 175
     },
     {
       "id": "nueva-ecija/talavera",
@@ -986,7 +1069,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 35
     },
     {
       "id": "nueva-ecija/talugtug",
@@ -994,7 +1078,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 25
     },
     {
       "id": "tarlac",
@@ -1002,7 +1087,8 @@
       "kind": "province",
       "province": "Tarlac",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 90
     },
     {
       "id": "tawi-tawi",
@@ -1018,7 +1104,8 @@
       "kind": "city",
       "province": "Metro Manila",
       "region": "National Capital Region",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 145
     },
     {
       "id": "zambales",
@@ -1026,7 +1113,8 @@
       "kind": "province",
       "province": "Zambales",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 200
     },
     {
       "id": "zamboanga-del-norte",
@@ -1058,7 +1146,8 @@
       "kind": "municipality",
       "province": "Nueva Ecija",
       "region": "Central Luzon",
-      "islandGroup": "Luzon"
+      "islandGroup": "Luzon",
+      "km": 75
     }
   ]
 }

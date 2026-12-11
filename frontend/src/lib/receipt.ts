@@ -61,6 +61,7 @@ const cashFeePaid = (b: Booking) => b.paymentMethod === 'CashOnPickup' && !b.isP
 function costRows(b: Booking): Row[] {
   const rows: Row[] = [{ label: 'Vehicle', value: peso(b.vehicleCost) }];
   if (b.longRentalDiscount > 0) rows.push({ label: 'Long-rental discount', value: `−${peso(b.longRentalDiscount)}`, tone: 'discount' });
+  if (b.distanceFee > 0) rows.push({ label: b.distanceKm ? `Distance (${(b.distanceKm * 2).toLocaleString('en-PH')} km there and back)` : 'Distance', value: peso(b.distanceFee) });
   if (b.driverCost > 0) rows.push({ label: 'Driver', value: peso(b.driverCost) });
   if (b.outOfTownFee > 0) rows.push({ label: 'Out-of-town (driver meals & lodging)', value: peso(b.outOfTownFee) });
   if (b.protectionCost > 0) rows.push({ label: `${b.protectionPlan} protection`, value: peso(b.protectionCost) });

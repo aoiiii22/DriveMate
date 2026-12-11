@@ -1,5 +1,5 @@
 import {
-  Bell, Briefcase, CalendarDays, Car, ChartColumn, CircleUser, ClipboardCheck, HandCoins, Handshake, LayoutDashboard, MessagesSquare, Megaphone, Search, ShieldCheck, Users, UsersRound, Wallet,
+  Bell, Briefcase, CalendarDays, Car, ChartColumn, CircleUser, ClipboardCheck, HandCoins, Handshake, LayoutDashboard, MessagesSquare, Megaphone, Search, ShieldCheck, UserRoundCheck, Users, UsersRound, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { hasRole } from '@/auth';
@@ -70,6 +70,7 @@ export function roleNav(user: User | null): NavItem[] {
         { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
         { to: '/search', label: 'Explore', icon: Search },
         { to: '/trips', label: 'Trips', icon: Briefcase },
+        { to: '/drivers', label: 'Drivers', icon: UserRoundCheck },
         alerts, account,
       ];
   }

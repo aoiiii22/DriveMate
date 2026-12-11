@@ -25,8 +25,8 @@ public class NoExtrasBookingTests(DriveMateFactory factory) : IClassFixture<Driv
         Assert.Equal(0m, b.GetProperty("protectionCost").GetDecimal());
         Assert.Equal(0m, b.GetProperty("promoDiscount").GetDecimal());
         Assert.Equal(JsonValueKind.Null, b.GetProperty("promoCode").ValueKind);
-        Assert.Equal(b.GetProperty("vehicleCost").GetDecimal() - b.GetProperty("longRentalDiscount").GetDecimal(),
-            b.GetProperty("totalPrice").GetDecimal());
+        Assert.Equal(b.GetProperty("vehicleCost").GetDecimal() - b.GetProperty("longRentalDiscount").GetDecimal()
+            + b.GetProperty("distanceFee").GetDecimal(), b.GetProperty("totalPrice").GetDecimal());
 
         // Clean up so other tests see the same calendar.
         (await mark.PostAsync($"/api/bookings/{b.GetProperty("id").GetInt32()}/cancel", null)).EnsureSuccessStatusCode();

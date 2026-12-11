@@ -173,10 +173,12 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
         }
         else
         {
-            var carCost = b.VehicleCost - b.LongRentalDiscount;
+            // The distance fee belongs to the car, so the owner gets it with the same 15% fee as the rental.
+            var carCost = b.VehicleCost - b.LongRentalDiscount + b.DistanceFee;
             var fee = carCost - (b.OwnerPayout - b.DeliveryFee);
             items.Add(new("Car rental", b.VehicleCost));
             if (b.LongRentalDiscount > 0) items.Add(new("Long-rental discount", -b.LongRentalDiscount));
+            if (b.DistanceFee > 0) items.Add(new(b.DistanceKm is { } km ? $"Distance fee ({km * 2:N0} km)" : "Distance fee", b.DistanceFee));
             items.Add(new($"DriveMate fee{Percent(fee, carCost)}", -fee));
             if (b.DeliveryFee > 0) items.Add(new("Delivery fee", b.DeliveryFee));
         }

@@ -13,14 +13,20 @@ public record PriceQuote(
     /// <summary>Driver trips leaving Nueva Ecija: a daily fee for the driver's meals and lodging (see PricingService).</summary>
     public decimal OutOfTownFee { get; init; }
 
+    /// <summary>Distance fee for the car: km there and back × rate, +20% on mountain roads. Goes to the owner (see PricingService).</summary>
+    public decimal DistanceFee { get; init; }
+
     /// <summary>Everything before the promo code.</summary>
-    public decimal Subtotal => VehicleCost - LongRentalDiscount + DriverCost + OutOfTownFee + ProtectionCost + DeliveryFee;
+    public decimal Subtotal => VehicleCost - LongRentalDiscount + DistanceFee + DriverCost + OutOfTownFee + ProtectionCost + DeliveryFee;
 
     /// <summary>What the customer pays (the deposit is separate because it's refunded).</summary>
     public decimal Total => Subtotal - PromoDiscount;
 
-    /// <summary>Owner's share: 85% of the (discounted) vehicle cost, plus the full delivery fee (they do the driving).</summary>
-    public decimal OwnerPayout => PricingService.Payout(VehicleCost - LongRentalDiscount) + DeliveryFee;
+    /// <summary>
+    /// Owner's share: 85% of the (discounted) vehicle cost and of the distance fee (it pays for the car's fuel and wear),
+    /// plus the full delivery fee (they do the driving).
+    /// </summary>
+    public decimal OwnerPayout => PricingService.Payout(VehicleCost - LongRentalDiscount + DistanceFee) + DeliveryFee;
 
     /// <summary>Driver's share: 90% of the driver cost, plus the whole out-of-town fee (it pays for their meals and lodging).</summary>
     public decimal DriverPayout => PricingService.DriverPayout(DriverCost) + OutOfTownFee;
@@ -74,6 +80,22 @@ public static class PricingService
     public const decimal OutOfTownFeePerDay = 500m;
     public const string HomeProvince = "Nueva Ecija";
 
+    /// <summary>
+    /// Distance fee: every trip pays for the kilometers the CAR travels, there and back from San Jose City, so a trip
+    /// to Baguio costs more than one to Muñoz. Mountain roads (Cordillera, Sierra Madre) are harder on the car: +20%.
+    /// It belongs to the car, not the driver, so the owner gets it (minus the usual 15% fee). Self-drive and driver trips alike.
+    /// </summary>
+    public const decimal DistanceRatePerKm = 15m;
+    public const decimal MountainSurchargeRate = 0.20m;
+
+    /// <summary>The distance fee to this destination (0 when unknown or in San Jose City itself).</summary>
+    public static decimal DistanceFee(Place? destination)
+    {
+        if (destination?.Km is not { } km || km <= 0) return 0m;
+        var fee = km * 2 * DistanceRatePerKm;
+        return Math.Round(destination.Mountain ? fee * (1 + MountainSurchargeRate) : fee, 2);
+    }
+
     /// <summary>True when a driver trip goes outside the home province.</summary>
     public static bool IsOutOfTown(bool withDriver, Place? destination) =>
         withDriver && destination is not null && destination.Province != HomeProvince;
@@ -117,11 +139,11 @@ public static class PricingService
     }
 
     /// <summary>
-    /// Total = vehicle cost − long-rental discount + driver + protection + delivery (− promo, applied later).
+    /// Total = vehicle cost − long-rental discount + distance + driver + protection + delivery (− promo, applied later).
     /// The discount only applies to the vehicle: drivers are paid their full daily rate.
     /// </summary>
     public static PriceQuote Quote(decimal vehiclePricePerDay, decimal? driverPricePerDay, DateTime start, DateTime end,
-        ProtectionPlan plan = ProtectionPlan.Basic, decimal deliveryFee = 0m, bool outOfTown = false)
+        ProtectionPlan plan = ProtectionPlan.Basic, decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m)
     {
         var days = CalculateDays(start, end);
         var vehicleCost = vehiclePricePerDay * days;
@@ -132,6 +154,7 @@ public static class PricingService
         return new PriceQuote(days, vehicleCost, longDiscount, driverCost, protectionCost, deliveryFee, plan, deposit)
         {
             OutOfTownFee = outOfTown && driverPricePerDay is not null ? OutOfTownFeePerDay * days : 0m,
+            DistanceFee = distanceFee,
         };
     }
 }
