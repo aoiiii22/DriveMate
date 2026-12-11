@@ -14,6 +14,7 @@ import { CustomerProfilePanel } from '../components/CustomerProfilePanel';
 import { CustomerListPanel } from '../components/CustomerListPanel';
 import { AdminBookingsPanel } from '../components/AdminBookingsPanel';
 import { AdminPayoutsPanel } from '../components/AdminPayoutsPanel';
+import { AdminOwnerFees } from '../components/AdminOwnerFees';
 import { MessageThread } from '../components/MessageThread';
 import { PersonalDetailsPanel } from '../components/PersonalDetailsPanel';
 import { ChartColumn, Car, Eye, Handshake, Headset, MessagesSquare, Search, ShieldCheck, UserCog, UserRoundCheck, UsersRound } from 'lucide-react';
@@ -41,7 +42,7 @@ export function AdminPage() {
       {tab === 'partners' && <PartnerQueue />}
       {tab === 'bookings' && <AdminBookingsPanel />}
       {tab === 'chats' && <ChatsPanel />}
-      {tab === 'payouts' && <AdminPayoutsPanel />}
+      {tab === 'payouts' && <><AdminOwnerFees /><AdminPayoutsPanel /></>}
       {tab === 'promos' && <PromoManager />}
       {tab === 'featured' && <FeaturedManager />}
       {tab === 'kpis' && <KpiDashboard />}

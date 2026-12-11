@@ -2,7 +2,7 @@ import { usePageTitle } from '../lib/usePageTitle';
 import { Link } from 'react-router';
 import { hasRole, useAuth } from '../auth';
 import { InstallCard } from '../components/InstallCard';
-import { Briefcase, ChevronRight, Handshake, Headset, Heart, IdCard, LayoutDashboard, LifeBuoy, type LucideIcon, ShieldCheck, UserRoundCheck, Wrench } from 'lucide-react';
+import { Briefcase, ChevronRight, Gift, Handshake, Headset, Heart, IdCard, LayoutDashboard, LifeBuoy, type LucideIcon, ShieldCheck, UserRoundCheck, Wrench } from 'lucide-react';
 
 /** "Account" tab: who you are and every place you can go. Mostly for phones, where the top menu is hidden. */
 export function AccountPage({ onLogout }: { onLogout: () => void }) {
@@ -17,6 +17,7 @@ export function AccountPage({ onLogout }: { onLogout: () => void }) {
   if (user.role === 'Customer') {
     links.push({ to: '/account/details', icon: UserRoundCheck, label: 'Your details', hint: 'Needed before your first booking' });
     links.push({ to: '/verify', icon: IdCard, label: 'Verify ID', hint: 'Needed for self-drive' });
+    links.push({ to: '/account/invite', icon: Gift, label: 'Invite friends', hint: '₱200 off for you and each friend' });
     links.push({ to: '/partner', icon: Handshake, label: 'Become a partner', hint: 'List your car or drive for us' });
   }
   links.push({ to: '/support', icon: Headset, label: 'Chat with DriveMate', hint: 'Ask our support team' });

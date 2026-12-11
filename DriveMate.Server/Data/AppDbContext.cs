@@ -14,6 +14,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<VehiclePhoto> VehiclePhotos => Set<VehiclePhoto>();
     public DbSet<VehicleFeature> VehicleFeatures => Set<VehicleFeature>();
+    public DbSet<VehicleAddOn> VehicleAddOns => Set<VehicleAddOn>();
+    public DbSet<BookingAddOn> BookingAddOns => Set<BookingAddOn>();
+    public DbSet<ReferralReward> ReferralRewards => Set<ReferralReward>();
     public DbSet<Driver> Drivers => Set<Driver>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<Review> Reviews => Set<Review>();
@@ -33,6 +36,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<CustomerProfile> CustomerProfiles => Set<CustomerProfile>();
+    public DbSet<TripExtension> TripExtensions => Set<TripExtension>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -151,6 +155,32 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
              .OnDelete(DeleteBehavior.Cascade);
             e.HasOne(d => d.Driver).WithMany().HasForeignKey(d => d.DriverId)
              .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<VehicleAddOn>(e =>
+        {
+            e.HasKey(a => new { a.VehicleId, a.Kind }); // each extra once per car
+            e.HasOne(a => a.Vehicle).WithMany(v => v.AddOns).HasForeignKey(a => a.VehicleId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<BookingAddOn>(e =>
+            e.HasOne(a => a.Booking).WithMany(b => b.AddOns).HasForeignKey(a => a.BookingId).OnDelete(DeleteBehavior.Cascade));
+        builder.Entity<AppUser>(e =>
+        {
+            e.HasIndex(u => u.ReferralCode).IsUnique();
+            e.HasOne(u => u.ReferredBy).WithMany().HasForeignKey(u => u.ReferredById).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<ReferralReward>(e =>
+        {
+            e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.Friend).WithMany().HasForeignKey(r => r.FriendId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(r => r.UsedOnBooking).WithMany().HasForeignKey(r => r.UsedOnBookingId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(r => new { r.UserId, r.FriendId, r.Kind }).IsUnique(); // one reward per friend, per side
+        });
+
+        builder.Entity<TripExtension>(e =>
+        {
+            e.HasOne(x => x.Booking).WithMany(b => b.Extensions).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.Status, x.ExpiresAt }); // the timer looks for open requests that ran out
         });
 
         builder.Entity<CustomerProfile>(e =>

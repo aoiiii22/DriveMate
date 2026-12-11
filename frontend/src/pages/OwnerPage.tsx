@@ -7,6 +7,7 @@ import { AdminBookingReview } from '../components/AdminBookingReview';
 import { OwnerSummary } from '../components/WelcomeSummary';
 import { useTabParam } from '../lib/useTabParam';
 import { EarningsPanel } from '../components/EarningsPanel';
+import { OwnerFeesCard } from '../components/OwnerFeesCard';
 import { MessageThread } from '../components/MessageThread';
 import { MonthCalendar } from '../components/MonthCalendar';
 import { TripPhotos } from '../components/TripPhotos';
@@ -14,10 +15,13 @@ import { VehiclePhotoManager } from '../components/VehiclePhotoManager';
 import { featureGroups, specLine, withSpecs } from '../features';
 import { chargeLabel, chargesText, depositLabel, peso, shortDate, shortDateTime, statusLabel } from '../format';
 import type {
-  CarFeature, DepositChargeKind, FuelType, InspectionStage, InspectionTarget, OwnerBooking, OwnerVehicle, Transmission, VehiclePhoto, VehicleType,
+  AddOnKind, CarFeature, DepositChargeKind, FuelType, InspectionStage, InspectionTarget, OwnerBooking, OwnerVehicle, Transmission, VehiclePhoto, VehicleType,
 } from '../types';
-import { Car, Images, MapPin, MessageSquare, Star, Truck, User } from 'lucide-react';
+import { Car, Images, MapPin, MessageSquare, PackagePlus, Star, Truck, User, Zap } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
+import { PartnerExtension } from '../components/TripExtensionCard';
+import { describePeaks, HOLIDAY_PERCENTS, usePeakDates } from '../lib/holidays';
+import { useAddOnCatalog } from '../lib/addOns';
 
 type Tab = 'bookings' | 'cars' | 'earnings';
 
@@ -35,6 +39,7 @@ export function OwnerPage({ onInspect }: Props) {
   return (
     <main className="page">
       <OwnerSummary key={summaryVersion} />
+      <OwnerFeesCard />
       <div className="filters" role="tablist">
         {([['bookings', 'Bookings'], ['cars', 'My cars'], ['earnings', 'Earnings']] as const).map(([key, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'primary small' : 'ghost small'}
@@ -121,8 +126,9 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
           </p>
           {/* A cancelled booking only pays the owner their share of a late cancellation. */}
           {(b.status !== 'Cancelled' || (b.cancellationFee > 0 && b.ownerPayout > 0)) && (
-            <p>You receive <strong>{peso(b.ownerPayout)}</strong> <span className="muted">(of {peso(b.vehicleCost)})</span></p>
+            <p>You receive <strong>{peso(b.ownerPayout)}</strong> <span className="muted">(of {peso(b.vehicleCost)})</span>{b.instantBooked && <> <span className="tag"><Zap className="ico" aria-hidden="true" /> Instant book</span></>}</p>
           )}
+          {b.addOns && b.addOns.length > 0 && <p><PackagePlus className="ico" aria-hidden="true" /> <strong>Prepare:</strong> {b.addOns.join(', ')}</p>}
           {b.securityDeposit > 0 && (
             <p className="muted small-text">
               Deposit {peso(b.securityDeposit)}: {depositLabel[b.depositStatus]}
@@ -133,7 +139,11 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
             <p className="notice">New request: accept or decline{b.respondBy ? <> by <strong>{shortDateTime(b.respondBy)}</strong></> : ' within 24 hours'}.
               The customer pays only after you accept. If you don&apos;t answer in time, the request is cancelled.</p>
           )}
-          {b.cashToCollect > 0 && (
+          <PartnerExtension extension={b.extension} role="owner" onChanged={reload} />
+          {b.cashToCollect > 0 && b.paymentMethod === 'OwnerGCash' && (
+            <p className="notice">Paid to your GCash: the customer sends <strong>{peso(b.cashToCollect)}</strong> to your GCash at hand-over (rental + {peso(b.securityDeposit)} deposit). Tap Hand over only once it arrives. After the trip, pay DriveMate&apos;s 15% fee within 3 days (see the card at the top).</p>
+          )}
+          {b.cashToCollect > 0 && b.paymentMethod !== 'OwnerGCash' && (
             <p className="notice">Cash on pick-up: collect <strong>{peso(b.cashToCollect)}</strong> at hand-over (rental{b.securityDeposit > 0 ? ` + ${peso(b.securityDeposit)} deposit` : ''}; DriveMate's fee was already paid online{b.withDriver ? '. Pass the driver their share' : ''}). Tap Hand over only once you have it.</p>
           )}
           {b.status === 'Cancelled' && b.cancellationFee > 0 && b.ownerPayout > 0 && (
@@ -387,6 +397,8 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
     isAvailable: car?.isAvailable ?? true,
     hasInsurance: car?.hasInsurance ?? false,
     insuranceParticipationFee: car?.insuranceParticipationFee != null ? String(car.insuranceParticipationFee) : '',
+    holidayPercent: String(car?.holidayPercent ?? 0),
+    instantBook: car?.instantBook ?? false,
     // Empty text = "I don't offer this".
     deliveryFee: car?.deliveryFee != null ? String(car.deliveryFee) : '',
     airportFee: car?.airportFee != null ? String(car.airportFee) : '',
@@ -399,6 +411,11 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
   // Photos are saved straight away by VehiclePhotoManager (not with the Save button).
   const [photos, setPhotos] = useState<VehiclePhoto[]>(car?.photos ?? []);
   const [error, setError] = useState<string | null>(null);
+  const peaks = usePeakDates();
+  const addOnCatalog = useAddOnCatalog();
+  // Ticked extras and their prices (text while typing). Unticked = not in the object.
+  const [addOnPrices, setAddOnPrices] = useState<Partial<Record<AddOnKind, string>>>(
+    () => Object.fromEntries((car?.addOns ?? []).map((a) => [a.kind, String(a.price)])));
   const [saving, setSaving] = useState(false);
 
   const set = (key: keyof typeof form) =>
@@ -416,7 +433,8 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
     const body = {
       ...form, seats: Number(form.seats), pricePerDay: Number(form.pricePerDay),
       deliveryFee: numberOrNull(form.deliveryFee), airportFee: numberOrNull(form.airportFee),
-      insuranceParticipationFee: numberOrNull(form.insuranceParticipationFee),
+      insuranceParticipationFee: numberOrNull(form.insuranceParticipationFee), holidayPercent: Number(form.holidayPercent),
+      addOns: Object.entries(addOnPrices).map(([kind, price]) => ({ kind, price: Number(price) })),
       year: numberOrNull(form.year), engineLiters: numberOrNull(form.engineLiters), kmPerLitre: numberOrNull(form.kmPerLitre),
       features: [...features],
     };
@@ -501,6 +519,40 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
         </label>
       </div>
       <p className="hint">You keep 100% of the delivery fee, since you do the driving.</p>
+      <label>Holiday pricing
+        <select value={form.holidayPercent} onChange={set('holidayPercent')}>
+          {HOLIDAY_PERCENTS.map((p) => <option key={p} value={p}>{p === 0 ? 'Off (same price every day)' : `+${p}% on peak dates`}</option>)}
+        </select>
+      </label>
+      <p className="hint">Peak dates are the same for every car{peaks.length > 0 ? `: ${describePeaks(peaks)}` : ''}. Only rental days on those dates cost more, and you get 85% of the extra too.</p>
+      <fieldset className="addon-picker">
+        <legend>Extras you can rent out</legend>
+        {addOnCatalog.map((a) => {
+          const on = addOnPrices[a.kind] !== undefined;
+          return (
+            <div key={a.kind} className="addon-row">
+              <label className="checkbox">
+                <input type="checkbox" checked={on} onChange={(e) => setAddOnPrices((p) => {
+                  const next = { ...p };
+                  if (e.target.checked) next[a.kind] = ''; else delete next[a.kind];
+                  return next;
+                })} />
+                <span><strong>{a.name}</strong> <span className="muted small-text">({a.perDay ? 'per day' : 'per trip'}) · {a.hint}</span></span>
+              </label>
+              {on && (
+                <input type="number" min={1} max={50000} required aria-label={`${a.name} price (₱)`} placeholder={a.perDay ? '₱ per day' : '₱ per trip'}
+                  value={addOnPrices[a.kind]} onChange={(e) => setAddOnPrices((p) => ({ ...p, [a.kind]: e.target.value }))} />
+              )}
+            </div>
+          );
+        })}
+      </fieldset>
+      <p className="hint">Customers tick extras when booking. You get 85% of the extras too, and you prepare them for pick-up.</p>
+      <label className="checkbox">
+        <input type="checkbox" checked={form.instantBook} onChange={(e) => setForm({ ...form, instantBook: e.target.checked })} />
+        <span>Instant book: verified customers can book without waiting for my answer</span>
+      </label>
+      <p className="hint">Only customers whose ID, licence and details are approved, with no warnings (new account, late returns, short notice…), skip your review. Everyone else still needs your yes.</p>
       <label className="checkbox">
         <input type="checkbox" checked={form.hasInsurance} onChange={(e) => setForm({ ...form, hasInsurance: e.target.checked })} />
         <span>This car has comprehensive insurance that covers rentals</span>

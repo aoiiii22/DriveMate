@@ -17,7 +17,8 @@ public enum FuelType { Gasoline, Diesel, Hybrid, Electric }
 public enum BookingStatus { Pending, Confirmed, Ongoing, Completed, Cancelled, AwaitingApproval }
 
 /// <summary>New methods go at the end: the database stores the number, so the order must not change.</summary>
-public enum PaymentMethod { GCash, Card, CashOnPickup, Maya, BankTransfer }
+/// OwnerGCash = the customer pays the whole rental to the owner's GCash; the owner then owes DriveMate its fee (see OwnerFees).
+public enum PaymentMethod { GCash, Card, CashOnPickup, Maya, BankTransfer, OwnerGCash }
 
 /// <summary>How DriveMate sent a payout to an owner or driver.</summary>
 public enum PayoutMethod { GCash, BankTransfer, Cash, Other }
@@ -78,3 +79,9 @@ public static class Roles
 
     public static readonly string[] All = [Customer, Driver, Owner, Admin, SuperAdmin];
 }
+
+/// <summary>
+/// A trip extension's steps: the owner answers, then the driver (driver trips only), then the customer pays.
+/// Declined, Withdrawn (by the customer) and Expired end it without changing the trip.
+/// </summary>
+public enum ExtensionStatus { AwaitingOwner, AwaitingDriver, AwaitingPayment, Paid, Declined, Withdrawn, Expired }

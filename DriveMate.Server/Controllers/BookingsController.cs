@@ -30,7 +30,7 @@ public class BookingsController(IBookingService bookings) : ControllerBase
     [AllowAnonymous]
     [HttpGet("quote")]
     public async Task<ActionResult<QuoteDto>> Quote([FromQuery] QuoteQuery query) =>
-        this.ToActionResult(await bookings.QuoteAsync(query));
+        this.ToActionResult(await bookings.QuoteAsync(query, User.FindFirstValue(ClaimTypes.NameIdentifier)));
 
     /// <summary>Book a vehicle (optionally with a driver). Starts as Pending until paid.</summary>
     [Authorize(Roles = Roles.Customer)]

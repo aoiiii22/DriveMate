@@ -46,7 +46,7 @@ public interface ITokenService
 public interface IPriceCalculator
 {
     PriceQuote Quote(decimal vehiclePricePerDay, decimal? driverPricePerDay, DateTime start, DateTime end,
-        decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m);
+        decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m, int holidayPercent = 0);
 
     /// <summary>The distance fee for the car to this destination (km there and back, +20% on mountain roads).</summary>
     decimal DistanceFee(Place? destination);
@@ -62,9 +62,9 @@ public interface IPriceCalculator
 public class PriceCalculator : IPriceCalculator
 {
     public PriceQuote Quote(decimal vehiclePricePerDay, decimal? driverPricePerDay, DateTime start, DateTime end,
-        decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m) =>
+        decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m, int holidayPercent = 0) =>
         PricingService.Quote(vehiclePricePerDay, driverPricePerDay, start, end, deliveryFee: deliveryFee, outOfTown: outOfTown,
-            distanceFee: distanceFee);
+            distanceFee: distanceFee, holidayPercent: holidayPercent);
 
     public decimal DistanceFee(Place? destination) => PricingService.DistanceFee(destination);
 

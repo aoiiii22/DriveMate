@@ -25,7 +25,9 @@ public class VehiclesController(AppDbContext db) : ControllerBase
     public async Task<ActionResult<List<VehicleSummaryDto>>> GetVehicles([FromQuery] VehicleQuery query)
     {
         // Only cars with confirmed insurance can be booked, so only they are shown.
-        var vehicles = db.Vehicles.AsNoTracking().Where(v => v.IsAvailable && v.HasInsurance);
+        // Owners who haven't paid DriveMate's fee from an owner's-GCash trip are on hold: their cars are hidden (see OwnerFees).
+        var onHold = await OwnerFees.OwnersOnHoldAsync(db, DateTime.Now);
+        var vehicles = db.Vehicles.AsNoTracking().Where(v => v.IsAvailable && v.HasInsurance && !onHold.Contains(v.OwnerId));
         var nowUtc = DateTime.UtcNow;
         // The search is public, but if a token was sent we know who it is (for the ♥ hearts).
         var uid = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
@@ -33,6 +35,7 @@ public class VehiclesController(AppDbContext db) : ControllerBase
         // Each filter is only added when provided. Nothing hits the database until ToListAsync.
         if (query.Favorites) vehicles = vehicles.Where(v => db.Favorites.Any(f => f.UserId == uid && f.VehicleId == v.Id));
         if (query.Delivery) vehicles = vehicles.Where(v => v.DeliveryFee != null);
+        if (query.InstantBook) vehicles = vehicles.Where(v => v.InstantBook);
         if (query.Type is { } type) vehicles = vehicles.Where(v => v.Type == type);
         if (query.Seats is { } seats) vehicles = vehicles.Where(v => v.Seats >= seats);
         if (query.Transmission is { } t) vehicles = vehicles.Where(v => v.Transmission == t);
@@ -71,7 +74,7 @@ public class VehiclesController(AppDbContext db) : ControllerBase
                 // Verified owner: an admin approved their owner application or their ID (written out so EF Core can turn it into SQL).
                 db.PartnerApplications.Any(a => a.UserId == v.OwnerId && a.Type == PartnerType.Owner && a.Status == ApplicationStatus.Approved)
                     || db.UserVerifications.Any(u => u.UserId == v.OwnerId && u.Status == VerificationStatus.Approved),
-                v.FeaturedUntil != null && v.FeaturedUntil > nowUtc))
+                v.FeaturedUntil != null && v.FeaturedUntil > nowUtc, v.HolidayPercent, v.InstantBook))
             .ToListAsync();
 
         // Like Turo: show the price for the whole trip, not just per day (same rules as booking).
@@ -79,12 +82,21 @@ public class VehiclesController(AppDbContext db) : ControllerBase
         {
             list = list.Select(v =>
             {
-                var q = PricingService.Quote(v.PricePerDay, null, s, e);
+                var q = PricingService.Quote(v.PricePerDay, null, s, e, holidayPercent: v.HolidayPercent);
                 return v with { TripDays = q.Days, TripTotal = q.VehicleCost - q.LongRentalDiscount };
             }).ToList();
         }
         return list;
     }
+
+    /// <summary>DriveMate's list of paid extras (owners pick from it and set their own price).</summary>
+    [HttpGet("add-ons")]
+    public List<AddOnInfo> AddOns() => [.. AddOnCatalog.All];
+
+    /// <summary>Holiday pricing: DriveMate's upcoming peak dates (the same for every car).</summary>
+    [HttpGet("peak-dates")]
+    public List<PeakPeriodDto> PeakDates() =>
+        HolidayCalendar.Upcoming(DateOnly.FromDateTime(DateTime.Today)).Select(p => new PeakPeriodDto(p.Name, p.From, p.To)).ToList();
 
     /// <summary>Full details for one vehicle, including reviews and booked dates.</summary>
     [HttpGet("{id:int}")]
@@ -119,7 +131,8 @@ public class VehiclesController(AppDbContext db) : ControllerBase
                 v.Photos.OrderBy(p => p.Position).Select(p => new VehiclePhotoDto(p.Id, p.Url, p.Caption)).ToList(),
                 v.Features.OrderBy(f => f.Feature).Select(f => f.Feature).ToList(),
                 v.Year, v.Color, v.EngineLiters, v.KmPerLitre,
-                v.HasInsurance, v.InsuranceParticipationFee))
+                v.HasInsurance, v.InsuranceParticipationFee, v.HolidayPercent,
+                v.AddOns.OrderBy(a => a.Kind).Select(a => new VehicleAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, AddOnCatalog.Info(a.Kind).Hint)).ToList(), v.InstantBook))
             .FirstOrDefaultAsync();
 
         if (vehicle is null) return NotFound(); // NotFound() → HTTP 404

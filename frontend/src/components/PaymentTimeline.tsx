@@ -13,6 +13,7 @@ export function PaymentTimeline({ method, rental, deposit, bookingFee, depositFe
   method: PaymentMethod; rental: number; deposit: number; bookingFee: number; depositFee?: number;
 }) {
   const cash = method === 'CashOnPickup';
+  const ownerGCash = method === 'OwnerGCash';
   const card = method === 'Card';
   const hasDeposit = deposit > 0;
 
@@ -20,7 +21,9 @@ export function PaymentTimeline({ method, rental, deposit, bookingFee, depositFe
     {
       when: 'Now',
       icon: CalendarCheck,
-      text: cash
+      text: ownerGCash
+        ? 'Nothing to pay now. Your booking is confirmed, and you’ll see the owner’s GCash number on your trip.'
+        : cash
         ? `Pay the ${peso(bookingFee)} booking fee online (GCash, Maya or card). This confirms your booking.`
         : card
           ? `${peso(rental)} is charged to your card.${hasDeposit ? ` The ${peso(deposit)} deposit is only held on it, not charged.` : ''}`
@@ -29,7 +32,9 @@ export function PaymentTimeline({ method, rental, deposit, bookingFee, depositFe
     {
       when: 'At pick-up',
       icon: KeyRound,
-      text: cash
+      text: ownerGCash
+        ? `Send ${peso(rental + deposit)} to the owner’s GCash${hasDeposit ? ` (rental ${peso(rental)} + ${peso(deposit)} deposit)` : ''} when you get the car. Bring your licence and ID.`
+        : cash
         ? `Pay the owner ${peso(rental - bookingFee + deposit)} in cash${hasDeposit ? ` (the rest of the rental + ${peso(deposit)} deposit)` : ''}. Bring your licence and ID.`
         : 'Nothing to pay. Show your licence and ID and get the keys.',
     },

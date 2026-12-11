@@ -7,7 +7,7 @@ namespace DriveMate.Server.DTOs;
 public record VehicleSummaryDto(
     int Id, string Name, VehicleType Type, int Seats, Transmission Transmission, FuelType FuelType,
     decimal PricePerDay, string ImageUrl, string Location, double Rating, int ReviewCount,
-    bool IsFavorite, bool OffersDelivery, bool OffersAirport, bool OwnerVerified, bool IsFeatured)
+    bool IsFavorite, bool OffersDelivery, bool OffersAirport, bool OwnerVerified, bool IsFeatured, int HolidayPercent, bool InstantBook)
 {
     /// <summary>When dates are searched: the number of days and the car's total (with long-rental discount).</summary>
     public int? TripDays { get; init; }
@@ -22,7 +22,11 @@ public record VehicleDetailDto(
     int RatingCount, decimal? DeliveryFee, decimal? AirportFee, bool IsFavorite, bool OwnerVerified, bool IsFeatured,
     IReadOnlyList<VehiclePhotoDto> Photos, IReadOnlyList<CarFeature> Features,
     int? Year, string? Color, decimal? EngineLiters, decimal? KmPerLitre,
-    bool HasInsurance, decimal? InsuranceParticipationFee);
+    bool HasInsurance, decimal? InsuranceParticipationFee, int HolidayPercent,
+    IReadOnlyList<VehicleAddOnDto> AddOns, bool InstantBook);
+
+/// <summary>One busy travel period (holiday pricing), e.g. Christmas Dec 20 – Jan 2.</summary>
+public record PeakPeriodDto(string Name, DateOnly From, DateOnly To);
 
 /// <summary>One gallery photo. The first in a list is the cover.</summary>
 public record VehiclePhotoDto(int Id, string Url, string? Caption);
@@ -53,6 +57,9 @@ public class VehicleQuery : IValidatableObject
 
     /// <summary>Only cars that can be delivered to an address.</summary>
     public bool Delivery { get; set; }
+
+    /// <summary>Only cars with Instant book (verified customers skip the owner's approval).</summary>
+    public bool InstantBook { get; set; }
 
     /// <summary>Only cars with ALL of these features, e.g. ?features=AirConditioning&amp;features=ChildSeat.
     /// An unknown name gives 400 Bad Request automatically (it can't be turned into a CarFeature).</summary>

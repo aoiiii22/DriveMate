@@ -137,6 +137,8 @@ public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> l
                 var expired = await ExpireUnpaidAsync(db, notifier, DateTime.UtcNow);
                 var released = await ReleaseDepositsAsync(db, notifier, DateTime.Now);
                 var noShows = await MarkNoShowsAsync(db, notifier, DateTime.Now);
+                await TripExtensionService.ExpireAsync(db, notifier, DateTime.UtcNow); // extension requests that ran out
+                await Referrals.RewardInvitersAsync(db, notifier, DateTime.UtcNow); // friends who finished their first trip
                 if (unreviewed + expired + released + noShows > 0)
                     logger.LogInformation("Timers: {Unreviewed} unreviewed and {Expired} unpaid cancelled, {Released} deposits released, {NoShows} no-shows.",
                         unreviewed, expired, released, noShows);

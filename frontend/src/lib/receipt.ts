@@ -1,5 +1,6 @@
 import { chargeLabel, depositText, paymentLabel, peso } from '../format';
 import type { Booking } from '../types';
+import { holidayLabel } from './holidays';
 
 /**
  * A GCash-style booking receipt, drawn as a picture (PNG) with the browser's built-in <canvas>.
@@ -59,14 +60,17 @@ function detailRows(b: Booking, customerName: string): Row[] {
 const cashFeePaid = (b: Booking) => b.paymentMethod === 'CashOnPickup' && !b.isPaid && b.status === 'Confirmed';
 
 function costRows(b: Booking): Row[] {
-  const rows: Row[] = [{ label: 'Vehicle', value: peso(b.vehicleCost) }];
+  const rows: Row[] = [{ label: 'Vehicle', value: peso(b.vehicleCost - b.holidaySurcharge) }];
+  if (b.holidaySurcharge > 0) rows.push({ label: holidayLabel(b.holidayPercent), value: peso(b.holidaySurcharge) });
   if (b.longRentalDiscount > 0) rows.push({ label: 'Long-rental discount', value: `−${peso(b.longRentalDiscount)}`, tone: 'discount' });
   if (b.distanceFee > 0) rows.push({ label: b.distanceKm ? `Distance (${(b.distanceKm * 2).toLocaleString('en-PH')} km there and back)` : 'Distance', value: peso(b.distanceFee) });
   if (b.driverCost > 0) rows.push({ label: 'Driver', value: peso(b.driverCost) });
   if (b.outOfTownFee > 0) rows.push({ label: 'Out-of-town (driver meals & lodging)', value: peso(b.outOfTownFee) });
   if (b.protectionCost > 0) rows.push({ label: `${b.protectionPlan} protection`, value: peso(b.protectionCost) });
   if (b.deliveryFee > 0) rows.push({ label: b.handover === 'Airport' ? 'Airport hand-over' : 'Delivery', value: peso(b.deliveryFee) });
-  if (b.promoDiscount > 0) rows.push({ label: `Promo ${b.promoCode ?? ''}`.trim(), value: `−${peso(b.promoDiscount)}`, tone: 'discount' });
+  for (const a of b.addOns ?? []) rows.push({ label: a.name, value: peso(a.total) });
+  if (b.promoDiscount > 0) rows.push({ label: b.promoCode === 'INVITE' ? 'Invite reward' : `Promo ${b.promoCode ?? ''}`.trim(), value: `−${peso(b.promoDiscount)}`, tone: 'discount' });
+  if (b.extensionsPaid > 0) rows.push({ label: 'Trip extension (paid online, included above)', value: peso(b.extensionsPaid) });
   rows.push({ label: 'Rental total', value: peso(b.totalPrice) });
   if (b.securityDeposit > 0) rows.push({ label: `Refundable deposit (${depositText(b)})`, value: peso(b.securityDeposit) });
   if (b.depositFee > 0) rows.push({ label: 'Deposit handling fee (not refunded)', value: peso(b.depositFee) });
@@ -75,6 +79,8 @@ function costRows(b: Booking): Row[] {
     rows.push({ label: 'Booking fee paid online', value: `−${peso(b.bookingFee)}`, tone: 'discount' });
     rows.push({ label: 'Cash to pay at pick-up', value: peso(b.totalPrice - b.bookingFee + b.securityDeposit), tone: 'total' });
   }
+  if (b.paymentMethod === 'OwnerGCash' && !b.isPaid && b.status === 'Confirmed')
+    rows.push({ label: `To the owner's GCash${b.ownerGCash ? ` ${b.ownerGCash}` : ''} at pick-up`, value: peso(b.totalPrice + b.securityDeposit), tone: 'total' });
   if (b.cancellationFee > 0) rows.push({ label: 'Kept for late cancellation', value: peso(b.cancellationFee) });
   // After return: each thing kept from the deposit, then what came back.
   for (const c of b.depositCharges ?? []) rows.push({ label: `Kept from deposit: ${chargeLabel[c.kind] ?? c.kind}`, value: `−${peso(c.amount)}`, tone: 'discount' });

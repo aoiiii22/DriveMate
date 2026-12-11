@@ -82,6 +82,21 @@ public class Vehicle
     /// </summary>
     public decimal? InsuranceParticipationFee { get; set; }
 
+    /// <summary>
+    /// Holiday pricing: extra percent (0, 10, 20 or 30) on rental days that fall on DriveMate's peak dates
+    /// (see HolidayCalendar). 0 = off. Only affects new bookings.
+    /// </summary>
+    public int HolidayPercent { get; set; }
+
+    /// <summary>Paid extras this car offers (child seat, cooler box…), at the owner's prices.</summary>
+    public List<VehicleAddOn> AddOns { get; set; } = [];
+
+    /// <summary>
+    /// Instant book: verified customers (every approval check passes) skip the owner's yes and go straight to payment.
+    /// Customers with anything still missing wait for the owner as usual.
+    /// </summary>
+    public bool InstantBook { get; set; }
+
     /// <summary>Fee to hand over the car at NAIA airport. Null = no airport pick-up.</summary>
     public decimal? AirportFee { get; set; }
 

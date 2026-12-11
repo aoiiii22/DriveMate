@@ -5,7 +5,8 @@ export type VehicleType = 'Sedan' | 'SUV' | 'Van' | 'Motorcycle';
 export type Transmission = 'Automatic' | 'Manual';
 export type FuelType = 'Gasoline' | 'Diesel' | 'Hybrid' | 'Electric';
 export type BookingStatus = 'AwaitingApproval' | 'Pending' | 'Confirmed' | 'Ongoing' | 'Completed' | 'Cancelled';
-export type PaymentMethod = 'GCash' | 'Card' | 'CashOnPickup' | 'Maya' | 'BankTransfer';
+/** OwnerGCash: the customer pays the whole rental to the owner's GCash at pick-up (self-drive only). */
+export type PaymentMethod = 'GCash' | 'Card' | 'CashOnPickup' | 'Maya' | 'BankTransfer' | 'OwnerGCash';
 export type DepositChargeKind = 'Fuel' | 'LateReturn' | 'Cleaning' | 'TollsParking' | 'Damage' | 'Other';
 /** One thing kept from the deposit at return. */
 export interface DepositCharge { kind: DepositChargeKind; amount: number }
@@ -166,7 +167,33 @@ export interface Inspection {
   photos: { fileId: string; angle: PhotoAngle }[];
 }
 
+export type AddOnKind = 'ChildSeat' | 'PhoneHolder' | 'CoolerBox' | 'CampingGear' | 'FullTank';
+
+/** One of DriveMate's paid extras: per rental day or once per trip (fixed by DriveMate). */
+export interface AddOnInfo {
+  kind: AddOnKind;
+  name: string;
+  perDay: boolean;
+  hint: string;
+}
+
+/** An extra a car offers, at the owner's price. */
+export interface VehicleAddOn extends AddOnInfo {
+  price: number;
+}
+
+/** An extra chosen for a trip, with its total. */
+export interface BookingAddOn {
+  kind: AddOnKind;
+  name: string;
+  perDay: boolean;
+  price: number;
+  total: number;
+}
+
 export interface VehicleSummary {
+  /** Instant book: verified customers skip the owner's approval. */
+  instantBook: boolean;
   id: number;
   name: string;
   type: VehicleType;
@@ -185,6 +212,8 @@ export interface VehicleSummary {
   ownerVerified: boolean;
   /** Advertising: an admin featured this car. Always shown with a "Featured" label. */
   isFeatured: boolean;
+  /** Holiday pricing: extra percent on DriveMate's peak dates (0 = off). */
+  holidayPercent: number;
   /** Only when dates were searched. */
   tripDays?: number | null;
   tripTotal?: number | null;
@@ -254,6 +283,31 @@ export interface Review {
   createdAt: string;
 }
 
+/** One DriveMate fee an owner owes for a "Pay the owner's GCash" trip. */
+export interface OwnerFee {
+  bookingId: number;
+  carName: string;
+  endDate: string;
+  dueBy: string;
+  amount: number;
+  overdue: boolean;
+  /** The GCash reference the owner sent; an admin is checking it. Null = not sent yet. */
+  reference: string | null;
+  submittedAt: string | null;
+  ownerName: string;
+  ownerPhone: string | null;
+}
+
+/** GET /api/owner/fees: what the owner owes DriveMate and whether their cars are hidden. */
+export interface MyOwnerFees {
+  owed: number;
+  onHold: boolean;
+  dueDays: number;
+  holdLimit: number;
+  driveMateGCash: string;
+  fees: OwnerFee[];
+}
+
 /** A driver in the customers' Drivers list (GET /api/drivers/directory). */
 export interface DriverCard {
   id: number;
@@ -288,6 +342,7 @@ export interface DriverPublicProfile extends Omit<DriverCard, 'latestComment'> {
 }
 
 export interface VehicleDetail extends Omit<VehicleSummary, 'reviewCount' | 'offersDelivery' | 'offersAirport'>, VehicleSpecs {
+  addOns: VehicleAddOn[];
   ratingCount: number;
   deliveryFee: number | null;
   airportFee: number | null;
@@ -300,6 +355,8 @@ export interface VehicleDetail extends Omit<VehicleSummary, 'reviewCount' | 'off
   /** The owner confirmed comprehensive insurance; the renter pays up to the participation fee for damage. */
   hasInsurance: boolean;
   insuranceParticipationFee: number | null;
+  /** Holiday pricing: extra percent on DriveMate's peak dates (0 = off). */
+  holidayPercent: number;
 }
 
 export interface Driver {
@@ -346,9 +403,41 @@ export interface Quote {
   distanceKm: number | null;
   /** The destination has steep mountain roads (the distance fee is 20% more). */
   mountain: boolean;
+  /** Holiday pricing: extra for peakDays rental days on peak dates at holidayPercent. Already included in vehicleCost. */
+  holidaySurcharge: number;
+  peakDays: number;
+  holidayPercent: number;
+  addOns: BookingAddOn[];
+  addOnsCost: number;
+  /** Signed in with an unused invite reward: already taken off total. */
+  referralDiscount: number;
+  /** This customer goes straight to payment (Instant book car, every check passed). */
+  instantBook: boolean;
+}
+
+export type ExtensionStatus = 'AwaitingOwner' | 'AwaitingDriver' | 'AwaitingPayment' | 'Paid' | 'Declined' | 'Withdrawn' | 'Expired';
+
+/** A request to keep the car longer during a trip: owner says yes, then the driver (driver trips), then the customer pays online. */
+export interface TripExtension {
+  id: number;
+  status: ExtensionStatus;
+  oldEndDate: string;
+  newEndDate: string;
+  days: number;
+  total: number;
+  ownerPayout: number;
+  driverPayout: number;
+  /** When the current step runs out (UTC). */
+  expiresAt: string;
+  declineReason: string | null;
 }
 
 export interface Booking {
+  addOns: BookingAddOn[];
+  /** Total of the chosen extras (included in totalPrice). */
+  addOnsCost: number;
+  /** Approved straight away by Instant book. */
+  instantBooked: boolean;
   id: number;
   status: BookingStatus;
   startDate: string;
@@ -406,6 +495,17 @@ export interface Booking {
   distanceFee: number;
   /** One-way km from San Jose City when booked. */
   distanceKm: number | null;
+  /** The owner's GCash number, when the customer pays the owner directly (shown once confirmed). */
+  ownerGCash: string | null;
+  /** The latest request to keep the car longer (any status), or null. */
+  extension: TripExtension | null;
+  /** Paid extensions, already included in totalPrice (always paid online). */
+  extensionsPaid: number;
+  /** During the trip with time left and no open request: the customer may ask for more days. */
+  canExtend: boolean;
+  /** Holiday pricing extra (already included in vehicleCost) and the car's percent when booked. */
+  holidaySurcharge: number;
+  holidayPercent: number;
 }
 
 /** The few booking fields the check-in screen needs (customer, owner and driver views all have them). */
@@ -419,6 +519,8 @@ export interface InspectionTarget {
 // ---------- Owner & driver tools ----------
 
 export interface OwnerVehicle extends VehicleSpecs {
+  addOns: VehicleAddOn[];
+  instantBook: boolean;
   id: number;
   name: string;
   type: VehicleType;
@@ -441,6 +543,8 @@ export interface OwnerVehicle extends VehicleSpecs {
   ratingCount: number;
   hasInsurance: boolean;
   insuranceParticipationFee: number | null;
+  /** Holiday pricing: extra percent on DriveMate's peak dates (0 = off). */
+  holidayPercent: number;
 }
 
 export interface CalendarEntry {
@@ -453,7 +557,12 @@ export interface CalendarEntry {
 }
 
 export interface OwnerBooking extends InspectionTarget {
+  /** Extras to prepare for pick-up (names). */
+  addOns: string[] | null;
+  instantBooked: boolean;
   status: BookingStatus;
+  extension: TripExtension | null;
+  paymentMethod: PaymentMethod | null;
   startDate: string;
   endDate: string;
   vehicleId: number;
@@ -520,6 +629,7 @@ export interface DriverProfile {
 
 export interface DriverTrip extends InspectionTarget {
   status: BookingStatus;
+  extension: TripExtension | null;
   startDate: string;
   endDate: string;
   customerName: string;
@@ -568,11 +678,13 @@ export interface BookingDraft {
   /** Ticked "I agree to the Terms and Conditions and the Privacy Policy". */
   acceptTerms: boolean;
   handover: HandoverType;
+  /** Extras ticked on the car page. */
+  addOns: AddOnKind[];
 }
 
 export const emptyDraft: BookingDraft = {
   withDriver: false, driverId: null, pickupPlaceId: null, pickup: '', destinationPlaceId: null, acceptAgreement: false, acceptTerms: false,
-  handover: 'OwnerLocation',
+  handover: 'OwnerLocation', addOns: [],
 };
 
 export interface User {

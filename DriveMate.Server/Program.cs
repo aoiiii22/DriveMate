@@ -86,6 +86,7 @@ builder.Services.AddSingleton<IHandoverOption, AirportHandover>();
 builder.Services.AddSingleton<HandoverCatalog>();
 builder.Services.AddScoped<ICustomerEligibility, CustomerEligibility>();
 builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<ITripExtensionService, TripExtensionService>();
 builder.Services.AddScoped<IBookingApprovalService, BookingApprovalService>();
 // Cancels bookings that weren't paid within 30 minutes (runs in the background once a minute).
 builder.Services.AddHostedService<BookingTimers>();

@@ -9,7 +9,7 @@ namespace DriveMate.Server.Services;
 /// <summary>Everything a customer can do with their bookings. Used by BookingsController.</summary>
 public interface IBookingService
 {
-    Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query);
+    Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query, string? customerId = null);
     Task<ServiceResult<BookingDto>> CreateAsync(string customerId, CreateBookingRequest request);
     Task<List<BookingDto>> MineAsync(string customerId);
     Task<BookingDto?> GetAsync(string customerId, int bookingId);
@@ -34,15 +34,17 @@ public class BookingService(
     IPriceCalculator prices,
     HandoverCatalog handovers,
     ICustomerEligibility eligibility,
+    IBookingApprovalService approvals,
     TimeProvider clock) : IBookingService
 {
     private DateTime LocalNow => clock.GetLocalNow().DateTime;
     private DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
 
-    public async Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query)
+    public async Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query, string? customerId = null)
     {
         var vehicle = await db.Vehicles.AsNoTracking().Where(v => v.Id == query.VehicleId)
-            .Select(v => new { v.PricePerDay, v.DeliveryFee, v.AirportFee }).FirstOrDefaultAsync();
+            .Select(v => new { v.Id, v.PricePerDay, v.DeliveryFee, v.AirportFee, v.HolidayPercent, v.InstantBook, AddOns = v.AddOns.ToList() })
+            .FirstOrDefaultAsync();
         if (vehicle is null) return ServiceError.NotFound();
 
         decimal? driverPrice = null;
@@ -61,11 +63,20 @@ public class BookingService(
         if (destination is { ReachableByCar: false }) destination = null; // islands: no distance fee (booking rejects them)
         var outOfTown = prices.IsOutOfTown(driverPrice is not null, destination);
         var q = prices.Quote(vehicle.PricePerDay, driverPrice, query.Start!.Value, query.End!.Value, deliveryFee: fee, outOfTown: outOfTown,
-            distanceFee: prices.DistanceFee(destination));
+            distanceFee: prices.DistanceFee(destination), holidayPercent: vehicle.HolidayPercent);
+        if (ChooseAddOns(vehicle.AddOns, query.AddOns, q.Days) is not { } chosen)
+            return ServiceError.BadRequest("This car doesn't offer one of those extras.");
+        q = q with { AddOnsCost = chosen.Sum(a => a.Total) };
+        var reward = customerId is null ? 0m : Referrals.DiscountFor(await Referrals.AvailableAsync(db, customerId), q.PlatformFee);
+        q = q with { PromoDiscount = reward };
+        var instant = vehicle.InstantBook && customerId is not null
+            && await approvals.QualifiesForInstantBookAsync(customerId, vehicle.Id, query.DriverId is not null, query.Start!.Value, query.End!.Value);
 
         return new QuoteDto(q.Days, q.VehicleCost, q.LongRentalDiscount, prices.LongRentalRate(q.Days), q.DriverCost,
             q.OutOfTownFee, q.DeliveryFee, q.Subtotal, q.Total, q.SecurityDeposit,
-            q.DistanceFee, destination?.Km, destination?.Mountain ?? false);
+            q.DistanceFee, destination?.Km, destination?.Mountain ?? false,
+            q.HolidaySurcharge, q.PeakDays, q.HolidayPercent,
+            chosen.Select(ToDto).ToList(), q.AddOnsCost, reward, instant);
     }
 
     public async Task<ServiceResult<BookingDto>> CreateAsync(string customerId, CreateBookingRequest request)
@@ -105,6 +116,9 @@ public class BookingService(
         var vehicle = await db.Vehicles.FirstOrDefaultAsync(v => v.Id == request.VehicleId);
         if (vehicle is null || !vehicle.IsAvailable)
             return ServiceError.BadRequest("This vehicle can't be booked right now.");
+        // The owner hasn't paid DriveMate's fee from an owner's-GCash trip (see OwnerFees): their cars are on hold.
+        if (OwnerFees.IsOnHold(await OwnerFees.UnpaidAsync(db, vehicle.OwnerId), LocalNow))
+            return ServiceError.BadRequest("This vehicle can't be booked right now.");
         // Damage cover: only cars whose owner confirmed comprehensive insurance can be booked.
         if (!vehicle.HasInsurance)
             return ServiceError.BadRequest("This car can't be booked until its owner confirms its insurance.");
@@ -130,7 +144,15 @@ public class BookingService(
         // The server always calculates the price itself. Never trust a price sent by the browser.
         // No protection plan (stored as Basic, which costs nothing) and no promo code.
         var quote = prices.Quote(vehicle.PricePerDay, driver?.PricePerDay, start, end, deliveryFee: handoverFee,
-            outOfTown: prices.IsOutOfTown(driver is not null, destination), distanceFee: prices.DistanceFee(destination));
+            outOfTown: prices.IsOutOfTown(driver is not null, destination), distanceFee: prices.DistanceFee(destination),
+            holidayPercent: vehicle.HolidayPercent);
+        await db.Entry(vehicle).Collection(v => v.AddOns).LoadAsync();
+        if (ChooseAddOns(vehicle.AddOns, request.AddOns, quote.Days) is not { } addOns)
+            return ServiceError.BadRequest("This car doesn't offer one of those extras.");
+        quote = quote with { AddOnsCost = addOns.Sum(a => a.Total) };
+        // Invite reward (₱200, paid by DriveMate): taken off DriveMate's own fee, never the partners' share.
+        var reward = await Referrals.AvailableAsync(db, customerId);
+        quote = quote with { PromoDiscount = Referrals.DiscountFor(reward, quote.PlatformFee) };
 
         var booking = new Booking
         {
@@ -165,14 +187,23 @@ public class BookingService(
             OutOfTownFee = quote.OutOfTownFee,
             DistanceFee = quote.DistanceFee,
             DistanceKm = destination.Km,
+            HolidayPercent = quote.HolidayPercent,
+            HolidaySurcharge = quote.HolidaySurcharge,
+            AddOns = addOns,
+            AddOnsCost = quote.AddOnsCost,
+            PromoCode = quote.PromoDiscount > 0 ? Referrals.BookingCode : null,
+            PromoDiscount = quote.PromoDiscount,
         };
         db.Bookings.Add(booking);
         await db.SaveChangesAsync(); // first save gives the booking its Id for the notifications
+        if (quote.PromoDiscount > 0) reward!.UsedOnBookingId = booking.Id;
 
         var when = $"{start:MMM d}–{end:MMM d}";
         var hours = BookingTimers.ApproveWithin.TotalHours;
-        notifier.Send(vehicle.OwnerId, "New booking request",
-            $"{vehicle.Name}, {when}. Please accept or decline within {hours:0} hours.", "owner", booking.Id);
+        // Instant book: a customer who passes every check skips the owner's answer (BookingApprovalService notifies everyone).
+        if (!await approvals.TryInstantAcceptAsync(booking))
+            notifier.Send(vehicle.OwnerId, "New booking request",
+                $"{vehicle.Name}, {when}. Please accept or decline within {hours:0} hours.", "owner", booking.Id);
         // The driver is asked to accept only after the owner accepts, so they never act on a request that gets declined.
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -211,7 +242,12 @@ public class BookingService(
         if (booking.Status != BookingStatus.Pending)
             return ServiceError.BadRequest("Only pending bookings can be paid.");
 
-        var paysNow = request.Method != PaymentMethod.CashOnPickup;
+        // A driver's pay must go through DriveMate, so paying the owner directly is only for self-drive trips.
+        if (request.Method == PaymentMethod.OwnerGCash && booking.WithDriver)
+            return ServiceError.BadRequest("Trips with a driver are paid to DriveMate. Choose GCash, Maya, card or cash on pick-up.");
+
+        // Cash on pick-up and the owner's GCash: nothing (or only the booking fee) is paid online now.
+        var paysNow = request.Method is not (PaymentMethod.CashOnPickup or PaymentMethod.OwnerGCash);
         booking.PaymentMethod = request.Method;
         booking.IsPaid = paysNow;
         booking.DepositFee = CancellationPolicy.DepositFee(request.Method, booking.SecurityDeposit);
@@ -233,11 +269,20 @@ public class BookingService(
         var parties = await db.Bookings.Parties(booking.Id).FirstAsync();
         var car = await db.Vehicles.Where(v => v.Id == booking.VehicleId).Select(v => v.Name).FirstAsync();
         var customer = await db.Users.Where(u => u.Id == booking.CustomerId).Select(u => u.FullName).FirstAsync();
-        var method = booking.PaymentMethod == PaymentMethod.CashOnPickup ? "cash on pick-up" : $"{booking.PaymentMethod}";
+        var method = booking.PaymentMethod switch
+        {
+            PaymentMethod.CashOnPickup => "cash on pick-up",
+            PaymentMethod.OwnerGCash => "the owner's GCash at pick-up",
+            _ => $"{booking.PaymentMethod}",
+        };
         var cashAtPickup = booking.TotalPrice - booking.PlatformFee + booking.SecurityDeposit;
+        var ownerGCash = booking.PaymentMethod == PaymentMethod.OwnerGCash;
 
         notifier.Send(parties.OwnerId, "Booking paid",
-            paysNow
+            ownerGCash
+                ? $"#{booking.Id} {car}: the customer pays ₱{booking.TotalPrice + booking.SecurityDeposit:N0} to your GCash at pick-up (rental and deposit). "
+                  + $"Then pay DriveMate's fee of ₱{booking.PlatformFee:N0} within {OwnerFees.DueDays} days after the trip, or your cars will be hidden."
+            : paysNow
                 ? $"#{booking.Id} {car} is paid online. You'll get ₱{booking.OwnerPayout:N0} after the trip."
                 : $"#{booking.Id} {car}: the booking fee is paid. The customer pays ₱{cashAtPickup:N0} in cash at pick-up (rental and deposit).",
             "owner", booking.Id);
@@ -245,14 +290,16 @@ public class BookingService(
             notifier.Send(driver, "Booking confirmed", $"Trip #{booking.Id} is paid. You'll get ₱{booking.DriverPayout:N0} after the trip.",
                 "driver", booking.Id);
 
-        // Online: rental + deposit + deposit handling fee. Cash: only DriveMate's fee is paid now.
-        var paidNow = paysNow ? booking.TotalPrice + booking.SecurityDeposit + booking.DepositFee : booking.PlatformFee;
+        // Online: rental + deposit + deposit handling fee. Cash: only DriveMate's fee is paid now. Owner's GCash: nothing yet.
+        var paidNow = paysNow ? booking.TotalPrice + booking.SecurityDeposit + booking.DepositFee : ownerGCash ? 0m : booking.PlatformFee;
         var shares = $"DriveMate fee ₱{booking.PlatformFee:N0}, owner ₱{booking.OwnerPayout:N0}"
             + (booking.DriverPayout > 0 ? $", driver ₱{booking.DriverPayout:N0}" : "")
             + (booking.SecurityDeposit > 0 && paysNow ? $", deposit ₱{booking.SecurityDeposit:N0} held" : "");
         foreach (var adminId in await AdminIdsAsync())
             notifier.Send(adminId, "Payment received",
-                $"#{booking.Id} {car}: {customer} paid ₱{paidNow:N0} ({method}). {shares}.", "admin-bookings", booking.Id);
+                ownerGCash
+                    ? $"#{booking.Id} {car}: {customer} will pay the owner by GCash at pick-up. The owner owes DriveMate ₱{booking.PlatformFee:N0}."
+                    : $"#{booking.Id} {car}: {customer} paid ₱{paidNow:N0} ({method}). {shares}.", "admin-bookings", booking.Id);
     }
 
     private async Task<List<string>> AdminIdsAsync() =>
@@ -341,6 +388,21 @@ public class BookingService(
     /// An Expression (not a plain method) so EF Core can translate it into SQL.
     /// The Can* flags must match the rules in CancelAsync() and InspectionsController.
     /// </summary>
+/// <summary>The extras the customer asked for, at this car's prices. Null when the car doesn't offer one of them.</summary>
+    private static List<BookingAddOn>? ChooseAddOns(List<VehicleAddOn> offered, List<AddOnKind> wanted, int days)
+    {
+        var chosen = new List<BookingAddOn>();
+        foreach (var kind in wanted.Distinct())
+        {
+            if (offered.FirstOrDefault(a => a.Kind == kind) is not { } a) return null;
+            chosen.Add(new BookingAddOn { Kind = kind, Price = a.Price, Total = AddOnCatalog.Cost(kind, a.Price, days) });
+        }
+        return chosen;
+    }
+
+    private static BookingAddOnDto ToDto(BookingAddOn a) =>
+        new(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, a.Total);
+
     private Expression<Func<Booking, BookingDto>> ToDto()
     {
         var now = LocalNow;
@@ -371,6 +433,19 @@ public class BookingService(
                 : 0m,
             b.CancellationFee,
             b.DepositFee,
-            b.DistanceFee, b.DistanceKm);
+            b.DistanceFee, b.DistanceKm,
+            // Shown only once the customer chose to pay the owner's GCash and the booking is confirmed (GCash numbers are phone numbers).
+            b.PaymentMethod == PaymentMethod.OwnerGCash && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Ongoing)
+                ? b.Vehicle.Owner!.PhoneNumber : null,
+            b.Extensions.OrderByDescending(e => e.Id)
+                .Select(e => new TripExtensionDto(e.Id, e.Status, e.OldEndDate, e.NewEndDate, e.Days, e.Total, e.OwnerPayout, e.DriverPayout,
+                    e.ExpiresAt, e.DeclineReason))
+                .FirstOrDefault(),
+            b.ExtensionsTotal,
+            b.Status == BookingStatus.Ongoing && b.EndDate > now
+                && !b.Extensions.Any(e => TripExtensionService.OpenStatuses.Contains(e.Status)),
+            b.HolidaySurcharge, b.HolidayPercent,
+            b.AddOns.OrderBy(a => a.Kind).Select(a => new BookingAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, a.Total)).ToList(),
+            b.AddOnsCost, b.InstantBooked);
     }
 }

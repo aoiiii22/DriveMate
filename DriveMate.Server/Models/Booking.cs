@@ -125,10 +125,44 @@ public class Booking
 
     public List<Message> Messages { get; set; } = [];
 
+    /// <summary>Requests to keep the car longer (see TripExtension). Paid ones are already added to the totals above.</summary>
+    public List<TripExtension> Extensions { get; set; } = [];
+
+    // ----- Paid extensions, already included in the totals above. Kept apart too because extensions are always paid
+    // online: on cash and owner's-GCash trips DriveMate pays these shares out (and the owner doesn't owe this fee). -----
+    public decimal ExtensionsTotal { get; set; }
+    public decimal ExtensionsOwnerPayout { get; set; }
+    public decimal ExtensionsDriverPayout { get; set; }
+    public decimal ExtensionsPlatformFee { get; set; }
+
+    /// <summary>
+    /// Holiday pricing: the car's surcharge percent when booked, and the extra it added for peak days
+    /// (already included in VehicleCost, kept apart to show on receipts). Extensions on peak dates add to it.
+    /// </summary>
+    public int HolidayPercent { get; set; }
+    public decimal HolidaySurcharge { get; set; }
+
+    /// <summary>Extras the customer chose (child seat, full tank…), and their total. The owner gets 85% of it.</summary>
+    public List<BookingAddOn> AddOns { get; set; } = [];
+    public decimal AddOnsCost { get; set; }
+
+    /// <summary>Booked with Instant book: approved straight away without the owner's answer.</summary>
+    public bool InstantBooked { get; set; }
+
     public BookingStatus Status { get; set; } = BookingStatus.Pending;
 
     public PaymentMethod? PaymentMethod { get; set; }
     public bool IsPaid { get; set; }
+
+    /// <summary>"Pay the owner's GCash" trips: the GCash reference the owner sent for DriveMate's fee (see OwnerFees).</summary>
+    [MaxLength(60)]
+    public string? OwnerFeeReference { get; set; }
+
+    /// <summary>When the owner sent that reference (UTC). An admin then confirms or rejects it.</summary>
+    public DateTime? OwnerFeeSubmittedAt { get; set; }
+
+    /// <summary>When an admin confirmed DriveMate received its fee from the owner (UTC). Null = still owed.</summary>
+    public DateTime? OwnerFeePaidAt { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

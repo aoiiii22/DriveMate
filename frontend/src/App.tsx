@@ -20,6 +20,7 @@ import { AdminPage } from './pages/AdminPage';
 import { AlertsPage } from './pages/AlertsPage';
 import { AuthPage } from './pages/AuthPage';
 import { BookingsPage } from './pages/BookingsPage';
+import { InvitePage } from './pages/InvitePage';
 import { ComparePage } from './pages/ComparePage';
 import { CreditsPage } from './pages/CreditsPage';
 import { CustomerDashboardPage } from './pages/CustomerDashboardPage';
@@ -128,6 +129,7 @@ function App() {
                 <Route path="/support" element={<RequireAuth><SupportPage /></RequireAuth>} />
                 <Route path="/account" element={<RequireAuth><AccountPage onLogout={() => { logout(); navigate('/'); }} /></RequireAuth>} />
                 <Route path="/account/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+                <Route path="/account/invite" element={<RequireAuth><InvitePage /></RequireAuth>} />
                 <Route path="/account/details" element={<RequireAuth><DetailsPage /></RequireAuth>} />
                 <Route path="/owner"element={<RequireAuth role="Owner"><OwnerPage onInspect={openInspection} /></RequireAuth>} />
                 <Route path="/driver" element={<RequireAuth role="Driver"><DriverPage onInspect={openInspection} /></RequireAuth>} />

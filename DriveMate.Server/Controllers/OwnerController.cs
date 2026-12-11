@@ -40,7 +40,8 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
                 v.Photos.OrderBy(p => p.Position).Select(p => new VehiclePhotoDto(p.Id, p.Url, p.Caption)).ToList(),
                 v.Features.OrderBy(f => f.Feature).Select(f => f.Feature).ToList(),
                 v.Year, v.Color, v.EngineLiters, v.KmPerLitre,
-                v.HasInsurance, v.InsuranceParticipationFee))
+                v.HasInsurance, v.InsuranceParticipationFee, v.HolidayPercent,
+                v.AddOns.OrderBy(a => a.Kind).Select(a => new VehicleAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, AddOnCatalog.Info(a.Kind).Hint)).ToList(), v.InstantBook))
             .ToListAsync();
     }
 
@@ -67,7 +68,7 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
     [HttpPut("vehicles/{id:int}")]
     public async Task<ActionResult<OwnerVehicleDto>> Update(int id, VehicleListingRequest request)
     {
-        var vehicle = await MyVehicles().Include(v => v.Features).FirstOrDefaultAsync(v => v.Id == id);
+        var vehicle = await MyVehicles().Include(v => v.Features).Include(v => v.AddOns).FirstOrDefaultAsync(v => v.Id == id);
         if (vehicle is null) return NotFound();
         if (Apply(vehicle, request) is { } problem) return problem;
 
@@ -92,6 +93,15 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
         v.AirportFee = null; // NAIA airport pick-up is turned off
         v.HasInsurance = r.HasInsurance;
         v.InsuranceParticipationFee = r.HasInsurance ? r.InsuranceParticipationFee : null;
+        v.HolidayPercent = r.HolidayPercent; // only affects new bookings
+        v.InstantBook = r.InstantBook;
+        // Extras: remove unticked ones, update prices, add new ones (bookings keep the price they were made with).
+        v.AddOns.RemoveAll(a => r.AddOns.All(x => x.Kind != a.Kind));
+        foreach (var x in r.AddOns)
+        {
+            if (v.AddOns.FirstOrDefault(a => a.Kind == x.Kind) is { } have) have.Price = x.Price;
+            else v.AddOns.Add(new VehicleAddOn { Kind = x.Kind, Price = x.Price });
+        }
 
         v.Year = r.Year;
         v.Color = string.IsNullOrWhiteSpace(r.Color) ? null : r.Color.Trim();
@@ -277,6 +287,8 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
             .Select(b => new
             {
                 b.CreatedAt,
+                AddOnKinds = b.AddOns.Select(a => a.Kind).ToList(),
+                b.InstantBooked,
                 BirthDate = db.CustomerProfiles.Where(p => p.UserId == b.CustomerId).Select(p => p.BirthDate).FirstOrDefault(),
                 // For the "what cancelling costs you" preview, worked out below.
                 Paid = new Booking { Status = b.Status, PaymentMethod = b.PaymentMethod, TotalPrice = b.TotalPrice, PlatformFee = b.PlatformFee, DepositFee = b.DepositFee },
@@ -297,7 +309,10 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
                 b.Status == BookingStatus.Ongoing,
                 // Cash on pick-up: DriveMate's booking fee was paid online; the owner collects the rest and the deposit.
                 b.PaymentMethod == PaymentMethod.CashOnPickup && !b.IsPaid && b.Status == BookingStatus.Confirmed
-                    ? b.TotalPrice - b.PlatformFee + b.SecurityDeposit : 0m,
+                    ? b.TotalPrice - b.PlatformFee + b.SecurityDeposit
+                // Owner's GCash: the customer pays the whole rental and the deposit to the owner at pick-up.
+                : b.PaymentMethod == PaymentMethod.OwnerGCash && !b.IsPaid && b.Status == BookingStatus.Confirmed
+                    ? b.TotalPrice + b.SecurityDeposit : 0m,
                 b.CancellationFee,
                 b.LateReturnFee,
                 b.ReturnedAt,
@@ -309,9 +324,17 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
             })
             .ToListAsync();
         var today = DateOnly.FromDateTime(DateTime.Today);
+        var extensions = await TripExtensionService.LatestAsync(db, rows.Select(r => r.Dto.Id).ToList());
         return rows.Select(r =>
         {
-            var dto = r.BirthDate is { } birth ? r.Dto with { CustomerAge = CustomerDetails.Age(birth, today) } : r.Dto;
+            if (extensions.GetValueOrDefault(r.Dto.Id) is { } ext) r = r with { Dto = r.Dto with { Extension = ext } };
+            var dto = (r.BirthDate is { } birth ? r.Dto with { CustomerAge = CustomerDetails.Age(birth, today) } : r.Dto) with
+            {
+                PaymentMethod = r.Paid.PaymentMethod,
+                // Extras the owner must prepare for pick-up (child seat, full tank…).
+                AddOns = r.AddOnKinds.Order().Select(k => AddOnCatalog.Info(k).Name).ToList(),
+                InstantBooked = r.InstantBooked,
+            };
             if (dto.CanSettleDeposit) dto = dto with { SettleBy = BookingTimers.SettleBy(dto.ReturnedAt, dto.EndDate) };
             if (dto.Status == BookingStatus.AwaitingApproval) dto = dto with { RespondBy = BookingTimers.RespondBy(r.CreatedAt) };
             return dto.CanCancel ? dto with { CancelPenalty = CancellationPolicy.OwnerPenalty(r.Paid) } : dto;
