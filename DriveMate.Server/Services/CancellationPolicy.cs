@@ -70,7 +70,7 @@ public static class CancellationPolicy
     public static decimal FeeIfCancelled(Booking b, DateTime now) => Split(b, now)?.Kept ?? 0m;
 
     public static CancellationSplit? Split(Booking b, DateTime now) =>
-        Split(b.Status, b.PaymentMethod, b.StartDate, b.VehicleCost - b.LongRentalDiscount, b.DriverCost, b.PlatformFee,
+        Split(b.Status, b.PaymentMethod, b.StartDate, b.VehicleCost - b.LongRentalDiscount - b.DealDiscount, b.DriverCost, b.PlatformFee,
             PaidOnline(b.PaymentMethod, b.TotalPrice, b.PlatformFee), now);
 
     /// <summary>What is kept if the customer cancels at <paramref name="now"/>, or null if nothing is (unpaid booking).</summary>

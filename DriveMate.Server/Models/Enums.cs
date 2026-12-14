@@ -85,3 +85,6 @@ public static class Roles
 /// Declined, Withdrawn (by the customer) and Expired end it without changing the trip.
 /// </summary>
 public enum ExtensionStatus { AwaitingOwner, AwaitingDriver, AwaitingPayment, Paid, Declined, Withdrawn, Expired }
+
+/// <summary>Which owner deal a booking got (see Deals): booked 30+ days ahead, or starting within 3 days.</summary>
+public enum DealKind { None, EarlyBird, LastMinute }

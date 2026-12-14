@@ -983,3 +983,9 @@ label.compare-toggle input { margin: 0; flex: none; }
 .renter-notes li span { color: #D97706; letter-spacing: 1px; }
 .renter-rating-card { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; }
 .renter-rating-card p { margin: 4px 0 0; }
+
+/* Early-bird / last-minute deal tag on search cards, and the claim card on trips. */
+.tag.deal-tag { background: #DCFCE7; color: #166534; }
+.claim-card { border-left: 4px solid #F59E0B; }
+.claim-card .claim-photos { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.claim-card .claim-photos img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; }

@@ -4,12 +4,14 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { api } from '../api';
 import { depositHandlingFee, paymentLabel, peso, shortDateTime } from '../format';
 import { useToast } from '../toast';
-import type { Booking, PaymentMethod } from '../types';
+import type { Booking, DamageClaim, PaymentMethod } from '../types';
 import { Banknote, CircleCheck, CreditCard, Landmark, type LucideIcon, Smartphone, Wallet } from 'lucide-react';
 import { PaymentTimeline } from '../components/PaymentTimeline';
 import { CancellationNote } from '../components/CancellationNote';
 import { ReceiptCard } from '../components/ReceiptCard';
 import { holidayLabel, weekendLabel } from '../lib/holidays';
+import { dealName } from '../lib/carRules';
+import { PayDamage } from '../components/DamageClaims';
 
 const methods: { method: PaymentMethod; icon: LucideIcon; hint: string }[] = [
   { method: 'GCash', icon: Smartphone, hint: 'Pay now with your GCash wallet' },
@@ -32,8 +34,14 @@ export function PaymentPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // A damage claim waiting for payment on this booking (undefined while loading).
+  const [claim, setClaim] = useState<DamageClaim | null | undefined>(undefined);
+
   useEffect(() => {
     api.get<Booking>(`/bookings/${id}`).then(setBooking).catch((e: Error) => setError(e.message));
+    api.get<DamageClaim[]>('/claims/mine')
+      .then((list) => setClaim(list.find((c) => c.bookingId === id && c.status === 'AwaitingPayment') ?? null))
+      .catch(() => setClaim(null));
   }, [id]);
 
   // replace: the paid checkout page leaves the Back history, so Back doesn't land on it again.
@@ -57,6 +65,8 @@ export function PaymentPage() {
   if (!paid && booking.status === 'AwaitingApproval') {
     return <main className="page narrow"><p className="card empty">The car owner hasn&apos;t accepted this booking yet. We&apos;ll notify you when you can pay. <button className="link" onClick={onDone}>Go to My trips</button></p></main>;
   }
+  if (!paid && !booking.canPay && claim) return <main className="page narrow"><PayDamage claim={claim} onPaid={onDone} /></main>;
+  if (!paid && !booking.canPay && claim === undefined) return <main className="page narrow"><p className="muted">Loading…</p></main>;
   if (!paid && !booking.canPay) {
     // Already paid, or cancelled/expired (e.g. an old "please pay" notification): show the trip instead.
     return <Navigate to={`/trips?booking=${id}`} replace />;
@@ -84,6 +94,7 @@ export function PaymentPage() {
           {b.holidaySurcharge > 0 && <><dt>{holidayLabel(b.holidayPercent)}</dt><dd>{peso(b.holidaySurcharge)}</dd></>}
           {b.weekendSurcharge > 0 && <><dt>{weekendLabel(b.weekendPercent)}</dt><dd>{peso(b.weekendSurcharge)}</dd></>}
           {b.longRentalDiscount > 0 && <><dt className="discount">Long-rental discount</dt><dd className="discount">−{peso(b.longRentalDiscount)}</dd></>}
+          {b.dealDiscount > 0 && <><dt className="discount">{dealName(b.dealKind)} ({b.dealPercent}%)</dt><dd className="discount">−{peso(b.dealDiscount)}</dd></>}
           {b.distanceFee > 0 && <><dt>Distance{b.distanceKm ? ` (${(b.distanceKm * 2).toLocaleString('en-PH')} km there and back)` : ''}</dt><dd>{peso(b.distanceFee)}</dd></>}
           {b.driverCost > 0 && <><dt>Driver</dt><dd>{peso(b.driverCost)}</dd></>}
           {b.outOfTownFee > 0 && <><dt>Out-of-town (driver meals &amp; lodging)</dt><dd>{peso(b.outOfTownFee)}</dd></>}

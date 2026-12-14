@@ -72,7 +72,7 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
         var history = await db.Payouts.AsNoTracking()
             .OrderByDescending(p => p.PaidAt).Take(50)
             .Select(p => new PayoutDto(p.Id, p.User!.FullName, p.Amount, p.Method, p.Reference, p.Note, p.PaidAt, p.PaidByName,
-                db.Bookings.Any(b => b.OwnerPayoutRecordId == p.Id) ? PayoutLedger.OwnerRole : PayoutLedger.DriverRole))
+                db.Bookings.Any(b => b.OwnerPayoutRecordId == p.Id) || db.DamageClaims.Any(c => c.OwnerPayoutRecordId == p.Id) ? PayoutLedger.OwnerRole : PayoutLedger.DriverRole))
             .ToListAsync();
         var today = DateTime.Today;
         var monthStart = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Local).ToUniversalTime();
@@ -104,7 +104,9 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
         db.Payouts.Add(payout);
 
         // Link each booking to this payout, so it is never paid twice.
-        var ownerIds = lines.Where(l => l.Role == PayoutLedger.OwnerRole).Select(l => l.BookingId).ToList();
+        var ownerIds = lines.Where(l => l.Role == PayoutLedger.OwnerRole && l.ClaimId == null).Select(l => l.BookingId).ToList();
+        var claimIds = lines.Where(l => l.ClaimId != null).Select(l => l.ClaimId!.Value).ToList();
+        foreach (var c in await db.DamageClaims.Where(c => claimIds.Contains(c.Id)).ToListAsync()) c.OwnerPayoutRecord = payout;
         var driverIds = lines.Where(l => l.Role == PayoutLedger.DriverRole).Select(l => l.BookingId).ToList();
         foreach (var b in await db.Bookings.Where(b => ownerIds.Contains(b.Id)).ToListAsync()) b.OwnerPayoutRecord = payout;
         foreach (var b in await db.Bookings.Where(b => driverIds.Contains(b.Id)).ToListAsync()) b.DriverPayoutRecord = payout;
@@ -132,7 +134,7 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
             .Where(p => p.UserId == UserId)
             .OrderByDescending(p => p.PaidAt)
             .Select(p => new PayoutDto(p.Id, p.User!.FullName, p.Amount, p.Method, p.Reference, p.Note, p.PaidAt, p.PaidByName,
-                db.Bookings.Any(b => b.OwnerPayoutRecordId == p.Id) ? PayoutLedger.OwnerRole : PayoutLedger.DriverRole))
+                db.Bookings.Any(b => b.OwnerPayoutRecordId == p.Id) || db.DamageClaims.Any(c => c.OwnerPayoutRecordId == p.Id) ? PayoutLedger.OwnerRole : PayoutLedger.DriverRole))
             .ToListAsync();
         return new MyPayoutsDto(lines.Sum(l => l.Amount), payouts.Sum(p => p.Amount), [.. lines.Select(ToDto)], payouts);
     }
@@ -153,7 +155,13 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
             .OrderBy(b => b.EndDate)
             .ToListAsync();
         var lines = bookings.Select(b => b.OwnerPayoutRecordId == id ? OwnerReceipt(b) : DriverReceipt(b)).ToList();
-        var role = bookings.Any(b => b.OwnerPayoutRecordId == id) ? PayoutLedger.OwnerRole : PayoutLedger.DriverRole;
+        // Damage paid online: all of it goes to the owner (no DriveMate fee).
+        var claims = await db.DamageClaims.AsNoTracking().Include(c => c.Booking).ThenInclude(b => b!.Vehicle)
+            .Where(c => c.OwnerPayoutRecordId == id).ToListAsync();
+        lines.AddRange(claims.Select(c => new ReceiptBookingDto(c.BookingId, c.Booking!.Vehicle!.Name, c.Booking.StartDate, c.Booking.EndDate,
+            "Damage claim", c.FinalAmount, [new("Damage paid online by the renter", c.ToPay)], c.ToPay)));
+        lines = [.. lines.OrderBy(l => l.EndDate)];
+        var role = bookings.Any(b => b.OwnerPayoutRecordId == id) || claims.Count > 0 ? PayoutLedger.OwnerRole : PayoutLedger.DriverRole;
 
         return new PayoutReceiptDto(payout.Id, payout.User!.FullName, role, payout.Amount, payout.Method, payout.Reference,
             payout.Note, payout.PaidAt, payout.PaidByName, lines);
@@ -182,10 +190,11 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
         else
         {
             // The distance fee belongs to the car, so the owner gets it with the same 15% fee as the rental.
-            var carCost = b.VehicleCost - b.LongRentalDiscount + b.DistanceFee;
+            var carCost = b.VehicleCost - b.LongRentalDiscount - b.DealDiscount + b.DistanceFee;
             var fee = carCost - (b.OwnerPayout - b.DeliveryFee);
             items.Add(new("Car rental", b.VehicleCost));
             if (b.LongRentalDiscount > 0) items.Add(new("Long-rental discount", -b.LongRentalDiscount));
+            if (b.DealDiscount > 0) items.Add(new($"{Deals.Label(b.DealKind)} ({b.DealPercent}% off)", -b.DealDiscount));
             if (b.DistanceFee > 0) items.Add(new(b.DistanceKm is { } km ? $"Distance fee ({km * 2:N0} km)" : "Distance fee", b.DistanceFee));
             items.Add(new($"DriveMate fee{Percent(fee, carCost)}", -fee));
             if (b.DeliveryFee > 0) items.Add(new("Delivery fee", b.DeliveryFee));

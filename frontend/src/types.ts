@@ -221,6 +221,25 @@ export interface VehicleSummary {
   tripTotal?: number | null;
   /** The owner meets every Top owner rule (3+ trips, 4.7+ rating, quick replies, no recent cancellations). */
   topOwner: boolean;
+  /** Deals (0 = off): percent off when booked 30+ days ahead / starting within 3 days. */
+  earlyBirdPercent: number;
+  lastMinutePercent: number;
+  /** Only when dates were searched: the deal those dates get. */
+  tripDeal?: DealKind;
+  tripDealPercent?: number;
+  /** Trip rules: shortest trip in days. */
+  minDays: number;
+}
+
+export type DealKind = 'None' | 'EarlyBird' | 'LastMinute';
+
+/** The owner's trip rules for a car. */
+export interface TripRuleFields {
+  minDays: number;
+  /** null = no limit. */
+  maxDays: number | null;
+  /** Hours of notice needed before pick-up (0 = none). */
+  noticeHours: number;
 }
 
 export type HandoverType = 'OwnerLocation' | 'Delivery' | 'Airport';
@@ -365,6 +384,10 @@ export interface VehicleDetail extends Omit<VehicleSummary, 'reviewCount' | 'off
   holidayPercent: number;
   /** Weekend pricing: extra percent on Friday–Sunday rental days (0 = off). */
   weekendPercent: number;
+  maxDays: number | null;
+  noticeHours: number;
+  /** The car's registration or insurance has expired: it can't be booked for now. */
+  papersExpired: boolean;
 }
 
 export interface Driver {
@@ -419,6 +442,12 @@ export interface Quote {
   weekendSurcharge: number;
   weekendDays: number;
   weekendPercent: number;
+  /** The owner's early-bird or last-minute deal, already taken off subtotal. */
+  dealKind: DealKind;
+  dealPercent: number;
+  dealDiscount: number;
+  /** Why these dates break the car's trip rules (null = they fit). */
+  ruleProblem: string | null;
   addOns: BookingAddOn[];
   addOnsCost: number;
   /** Signed in with an unused invite reward: already taken off total. */
@@ -521,6 +550,10 @@ export interface Booking {
   /** Weekend pricing extra (already in vehicleCost) and the car's percent when booked. */
   weekendSurcharge: number;
   weekendPercent: number;
+  /** The owner's deal, already taken off totalPrice. */
+  dealKind: DealKind;
+  dealPercent: number;
+  dealDiscount: number;
 }
 
 /** The few booking fields the check-in screen needs (customer, owner and driver views all have them). */
@@ -533,7 +566,7 @@ export interface InspectionTarget {
 
 // ---------- Owner & driver tools ----------
 
-export interface OwnerVehicle extends VehicleSpecs {
+export interface OwnerVehicle extends VehicleSpecs, TripRuleFields {
   addOns: VehicleAddOn[];
   instantBook: boolean;
   id: number;
@@ -562,6 +595,39 @@ export interface OwnerVehicle extends VehicleSpecs {
   holidayPercent: number;
   /** Weekend pricing: extra percent on Friday–Sunday rental days (0 = off). */
   weekendPercent: number;
+  /** Papers: LTO registration (OR/CR) and insurance valid until (yyyy-mm-dd, null = not entered). */
+  registrationExpires: string | null;
+  insuranceExpires: string | null;
+  earlyBirdPercent: number;
+  lastMinutePercent: number;
+}
+
+export type ClaimStatus = 'AwaitingRenter' | 'Disputed' | 'AwaitingPayment' | 'Settled' | 'Rejected';
+
+/** A damage claim after a trip (GET /api/claims/mine, /api/owner/claims, /api/admin/claims). */
+export interface DamageClaim {
+  id: number;
+  bookingId: number;
+  carName: string;
+  renterName: string;
+  ownerName: string;
+  /** What the owner asked. */
+  amount: number;
+  description: string;
+  /** Photo ids for /api/files/{id}. */
+  photoIds: string[];
+  status: ClaimStatus;
+  renterNote: string | null;
+  adminNote: string | null;
+  /** After accepting/approving: what the renter owes, the part taken from the deposit, and the rest paid online. */
+  finalAmount: number;
+  fromDeposit: number;
+  toPay: number;
+  createdAt: string;
+  /** The renter must answer by then (UTC). */
+  respondBy: string;
+  paidAt: string | null;
+  paymentMethod: PaymentMethod | null;
 }
 
 export interface CalendarEntry {

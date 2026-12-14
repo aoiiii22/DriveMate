@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 import { peso } from '../format';
 import type { VehicleSummary } from '../types';
-import { Award, BadgeCheck, Heart, MapPin, Plane, Star, Truck, Zap } from 'lucide-react';
+import { Award, BadgeCheck, Heart, MapPin, Plane, Star, Tag, Truck, Zap } from 'lucide-react';
+import { dealName } from '../lib/carRules';
 
 interface Props {
   vehicle: VehicleSummary;
@@ -17,6 +18,9 @@ interface Props {
  * The heart sits next to the link, not inside it, because a button inside a link isn't valid HTML.
  */
 export function VehicleCard({ vehicle: v, to, onToggleFavorite, compare }: Props) {
+  // Deal tag: the deal the searched dates get, or (no dates yet) the car's best deal.
+  const deal = v.tripDeal && v.tripDeal !== 'None' ? `${v.tripDealPercent}% off · ${dealName(v.tripDeal)}`
+    : v.tripTotal == null && (v.earlyBirdPercent > 0 || v.lastMinutePercent > 0) ? `Deals up to ${Math.max(v.earlyBirdPercent, v.lastMinutePercent)}% off` : null;
   return (
     <div className="vehicle-card-wrap">
       <Link to={to} className="vehicle-card card">
@@ -37,8 +41,9 @@ export function VehicleCard({ vehicle: v, to, onToggleFavorite, compare }: Props
               {v.topOwner && <span className="top-owner"><Award className="ico" aria-hidden="true" /> Top owner</span>}
             </p>
           )}
-          {(v.instantBook || v.offersDelivery || v.offersAirport) && (
+          {(v.instantBook || v.offersDelivery || v.offersAirport || deal) && (
             <p className="tags">
+              {deal && <span className="tag deal-tag"><Tag className="ico" aria-hidden="true" /> {deal}</span>}
               {v.instantBook && <span className="tag"><Zap className="ico" aria-hidden="true" /> Instant book</span>}
               {v.offersDelivery && <span className="tag"><Truck className="ico" aria-hidden="true" /> Delivery</span>}
               {v.offersAirport && <span className="tag"><Plane className="ico" aria-hidden="true" /> Airport</span>}

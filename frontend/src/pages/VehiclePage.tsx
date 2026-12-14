@@ -36,6 +36,7 @@ import { LegalReader, type LegalDoc } from '../components/LegalReader';
 import { describePickup, findPlace, meetingCityId, meetingPoints, placeLabel } from '../places';
 import { withSpecs } from '../features';
 import { describePeaks, holidayLabel, usePeakDates, weekendLabel } from '../lib/holidays';
+import { dealName, dealsText, tripRulesText } from '../lib/carRules';
 
 const stepNames = ['Trip details', 'Review & book'];
 
@@ -230,7 +231,7 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
   // Logged-in customers without complete personal details fill them in first (Book now takes them there).
   const needsDetails = Boolean(user && isCustomer && detailsComplete === false);
-  const canBook = datesOk && isCustomer && step1Problems.length === 0
+  const canBook = datesOk && isCustomer && step1Problems.length === 0 && !vehicle?.papersExpired && !quote?.ruleProblem
     && (needsDetails || (!verifyBlock && (!user || (acceptAgreement && acceptTerms))));
   const primary = step < 2
     ? { label: 'Continue', onClick: next, disabled: false }
@@ -286,6 +287,8 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
           <p className="hint"><BadgePercent className="ico" aria-hidden="true" /> 10% off for 7+ days · 25% off for 28+ days</p>
           {vehicle.holidayPercent > 0 && peaks.length > 0 && <p className="hint">+{vehicle.holidayPercent}% on peak dates: {describePeaks(peaks)}</p>}
           {vehicle.weekendPercent > 0 && <p className="hint">+{vehicle.weekendPercent}% on Fridays, Saturdays and Sundays</p>}
+          {dealsText(vehicle.earlyBirdPercent, vehicle.lastMinutePercent).map((d) => <p key={d} className="hint discount">{d}</p>)}
+          {tripRulesText(vehicle) && <p className="hint">Owner's trip rules: {tripRulesText(vehicle)}</p>}
           {vehicle.description && <p>{vehicle.description}</p>}
 
           {vehicle.features.length > 0 && (
@@ -501,6 +504,8 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
             </>
           )}
 
+          {vehicle.papersExpired && <p className="error">This car can't be booked right now: its papers need updating by the owner.</p>}
+          {datesOk && quote?.ruleProblem && <p className="error">{quote.ruleProblem}</p>}
           <PriceSummary quote={datesOk ? quote : null} />
 
           {error && <p className="error">{error}</p>}
@@ -577,6 +582,7 @@ function PriceSummary({ quote }: { quote: Quote | null }) {
         <dt className="discount">{quote.longRentalRate >= 0.25 ? 'Monthly' : 'Weekly'} discount ({quote.longRentalRate * 100}%)</dt>
         <dd className="discount">−{peso(quote.longRentalDiscount)}</dd>
       </>}
+      {quote.dealDiscount > 0 && <><dt className="discount">{dealName(quote.dealKind)} ({quote.dealPercent}%)</dt><dd className="discount">−{peso(quote.dealDiscount)}</dd></>}
       {quote.distanceFee > 0 && <><dt>Distance{quote.distanceKm ? ` (${(quote.distanceKm * 2).toLocaleString('en-PH')} km there and back${quote.mountain ? ', mountain roads +20%' : ''})` : ''}</dt><dd>{peso(quote.distanceFee)}</dd></>}
       {quote.driverCost > 0 && <><dt>Driver</dt><dd>{peso(quote.driverCost)}</dd></>}
       {quote.outOfTownFee > 0 && <><dt>Out-of-town (driver meals &amp; lodging)</dt><dd>{peso(quote.outOfTownFee)}</dd></>}

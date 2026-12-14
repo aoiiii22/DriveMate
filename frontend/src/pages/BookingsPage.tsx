@@ -17,6 +17,8 @@ import { Briefcase, CalendarPlus, CircleX, CreditCard, History, MessageSquare, P
 import { EmptyState } from '../components/EmptyState';
 import { Stars } from '../components/Stars';
 import { CustomerExtension } from '../components/TripExtensionCard';
+import { RenterClaim } from '../components/DamageClaims';
+import { useClaims } from '../lib/claims';
 
 /** Which extra panel is open under a booking (only one at a time). */
 type Panel = { id: number; kind: 'photos' | 'chat' | 'review' | 'receipt' } | null;
@@ -45,6 +47,7 @@ export function BookingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [tab, setTab] = useState<Tab>('upcoming');
+  const { claims, reload: reloadClaims } = useClaims('/claims/mine');
   const onPay = (b: Booking) => navigate(`/pay/${b.id}`);
 
   const load = useCallback(() => {
@@ -176,8 +179,8 @@ export function BookingsPage() {
               </p>
               <p>
                 <strong>{peso(b.totalPrice)}</strong>
-                {(b.longRentalDiscount > 0 || b.promoDiscount > 0) && (
-                  <span className="discount"> · saved {peso(b.longRentalDiscount + b.promoDiscount)}{b.promoCode && ` with ${b.promoCode}`}</span>
+                {(b.longRentalDiscount + b.dealDiscount > 0 || b.promoDiscount > 0) && (
+                  <span className="discount"> · saved {peso(b.longRentalDiscount + b.dealDiscount + b.promoDiscount)}{b.promoCode && ` with ${b.promoCode}`}</span>
                 )}
                 {b.paymentMethod && <span className="muted"> · {paymentLabel[b.paymentMethod]}{b.isPaid ? ' (paid)'
                   : b.paymentMethod === 'CashOnPickup' && b.status === 'Confirmed' ? ` (booking fee ${peso(b.bookingFee)} paid, ${peso(b.totalPrice - b.bookingFee)} + deposit in cash at pick-up)`
@@ -186,6 +189,7 @@ export function BookingsPage() {
                 {b.canPay && b.payBy && <span className="muted"> · pay by {shortDateTime(b.payBy)}</span>}
               </p>
               <CustomerExtension booking={b} onChanged={load} />
+              {claims.get(b.id) && <RenterClaim claim={claims.get(b.id)!} onChanged={() => { reloadClaims(); load(); }} />}
               <p className="muted small-text">
                 {b.securityDeposit > 0 && <><ShieldCheck className="ico" aria-hidden="true" /> Deposit {peso(b.securityDeposit)}: {depositText(b)}</>}
                 {b.depositDeduction > 0 && <> ({peso(b.depositDeduction)} kept: {chargesText(b.depositCharges) || b.depositNote}{b.depositCharges.length > 0 && b.depositNote && `. ${b.depositNote}`})</>}

@@ -27,7 +27,10 @@ public class VehiclesController(AppDbContext db) : ControllerBase
         // Only cars with confirmed insurance can be booked, so only they are shown.
         // Owners who haven't paid DriveMate's fee from an owner's-GCash trip are on hold: their cars are hidden (see OwnerFees).
         var onHold = await OwnerFees.OwnersOnHoldAsync(db, DateTime.Now);
-        var vehicles = db.Vehicles.AsNoTracking().Where(v => v.IsAvailable && v.HasInsurance && !onHold.Contains(v.OwnerId));
+        // Cars with expired registration or insurance are hidden until the owner enters the new date (see CarPapers).
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var vehicles = db.Vehicles.AsNoTracking().Where(v => v.IsAvailable && v.HasInsurance && !onHold.Contains(v.OwnerId)
+            && (v.RegistrationExpires == null || v.RegistrationExpires >= today) && (v.InsuranceExpires == null || v.InsuranceExpires >= today));
         var nowUtc = DateTime.UtcNow;
         // The search is public, but if a token was sent we know who it is (for the ♥ hearts).
         var uid = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
@@ -49,6 +52,10 @@ public class VehiclesController(AppDbContext db) : ControllerBase
 
         if (query.Start is { } start && query.End is { } end)
         {
+            // Trip rules: hide cars whose shortest/longest trip or advance notice doesn't fit these dates.
+            var tripDays = PricingService.CalculateDays(start, end);
+            var hoursAhead = (start - DateTime.Now).TotalHours;
+            vehicles = vehicles.Where(v => v.MinDays <= tripDays && (v.MaxDays == null || v.MaxDays >= tripDays) && v.NoticeHours <= hoursAhead);
             // Exclude vehicles that have an active booking overlapping the requested dates.
             var busyIds = db.Bookings.ActiveOverlapping(start, end).Select(b => b.VehicleId);
             var blockedIds = db.VehicleBlocks.Overlapping(start, end).Select(b => b.VehicleId);
@@ -74,7 +81,10 @@ public class VehiclesController(AppDbContext db) : ControllerBase
                 // Verified owner: an admin approved their owner application or their ID (written out so EF Core can turn it into SQL).
                 db.PartnerApplications.Any(a => a.UserId == v.OwnerId && a.Type == PartnerType.Owner && a.Status == ApplicationStatus.Approved)
                     || db.UserVerifications.Any(u => u.UserId == v.OwnerId && u.Status == VerificationStatus.Approved),
-                v.FeaturedUntil != null && v.FeaturedUntil > nowUtc, v.HolidayPercent, v.InstantBook, v.WeekendPercent))
+                v.FeaturedUntil != null && v.FeaturedUntil > nowUtc, v.HolidayPercent, v.InstantBook, v.WeekendPercent)
+                {
+                    EarlyBirdPercent = v.EarlyBirdPercent, LastMinutePercent = v.LastMinutePercent, MinDays = v.MinDays,
+                })
             .ToListAsync();
 
         // Like Turo: show the price for the whole trip, not just per day (same rules as booking).
@@ -82,8 +92,9 @@ public class VehiclesController(AppDbContext db) : ControllerBase
         {
             list = list.Select(v =>
             {
-                var q = PricingService.Quote(v.PricePerDay, null, s, e, holidayPercent: v.HolidayPercent, weekendPercent: v.WeekendPercent);
-                return v with { TripDays = q.Days, TripTotal = q.VehicleCost - q.LongRentalDiscount };
+                var (deal, percent) = Deals.For(v.EarlyBirdPercent, v.LastMinutePercent, s, DateTime.Now);
+                var q = PricingService.Quote(v.PricePerDay, null, s, e, holidayPercent: v.HolidayPercent, weekendPercent: v.WeekendPercent, deal: deal, dealPercent: percent);
+                return v with { TripDays = q.Days, TripTotal = q.VehicleCost - q.LongRentalDiscount - q.DealDiscount, TripDeal = q.DealKind, TripDealPercent = q.DealPercent };
             }).ToList();
         }
 
@@ -137,7 +148,13 @@ public class VehiclesController(AppDbContext db) : ControllerBase
                 v.Features.OrderBy(f => f.Feature).Select(f => f.Feature).ToList(),
                 v.Year, v.Color, v.EngineLiters, v.KmPerLitre,
                 v.HasInsurance, v.InsuranceParticipationFee, v.HolidayPercent,
-                v.AddOns.OrderBy(a => a.Kind).Select(a => new VehicleAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, AddOnCatalog.Info(a.Kind).Hint)).ToList(), v.InstantBook, v.WeekendPercent))
+                v.AddOns.OrderBy(a => a.Kind).Select(a => new VehicleAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, AddOnCatalog.Info(a.Kind).Hint)).ToList(), v.InstantBook, v.WeekendPercent)
+            {
+                MinDays = v.MinDays, MaxDays = v.MaxDays, NoticeHours = v.NoticeHours,
+                EarlyBirdPercent = v.EarlyBirdPercent, LastMinutePercent = v.LastMinutePercent,
+                PapersExpired = (v.RegistrationExpires != null && v.RegistrationExpires < DateOnly.FromDateTime(DateTime.Today))
+                    || (v.InsuranceExpires != null && v.InsuranceExpires < DateOnly.FromDateTime(DateTime.Today)),
+            })
             .FirstOrDefaultAsync();
 
         if (vehicle is null) return NotFound(); // NotFound() → HTTP 404

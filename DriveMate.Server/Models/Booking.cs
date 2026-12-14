@@ -106,6 +106,14 @@ public class Booking
     /// <summary>Automatic weekly/monthly discount on the vehicle cost.</summary>
     public decimal LongRentalDiscount { get; set; }
 
+    /// <summary>The owner's early-bird or last-minute deal, if any: its kind, percent and the amount taken off the car cost.</summary>
+    public DealKind DealKind { get; set; }
+    public int DealPercent { get; set; }
+    public decimal DealDiscount { get; set; }
+
+    /// <summary>Damage the renter paid online after a claim (see DamageClaim). All of it goes to the owner.</summary>
+    public decimal DamagePaid { get; set; }
+
     [MaxLength(30)]
     public string? PromoCode { get; set; }
     public decimal PromoDiscount { get; set; }

@@ -1,6 +1,7 @@
 import { chargeLabel, depositText, paymentLabel, peso } from '../format';
 import type { Booking } from '../types';
 import { holidayLabel, weekendLabel } from './holidays';
+import { dealName } from './carRules';
 
 /**
  * A GCash-style booking receipt, drawn as a picture (PNG) with the browser's built-in <canvas>.
@@ -64,6 +65,7 @@ function costRows(b: Booking): Row[] {
   if (b.holidaySurcharge > 0) rows.push({ label: holidayLabel(b.holidayPercent), value: peso(b.holidaySurcharge) });
   if (b.weekendSurcharge > 0) rows.push({ label: weekendLabel(b.weekendPercent), value: peso(b.weekendSurcharge) });
   if (b.longRentalDiscount > 0) rows.push({ label: 'Long-rental discount', value: `−${peso(b.longRentalDiscount)}`, tone: 'discount' });
+  if (b.dealDiscount > 0) rows.push({ label: `${dealName(b.dealKind)} (${b.dealPercent}%)`, value: `−${peso(b.dealDiscount)}`, tone: 'discount' });
   if (b.distanceFee > 0) rows.push({ label: b.distanceKm ? `Distance (${(b.distanceKm * 2).toLocaleString('en-PH')} km there and back)` : 'Distance', value: peso(b.distanceFee) });
   if (b.driverCost > 0) rows.push({ label: 'Driver', value: peso(b.driverCost) });
   if (b.outOfTownFee > 0) rows.push({ label: 'Out-of-town (driver meals & lodging)', value: peso(b.outOfTownFee) });

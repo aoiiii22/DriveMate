@@ -21,8 +21,11 @@ import { Car, Images, MapPin, MessageSquare, PackagePlus, Star, Truck, User, Zap
 import { EmptyState } from '../components/EmptyState';
 import { PartnerExtension } from '../components/TripExtensionCard';
 import { describePeaks, HOLIDAY_PERCENTS, usePeakDates } from '../lib/holidays';
+import { DEAL_PERCENTS, NOTICE_CHOICES, paperStatus } from '../lib/carRules';
 import { useAddOnCatalog } from '../lib/addOns';
 import { RateRenter, RenterRating, TopOwnerCard } from '../components/OwnerTrust';
+import { FileClaim, OwnerClaimLine } from '../components/DamageClaims';
+import { canFileClaim, useClaims } from '../lib/claims';
 
 type Tab = 'bookings' | 'cars' | 'earnings';
 
@@ -66,6 +69,8 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
   const [cancelling, setCancelling] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState<number | null>(null);
   const [rating, setRating] = useState<number | null>(null);
+  const [claiming, setClaiming] = useState<number | null>(null);
+  const { claims, reload: reloadClaims } = useClaims('/owner/claims');
   const [busy, setBusy] = useState<number | null>(null);
   const { ask } = useConfirm();
 
@@ -179,6 +184,11 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
                 {rating === b.id ? 'Close' : <><Star className="ico" aria-hidden="true" /> Rate renter</>}
               </button>
             )}
+            {b.status === 'Completed' && !claims.has(b.id) && canFileClaim(b.returnedAt, b.endDate) && (
+              <button className="ghost small" onClick={() => setClaiming(claiming === b.id ? null : b.id)}>
+                {claiming === b.id ? 'Close claim' : 'Damage claim'}
+              </button>
+            )}
             {b.inspectionCount > 0 && (
               <button className="ghost small" onClick={() => setOpenPhotos(openPhotos === b.id ? null : b.id)}>
                 {openPhotos === b.id ? 'Hide trip photos' : 'Trip photos'}
@@ -199,6 +209,8 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
           )}
           {cancelling === b.id && <OwnerCancel bookingId={b.id} penalty={b.cancelPenalty} onDone={() => { setCancelling(null); reload(); }} />}
           {settling === b.id && <SettleDeposit booking={b} onDone={() => { setSettling(null); reload(); }} />}
+          {claims.get(b.id) && <OwnerClaimLine claim={claims.get(b.id)!} />}
+          {claiming === b.id && <FileClaim bookingId={b.id} onDone={() => { setClaiming(null); reloadClaims(); reload(); }} />}
           {rating === b.id && <RateRenter bookingId={b.id} customerName={b.customerName} onDone={() => { setRating(null); load(); }} />}
           {openPhotos === b.id && <TripPhotos bookingId={b.id} />}
           {openChat === b.id && <MessageThread path={`/bookings/${b.id}/messages`} />}
@@ -354,7 +366,11 @@ function OwnerCars() {
           <article key={c.id} className="card booking-item">
             <img src={c.imageUrl} alt="" />
             <div>
-              <h3>{c.name} {!c.isAvailable && <span className="status status-cancelled">Hidden</span>}{!c.hasInsurance && <span className="status status-pending">Needs insurance</span>}</h3>
+              <h3>{c.name} {!c.isAvailable && <span className="status status-cancelled">Hidden</span>}{!c.hasInsurance && <span className="status status-pending">Needs insurance</span>}
+                {[['Registration', c.registrationExpires], ['Insurance', c.insuranceExpires] as const].map(([what, date]) => {
+                  const s = paperStatus(date);
+                  return s && <span key={what} className={`status ${s === 'expired' ? 'status-cancelled' : 'status-pending'}`}>{what} {s === 'expired' ? 'expired' : `expires ${shortDate(`${date}T00:00:00`)}`}</span>;
+                })}</h3>
               <p className="muted">{c.plateNumber} · {c.type} · {c.seats} seats · <MapPin className="ico" aria-hidden="true" /> {c.location}</p>
               <p className="muted small-text">
                 <Images className="ico" aria-hidden="true" /> {c.photos.length === 0 ? 'No photos yet' : `${c.photos.length} photo${c.photos.length > 1 ? 's' : ''}`}
@@ -408,6 +424,14 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
     insuranceParticipationFee: car?.insuranceParticipationFee != null ? String(car.insuranceParticipationFee) : '',
     holidayPercent: String(car?.holidayPercent ?? 0),
     weekendPercent: String(car?.weekendPercent ?? 0),
+    minDays: String(car?.minDays ?? 1),
+    // Empty = no limit.
+    maxDays: car?.maxDays != null ? String(car.maxDays) : '',
+    noticeHours: String(car?.noticeHours ?? 0),
+    earlyBirdPercent: String(car?.earlyBirdPercent ?? 0),
+    lastMinutePercent: String(car?.lastMinutePercent ?? 0),
+    registrationExpires: car?.registrationExpires ?? '',
+    insuranceExpires: car?.insuranceExpires ?? '',
     instantBook: car?.instantBook ?? false,
     // Empty text = "I don't offer this".
     deliveryFee: car?.deliveryFee != null ? String(car.deliveryFee) : '',
@@ -444,6 +468,9 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
       ...form, seats: Number(form.seats), pricePerDay: Number(form.pricePerDay),
       deliveryFee: numberOrNull(form.deliveryFee), airportFee: numberOrNull(form.airportFee),
       insuranceParticipationFee: numberOrNull(form.insuranceParticipationFee), holidayPercent: Number(form.holidayPercent), weekendPercent: Number(form.weekendPercent),
+      minDays: Number(form.minDays), maxDays: numberOrNull(form.maxDays), noticeHours: Number(form.noticeHours),
+      earlyBirdPercent: Number(form.earlyBirdPercent), lastMinutePercent: Number(form.lastMinutePercent),
+      registrationExpires: form.registrationExpires || null, insuranceExpires: form.insuranceExpires || null,
       addOns: Object.entries(addOnPrices).map(([kind, price]) => ({ kind, price: Number(price) })),
       year: numberOrNull(form.year), engineLiters: numberOrNull(form.engineLiters), kmPerLitre: numberOrNull(form.kmPerLitre),
       features: [...features],
@@ -541,6 +568,36 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
         </select>
       </label>
       <p className="hint">Rental days that start on a Friday, Saturday or Sunday cost more. If a day is also a holiday, only the higher of the two rates applies.</p>
+      <div className="row">
+        <label>Early-bird deal
+          <select value={form.earlyBirdPercent} onChange={set('earlyBirdPercent')}>
+            {DEAL_PERCENTS.map((p) => <option key={p} value={p}>{p === 0 ? 'Off' : `${p}% off`}</option>)}
+          </select>
+        </label>
+        <label>Last-minute deal
+          <select value={form.lastMinutePercent} onChange={set('lastMinutePercent')}>
+            {DEAL_PERCENTS.map((p) => <option key={p} value={p}>{p === 0 ? 'Off' : `${p}% off`}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="hint">Early-bird: booked 30 or more days before pick-up. Last-minute: the trip starts within 3 days. Only one deal applies per trip, and it comes off the car price (your 85% is worked out after it). Search shows a deal tag.</p>
+      <fieldset className="addon-picker">
+        <legend>Trip rules</legend>
+        <div className="row">
+          <label>Shortest trip (days)
+            <input type="number" min={1} max={30} required value={form.minDays} onChange={set('minDays')} />
+          </label>
+          <label>Longest trip (days)
+            <input type="number" min={Number(form.minDays) || 1} max={90} placeholder="No limit" value={form.maxDays} onChange={set('maxDays')} />
+          </label>
+          <label>Advance notice
+            <select value={form.noticeHours} onChange={set('noticeHours')}>
+              {NOTICE_CHOICES.map((h) => <option key={h} value={h}>{h === 0 ? 'None (book any time)' : `At least ${h} hours`}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="hint">Search hides your car when the dates don't fit, and trip extensions can't go past the longest trip.</p>
+      </fieldset>
       <fieldset className="addon-picker">
         <legend>Extras you can rent out</legend>
         {addOnCatalog.map((a) => {
@@ -579,6 +636,15 @@ function VehicleForm({ car, justListed, onCreated, onDone }: VehicleFormProps) {
         </label>
       )}
       <p className="hint">Needed before customers can book. If the car is damaged, the renter pays up to this amount (what your insurer charges per claim) and the insurance covers the rest.</p>
+      <div className="row">
+        <label>Registration (OR/CR) valid until
+          <input type="date" value={form.registrationExpires} onChange={set('registrationExpires')} />
+        </label>
+        <label>Insurance valid until
+          <input type="date" value={form.insuranceExpires} onChange={set('insuranceExpires')} />
+        </label>
+      </div>
+      <p className="hint">We remind you 30 and 7 days before. If a date passes, the car is hidden from search and can't be handed over until you enter the renewed date.</p>
       <label className="checkbox">
         <input type="checkbox" checked={form.isAvailable} onChange={(e) => setForm({ ...form, isAvailable: e.target.checked })} />
         <span>Show in search (untick to hide it for a while)</span>

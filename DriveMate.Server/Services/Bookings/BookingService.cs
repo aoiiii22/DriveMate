@@ -43,7 +43,8 @@ public class BookingService(
     public async Task<ServiceResult<QuoteDto>> QuoteAsync(QuoteQuery query, string? customerId = null)
     {
         var vehicle = await db.Vehicles.AsNoTracking().Where(v => v.Id == query.VehicleId)
-            .Select(v => new { v.Id, v.PricePerDay, v.DeliveryFee, v.AirportFee, v.HolidayPercent, v.WeekendPercent, v.InstantBook, AddOns = v.AddOns.ToList() })
+            .Select(v => new { v.Id, v.PricePerDay, v.DeliveryFee, v.AirportFee, v.HolidayPercent, v.WeekendPercent, v.InstantBook, AddOns = v.AddOns.ToList(),
+                v.MinDays, v.MaxDays, v.NoticeHours, v.EarlyBirdPercent, v.LastMinutePercent })
             .FirstOrDefaultAsync();
         if (vehicle is null) return ServiceError.NotFound();
 
@@ -62,8 +63,10 @@ public class BookingService(
         var destination = places.Find(query.DestinationPlaceId);
         if (destination is { ReachableByCar: false }) destination = null; // islands: no distance fee (booking rejects them)
         var outOfTown = prices.IsOutOfTown(driverPrice is not null, destination);
+        var (deal, dealPercent) = Deals.For(vehicle.EarlyBirdPercent, vehicle.LastMinutePercent, query.Start!.Value, LocalNow);
         var q = prices.Quote(vehicle.PricePerDay, driverPrice, query.Start!.Value, query.End!.Value, deliveryFee: fee, outOfTown: outOfTown,
-            distanceFee: prices.DistanceFee(destination), holidayPercent: vehicle.HolidayPercent, weekendPercent: vehicle.WeekendPercent);
+            distanceFee: prices.DistanceFee(destination), holidayPercent: vehicle.HolidayPercent, weekendPercent: vehicle.WeekendPercent,
+            deal: deal, dealPercent: dealPercent);
         if (ChooseAddOns(vehicle.AddOns, query.AddOns, q.Days) is not { } chosen)
             return ServiceError.BadRequest("This car doesn't offer one of those extras.");
         q = q with { AddOnsCost = chosen.Sum(a => a.Total) };
@@ -76,7 +79,11 @@ public class BookingService(
             q.OutOfTownFee, q.DeliveryFee, q.Subtotal, q.Total, q.SecurityDeposit,
             q.DistanceFee, destination?.Km, destination?.Mountain ?? false,
             q.HolidaySurcharge, q.PeakDays, q.HolidayPercent,
-            chosen.Select(ToDto).ToList(), q.AddOnsCost, reward, instant, q.WeekendSurcharge, q.WeekendDays, q.WeekendPercent);
+            chosen.Select(ToDto).ToList(), q.AddOnsCost, reward, instant, q.WeekendSurcharge, q.WeekendDays, q.WeekendPercent)
+        {
+            DealKind = q.DealKind, DealPercent = q.DealPercent, DealDiscount = q.DealDiscount,
+            RuleProblem = TripRules.Problem(vehicle.MinDays, vehicle.MaxDays, vehicle.NoticeHours, query.Start!.Value, query.End!.Value, LocalNow),
+        };
     }
 
     public async Task<ServiceResult<BookingDto>> CreateAsync(string customerId, CreateBookingRequest request)
@@ -122,6 +129,10 @@ public class BookingService(
         // Damage cover: only cars whose owner confirmed comprehensive insurance can be booked.
         if (!vehicle.HasInsurance)
             return ServiceError.BadRequest("This car can't be booked until its owner confirms its insurance.");
+        if (CarPapers.ExpiredPapers(vehicle.RegistrationExpires, vehicle.InsuranceExpires, DateOnly.FromDateTime(LocalNow)) is not null)
+            return ServiceError.BadRequest("This car can't be booked right now: its papers need updating by the owner.");
+        if (TripRules.Problem(vehicle.MinDays, vehicle.MaxDays, vehicle.NoticeHours, start, end, LocalNow) is { } ruleProblem)
+            return ServiceError.BadRequest(ruleProblem);
         if (await db.Bookings.ActiveOverlapping(start, end).AnyAsync(b => b.VehicleId == vehicle.Id)
             || await db.VehicleBlocks.Overlapping(start, end).AnyAsync(b => b.VehicleId == vehicle.Id))
             return ServiceError.Conflict("This vehicle is already booked for those dates.");
@@ -142,10 +153,12 @@ public class BookingService(
             return ServiceError.BadRequest("This car doesn't offer that pick-up option.");
 
         // The server always calculates the price itself. Never trust a price sent by the browser.
+        var (deal, dealPercent) = Deals.For(vehicle.EarlyBirdPercent, vehicle.LastMinutePercent, start, LocalNow);
         // No protection plan (stored as Basic, which costs nothing) and no promo code.
         var quote = prices.Quote(vehicle.PricePerDay, driver?.PricePerDay, start, end, deliveryFee: handoverFee,
             outOfTown: prices.IsOutOfTown(driver is not null, destination), distanceFee: prices.DistanceFee(destination),
-            holidayPercent: vehicle.HolidayPercent, weekendPercent: vehicle.WeekendPercent);
+            holidayPercent: vehicle.HolidayPercent, weekendPercent: vehicle.WeekendPercent,
+            deal: deal, dealPercent: dealPercent);
         await db.Entry(vehicle).Collection(v => v.AddOns).LoadAsync();
         if (ChooseAddOns(vehicle.AddOns, request.AddOns, quote.Days) is not { } addOns)
             return ServiceError.BadRequest("This car doesn't offer one of those extras.");
@@ -182,6 +195,9 @@ public class BookingService(
             // The car's owner accepts or declines every request first (see BookingApprovalService); paying comes after.
             Status = BookingStatus.AwaitingApproval,
             LongRentalDiscount = quote.LongRentalDiscount,
+            DealKind = quote.DealKind,
+            DealPercent = quote.DealPercent,
+            DealDiscount = quote.DealDiscount,
             Handover = request.Handover,
             DeliveryFee = quote.DeliveryFee,
             OutOfTownFee = quote.OutOfTownFee,
@@ -448,6 +464,9 @@ public class BookingService(
                 && !b.Extensions.Any(e => TripExtensionService.OpenStatuses.Contains(e.Status)),
             b.HolidaySurcharge, b.HolidayPercent,
             b.AddOns.OrderBy(a => a.Kind).Select(a => new BookingAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, a.Total)).ToList(),
-            b.AddOnsCost, b.InstantBooked, b.WeekendSurcharge, b.WeekendPercent);
+            b.AddOnsCost, b.InstantBooked, b.WeekendSurcharge, b.WeekendPercent)
+        {
+            DealKind = b.DealKind, DealPercent = b.DealPercent, DealDiscount = b.DealDiscount,
+        };
     }
 }

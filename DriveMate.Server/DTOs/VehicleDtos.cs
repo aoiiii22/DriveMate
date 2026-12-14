@@ -15,6 +15,15 @@ public record VehicleSummaryDto(
 
     /// <summary>The owner meets the Top owner rules (see OwnerStats).</summary>
     public bool TopOwner { get; init; }
+
+    /// <summary>The owner's deals (0 = off), and the deal the searched dates get (0 = none).</summary>
+    public int EarlyBirdPercent { get; init; }
+    public int LastMinutePercent { get; init; }
+    public int TripDealPercent { get; init; }
+    public DealKind TripDeal { get; init; }
+
+    /// <summary>Trip rules: shortest trip in days.</summary>
+    public int MinDays { get; init; } = 1;
 }
 
 /// <summary>Everything the "Vehicle details" page needs.</summary>
@@ -31,6 +40,18 @@ public record VehicleDetailDto(
     /// <summary>"Usually replies within an hour" (null until the owner has answered a few requests).</summary>
     public string? OwnerReplyLabel { get; init; }
     public bool TopOwner { get; init; }
+
+    /// <summary>Trip rules (see TripRules).</summary>
+    public int MinDays { get; init; } = 1;
+    public int? MaxDays { get; init; }
+    public int NoticeHours { get; init; }
+
+    /// <summary>Deals (0 = off).</summary>
+    public int EarlyBirdPercent { get; init; }
+    public int LastMinutePercent { get; init; }
+
+    /// <summary>The car's registration or insurance has expired: it can't be booked until the owner updates it.</summary>
+    public bool PapersExpired { get; init; }
 }
 
 /// <summary>One busy travel period (holiday pricing), e.g. Christmas Dec 20 – Jan 2.</summary>

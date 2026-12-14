@@ -5,15 +5,17 @@ using Microsoft.EntityFrameworkCore;
 namespace DriveMate.Server.Services;
 
 /// <summary>One booking DriveMate still has to pay a partner for (or a penalty to take off).</summary>
-/// <param name="Kind">"Trip", "Late cancellation" or "Cancellation penalty".</param>
+/// <param name="Kind">"Trip", "Late cancellation", "Cancellation penalty", "Trip extension" or "Damage claim".</param>
+/// <param name="ClaimId">Set on "Damage claim" lines: the claim the renter paid online.</param>
 /// <param name="Amount">What it adds to the payout. A penalty is negative.</param>
 public record PayoutLine(string UserId, string Name, string? Phone, string Role, int BookingId, string CarName,
-    DateTime EndDate, string Kind, decimal Amount);
+    DateTime EndDate, string Kind, decimal Amount, int? ClaimId = null);
 
 /// <summary>
 /// Works out what DriveMate owes each owner and driver: money it collected online for trips that are
 /// finished, and that no payout has covered yet.
-/// - Owners: their 85% share (+ delivery fee) and anything kept from the deposit, minus cancellation penalties.
+/// - Owners: their 85% share (+ delivery fee) and anything kept from the deposit, minus cancellation penalties,
+///   plus damage claims paid online (a separate line, all of it: no DriveMate fee on damage).
 /// - Drivers: their 90% share (+ out-of-town fee).
 /// Cash on pick-up and owner's-GCash bookings are left out (the owner already collected that money from the customer),
 /// except for trip extensions on them: extensions are always paid online, so DriveMate pays those shares out.
@@ -58,6 +60,13 @@ public static class PayoutLedger
                 b.PaymentMethod == cash || b.PaymentMethod == ownerGCash ? b.ExtensionsDriverPayout : b.DriverPayout))
             .ToListAsync();
 
-        return [.. ownerLines.Concat(driverLines).Where(l => l.Amount != 0).OrderBy(l => l.EndDate)];
+        var claims = db.DamageClaims.AsNoTracking().Where(c => c.PaidAt != null && c.ToPay > 0 && c.OwnerPayoutRecordId == null);
+        if (userId != null) claims = claims.Where(c => c.Booking!.Vehicle!.OwnerId == userId);
+        var claimLines = await claims
+            .Select(c => new PayoutLine(c.Booking!.Vehicle!.OwnerId, c.Booking.Vehicle.Owner!.FullName, c.Booking.Vehicle.Owner.PhoneNumber, OwnerRole,
+                c.BookingId, c.Booking.Vehicle.Name, c.Booking.EndDate, "Damage claim", c.ToPay, c.Id))
+            .ToListAsync();
+
+        return [.. ownerLines.Concat(claimLines).Concat(driverLines).Where(l => l.Amount != 0).OrderBy(l => l.EndDate)];
     }
 }

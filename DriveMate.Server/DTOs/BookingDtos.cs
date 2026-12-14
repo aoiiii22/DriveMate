@@ -106,7 +106,16 @@ public record QuoteDto(
     /// <summary>The car has Instant book and this customer passes every check: no waiting for the owner.</summary>
     bool InstantBook,
     /// <summary>Weekend pricing: extra for WeekendDays Friday–Sunday rental days at WeekendPercent (included in VehicleCost).</summary>
-    decimal WeekendSurcharge, int WeekendDays, int WeekendPercent);
+    decimal WeekendSurcharge, int WeekendDays, int WeekendPercent)
+{
+    /// <summary>The owner's early-bird or last-minute deal (already taken off Subtotal).</summary>
+    public DealKind DealKind { get; init; }
+    public int DealPercent { get; init; }
+    public decimal DealDiscount { get; init; }
+
+    /// <summary>Why these dates don't fit the car's trip rules (null = they fit). The price is still shown.</summary>
+    public string? RuleProblem { get; init; }
+}
 
 /// <summary>One chosen extra with its total for the trip.</summary>
 public record BookingAddOnDto(AddOnKind Kind, string Name, bool PerDay, decimal Price, decimal Total);
@@ -163,7 +172,13 @@ public record BookingDto(
     /// <summary>Chosen extras (included in TotalPrice), and whether it was approved by Instant book.</summary>
     IReadOnlyList<BookingAddOnDto> AddOns, decimal AddOnsCost, bool InstantBooked,
     /// <summary>Weekend pricing extra, already included in VehicleCost.</summary>
-    decimal WeekendSurcharge, int WeekendPercent);
+    decimal WeekendSurcharge, int WeekendPercent)
+{
+    /// <summary>The owner's deal (already taken off TotalPrice).</summary>
+    public DealKind DealKind { get; init; }
+    public int DealPercent { get; init; }
+    public decimal DealDiscount { get; init; }
+}
 
 /// <summary>A request to keep the car longer. ExpiresAt (UTC) = when the current step runs out.</summary>
 public record TripExtensionDto(int Id, ExtensionStatus Status, DateTime OldEndDate, DateTime NewEndDate, int Days,

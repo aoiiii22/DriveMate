@@ -187,6 +187,20 @@ namespace DriveMate.Server.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<double>("DamagePaid")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("DealDiscount")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("DealKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DealPercent")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double>("DeliveryFee")
                         .HasColumnType("REAL");
 
@@ -507,6 +521,83 @@ namespace DriveMate.Server.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("CustomerProfiles");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.DamageClaim", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AdminNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Amount")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime>("AnswerDueAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("FinalAmount")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("FromDeposit")
+                        .HasColumnType("REAL");
+
+                    b.Property<int?>("OwnerPayoutRecordId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("PhotoIds")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RenterNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("ToPay")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerPayoutRecordId");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("DamageClaims");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.Driver", b =>
@@ -1247,6 +1338,9 @@ namespace DriveMate.Server.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("EarlyBirdPercent")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("EngineLiters")
                         .HasColumnType("REAL");
 
@@ -1272,8 +1366,14 @@ namespace DriveMate.Server.Data.Migrations
                     b.Property<bool>("InstantBook")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateOnly?>("InsuranceExpires")
+                        .HasColumnType("TEXT");
+
                     b.Property<double?>("InsuranceParticipationFee")
                         .HasColumnType("REAL");
+
+                    b.Property<int?>("InsuranceReminder")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsAvailable")
                         .HasColumnType("INTEGER");
@@ -1281,15 +1381,27 @@ namespace DriveMate.Server.Data.Migrations
                     b.Property<double?>("KmPerLitre")
                         .HasColumnType("REAL");
 
+                    b.Property<int>("LastMinutePercent")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Location")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("MaxDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MinDays")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("NoticeHours")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("OwnerId")
                         .IsRequired()
@@ -1310,6 +1422,12 @@ namespace DriveMate.Server.Data.Migrations
                         .HasColumnType("REAL");
 
                     b.Property<int>("RatingCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("RegistrationExpires")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RegistrationReminder")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("Seats")
@@ -1683,6 +1801,24 @@ namespace DriveMate.Server.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.DamageClaim", b =>
+                {
+                    b.HasOne("DriveMate.Server.Models.Booking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DriveMate.Server.Models.Payout", "OwnerPayoutRecord")
+                        .WithMany()
+                        .HasForeignKey("OwnerPayoutRecordId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("OwnerPayoutRecord");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.Driver", b =>

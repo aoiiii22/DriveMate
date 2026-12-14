@@ -21,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<RenterReview> RenterReviews => Set<RenterReview>();
+    public DbSet<DamageClaim> DamageClaims => Set<DamageClaim>();
     public DbSet<PartnerApplication> PartnerApplications => Set<PartnerApplication>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<UserVerification> UserVerifications => Set<UserVerification>();
@@ -212,6 +213,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
             // The deposit charges are a short list that only belongs to this booking: one JSON column, no extra table.
             e.OwnsMany(b => b.DepositCharges, c => c.ToJson());
+        });
+
+        builder.Entity<DamageClaim>(e =>
+        {
+            // One claim per booking. Stopped when a payout already includes it (the money was sent).
+            e.HasIndex(c => c.BookingId).IsUnique();
+            e.HasIndex(c => c.Status);
+            e.HasOne(c => c.Booking).WithMany().HasForeignKey(c => c.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(c => c.OwnerPayoutRecord).WithMany().HasForeignKey(c => c.OwnerPayoutRecordId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<RenterReview>(e =>

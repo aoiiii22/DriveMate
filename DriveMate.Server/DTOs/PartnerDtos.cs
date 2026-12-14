@@ -49,6 +49,19 @@ public class VehicleListingRequest : IValidatableObject
     /// <summary>Instant book: verified customers skip the owner's approval.</summary>
     public bool InstantBook { get; set; }
 
+    /// <summary>Trip rules: shortest and longest trip in days (MaxDays null = no limit), hours of notice before pick-up.</summary>
+    [Range(1, TripRules.MinDaysLimit)] public int MinDays { get; set; } = 1;
+    [Range(1, TripRules.MaxDaysLimit)] public int? MaxDays { get; set; }
+    public int NoticeHours { get; set; }
+
+    /// <summary>Papers: LTO registration (OR/CR) and insurance expiry dates.</summary>
+    public DateOnly? RegistrationExpires { get; set; }
+    public DateOnly? InsuranceExpires { get; set; }
+
+    /// <summary>Deals: 0, 5, 10 or 15 percent off when booked 30+ days ahead / starting within 3 days.</summary>
+    public int EarlyBirdPercent { get; set; }
+    public int LastMinutePercent { get; set; }
+
     // Photos are managed separately: /api/owner/vehicles/{id}/photos.
 
     /// <summary>
@@ -75,6 +88,12 @@ public class VehicleListingRequest : IValidatableObject
             yield return new ValidationResult("Holiday pricing can be off, +10%, +20% or +30%.", [nameof(HolidayPercent)]);
         if (!HolidayCalendar.AllowedPercents.Contains(WeekendPercent))
             yield return new ValidationResult("Weekend pricing can be off, +10%, +20% or +30%.", [nameof(WeekendPercent)]);
+        if (MaxDays < MinDays)
+            yield return new ValidationResult("The longest trip can't be shorter than the shortest trip.", [nameof(MaxDays)]);
+        if (!TripRules.NoticeChoices.Contains(NoticeHours))
+            yield return new ValidationResult("Advance notice can be none, 6, 12, 24 or 48 hours.", [nameof(NoticeHours)]);
+        if (!Deals.PercentChoices.Contains(EarlyBirdPercent) || !Deals.PercentChoices.Contains(LastMinutePercent))
+            yield return new ValidationResult("Deals can be off, 5%, 10% or 15%.", [nameof(EarlyBirdPercent)]);
         if (HasInsurance && InsuranceParticipationFee is null)
             yield return new ValidationResult("Enter the insurance participation fee (what a renter pays towards a claim).", [nameof(InsuranceParticipationFee)]);
         if (Year > DateTime.Today.Year + 1)
@@ -94,7 +113,16 @@ public record OwnerVehicleDto(
     IReadOnlyList<VehiclePhotoDto> Photos, IReadOnlyList<CarFeature> Features,
     int? Year, string? Color, decimal? EngineLiters, decimal? KmPerLitre,
     bool HasInsurance, decimal? InsuranceParticipationFee, int HolidayPercent,
-    IReadOnlyList<VehicleAddOnDto> AddOns, bool InstantBook, int WeekendPercent);
+    IReadOnlyList<VehicleAddOnDto> AddOns, bool InstantBook, int WeekendPercent)
+{
+    public int MinDays { get; init; } = 1;
+    public int? MaxDays { get; init; }
+    public int NoticeHours { get; init; }
+    public DateOnly? RegistrationExpires { get; init; }
+    public DateOnly? InsuranceExpires { get; init; }
+    public int EarlyBirdPercent { get; init; }
+    public int LastMinutePercent { get; init; }
+}
 
 /// <summary>One extra the owner offers on a car, at their price (per day or per trip is fixed by DriveMate).</summary>
 public class AddOnPriceRequest

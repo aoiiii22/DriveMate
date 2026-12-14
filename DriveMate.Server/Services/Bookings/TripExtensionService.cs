@@ -84,6 +84,8 @@ public class TripExtensionService(AppDbContext db, INotifier notifier, IBookingS
             return ServiceError.Conflict("You already asked to extend this trip. Wait for the answer, or withdraw it first.");
 
         var extension = Price(booking, days);
+        if (TripRules.ExtensionProblem(booking.Vehicle!.MaxDays, booking.StartDate, extension.NewEndDate) is { } tooLong)
+            return ServiceError.BadRequest(tooLong);
         if (await BusyMessageAsync(booking, extension.NewEndDate) is { } busy) return ServiceError.Conflict(busy);
 
         extension.RequestedAt = UtcNow;
