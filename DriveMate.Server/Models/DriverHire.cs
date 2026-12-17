@@ -80,4 +80,37 @@ public class DriverHire
     /// <summary>The payout that paid the driver for this hire. Null = not paid out yet.</summary>
     public int? DriverPayoutRecordId { get; set; }
     public Payout? DriverPayoutRecord { get; set; }
+
+    /// <summary>The renter's 1–5 star rating of the driver after the hire. Null = not rated yet.</summary>
+    [Range(1, 5)]
+    public int? DriverStars { get; set; }
+
+    /// <summary>What the renter wrote about the driver (shown on the driver's profile).</summary>
+    [MaxLength(1000)]
+    public string? DriverComment { get; set; }
+
+    public DateTime? RatedAt { get; set; }
+
+    /// <summary>When each side last opened the hire chat (UTC), for "Seen" under messages.</summary>
+    public DateTime? CustomerReadAt { get; set; }
+    public DateTime? DriverReadAt { get; set; }
+
+    public List<HireMessage> Messages { get; set; } = [];
+}
+
+/// <summary>A chat message between the renter and the driver of one driver hire.</summary>
+public class HireMessage
+{
+    public int Id { get; set; }
+
+    public int DriverHireId { get; set; }
+    public DriverHire? DriverHire { get; set; }
+
+    public string SenderId { get; set; } = string.Empty;
+    public AppUser? Sender { get; set; }
+
+    [MaxLength(1000)]
+    public string Body { get; set; } = string.Empty;
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

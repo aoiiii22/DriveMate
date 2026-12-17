@@ -44,7 +44,21 @@ public record DriverHireDto(
     DateTime CreatedAt, DateTime? AcceptedAt, DateTime? RespondBy, DateTime? PayBy,
     PaymentMethod? PaymentMethod, DateTime? PaidAt, string? PaymentReference,
     DateTime? StartedAt, DateTime? FinishedAt, DateTime? CancelledAt, string? CancellationReason,
-    bool CanCancel, bool CanStart, bool CanFinish);
+    bool CanCancel, bool CanStart, bool CanFinish,
+    int? DriverStars, string? DriverComment, bool CanRate, bool CanChat, int UnreadMessages);
+
+/// <summary>The renter rates the driver after a finished hire.</summary>
+public class RateHireRequest
+{
+    [Required, Range(1, 5)] public int? Stars { get; set; }
+    [MaxLength(1000)] public string? Comment { get; set; }
+}
+
+/// <summary>An admin cancels a hire (e.g. the renter asked support within 24 hours of the start).</summary>
+public class AdminCancelHireRequest
+{
+    [Required, StringLength(300, MinimumLength = 5)] public string Reason { get; set; } = string.Empty;
+}
 
 public class CancelHireRequest
 {

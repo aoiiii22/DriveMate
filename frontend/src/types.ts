@@ -1063,6 +1063,11 @@ export interface DriverHire {
   canCancel: boolean;
   canStart: boolean;
   canFinish: boolean;
+  driverStars: number | null;
+  driverComment: string | null;
+  canRate: boolean;
+  canChat: boolean;
+  unreadMessages: number;
 }
 
 export interface DriverHireQuote {

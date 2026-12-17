@@ -1,3 +1,4 @@
+using DriveMate.Server.Controllers; // MessageDto, shared with booking chats
 using DriveMate.Server.Data;
 using DriveMate.Server.DTOs;
 using DriveMate.Server.Models;
@@ -88,7 +89,8 @@ public class DriverHireService(AppDbContext db, INotifier notifier, ICustomerEli
     public async Task<List<DriverHireDto>> MineAsync(string customerId)
     {
         var hires = await Query().Where(h => h.CustomerId == customerId).OrderByDescending(h => h.StartDate).ToListAsync();
-        return hires.Select(h => ToDto(h, forDriver: false)).ToList();
+        var unread = await UnreadAsync(customerId, forDriver: false);
+        return hires.Select(h => ToDto(h, forDriver: false, unread.GetValueOrDefault(h.Id))).ToList();
     }
 
     public async Task<ServiceResult<DriverHireDto>> GetAsync(string customerId, int id) =>
@@ -144,7 +146,8 @@ public class DriverHireService(AppDbContext db, INotifier notifier, ICustomerEli
     public async Task<List<DriverHireDto>> ForDriverAsync(string driverUserId)
     {
         var hires = await Query().Where(h => h.Driver!.UserId == driverUserId).OrderByDescending(h => h.StartDate).ToListAsync();
-        return hires.Select(h => ToDto(h, forDriver: true)).ToList();
+        var unread = await UnreadAsync(driverUserId, forDriver: true);
+        return hires.Select(h => ToDto(h, forDriver: true, unread.GetValueOrDefault(h.Id))).ToList();
     }
 
     public async Task<ServiceResult<DriverHireDto>> AnswerAsync(string driverUserId, int id, bool accept, string? reason)
@@ -231,7 +234,133 @@ public class DriverHireService(AppDbContext db, INotifier notifier, ICustomerEli
         return stale.Count;
     }
 
+    // ----- Rating the driver -----
+
+    /// <summary>After a finished hire the renter rates the driver once. It counts in the driver's stars like car trips do.</summary>
+    public async Task<ServiceResult<DriverHireDto>> RateAsync(string customerId, int id, int stars, string? comment)
+    {
+        var hire = await db.DriverHires.Include(h => h.Driver).FirstOrDefaultAsync(h => h.Id == id && h.CustomerId == customerId);
+        if (hire is null) return ServiceError.NotFound();
+        if (!CanRate(hire)) return ServiceError.BadRequest(hire.DriverStars != null
+            ? "You already rated this driver." : "You can rate the driver once the trip is done.");
+
+        hire.DriverStars = stars;
+        hire.DriverComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        hire.RatedAt = DateTime.UtcNow;
+        var d = hire.Driver!;
+        d.Rating = Math.Round((d.Rating * d.RatingCount + stars) / (d.RatingCount + 1), 2);
+        d.RatingCount++;
+        notifier.Send(d.UserId, "New review", $"A renter rated you {stars}★ for driver hire #{hire.Id}.", "driver");
+        await db.SaveChangesAsync();
+        return await DtoAsync(id, customerId);
+    }
+
+    // ----- Chat between the renter and the driver -----
+
+    /// <summary>The hire if this person is its renter or its driver (null otherwise).</summary>
+    private Task<DriverHire?> ForPartyAsync(string userId, int id) =>
+        db.DriverHires.Include(h => h.Driver).ThenInclude(d => d!.User).Include(h => h.Customer)
+            .FirstOrDefaultAsync(h => h.Id == id && (h.CustomerId == userId || h.Driver!.UserId == userId));
+
+    /// <summary>
+    /// The chat, oldest first. Opening it marks it read for this person (not while a super admin is only viewing as them).
+    /// "Seen" under my message = the other side opened the chat after I sent it.
+    /// </summary>
+    public async Task<ServiceResult<List<MessageDto>>> MessagesAsync(string userId, int id, bool markRead)
+    {
+        var hire = await ForPartyAsync(userId, id);
+        if (hire is null) return ServiceError.NotFound();
+        var isDriver = hire.Driver!.UserId == userId;
+        if (markRead)
+        {
+            if (isDriver) hire.DriverReadAt = DateTime.UtcNow; else hire.CustomerReadAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+        var othersReadAt = isDriver ? hire.CustomerReadAt : hire.DriverReadAt;
+        return await ThreadAsync(hire, userId, othersReadAt);
+    }
+
+    public async Task<ServiceResult<MessageDto>> SendAsync(string userId, int id, string body)
+    {
+        var hire = await ForPartyAsync(userId, id);
+        if (hire is null) return ServiceError.NotFound();
+        if (!CanChat(hire, DateTime.Now)) return ServiceError.BadRequest("This chat is closed.");
+        body = body.Trim();
+        if (body.Length == 0) return ServiceError.BadRequest("Type a message first.");
+
+        var isDriver = hire.Driver!.UserId == userId;
+        var message = new HireMessage { DriverHireId = id, SenderId = userId, Body = body };
+        db.HireMessages.Add(message);
+        if (isDriver) hire.DriverReadAt = message.CreatedAt; else hire.CustomerReadAt = message.CreatedAt;
+        var name = isDriver ? hire.Driver.User!.FullName : hire.Customer!.FullName;
+        var preview = body.Length > 80 ? body[..80] + "…" : body;
+        notifier.Send(isDriver ? hire.CustomerId : hire.Driver.UserId, $"Message from {name}",
+            $"Driver hire #{id}: {preview}", isDriver ? "bookings" : "driver");
+        await db.SaveChangesAsync();
+        return new MessageDto(message.Id, name, isDriver ? "Driver" : "Renter", true, message.Body, Utc(message.CreatedAt));
+    }
+
+    private async Task<List<MessageDto>> ThreadAsync(DriverHire hire, string? viewerId, DateTime? othersReadAt) =>
+        (await db.HireMessages.AsNoTracking().Where(m => m.DriverHireId == hire.Id).OrderBy(m => m.CreatedAt)
+            .Select(m => new { m.Id, m.SenderId, m.Sender!.FullName, m.Body, m.CreatedAt }).ToListAsync())
+        .Select(m => new MessageDto(m.Id, m.FullName, m.SenderId == hire.CustomerId ? "Renter" : "Driver",
+            m.SenderId == viewerId, m.Body, Utc(m.CreatedAt), m.SenderId == viewerId && othersReadAt >= m.CreatedAt))
+        .ToList();
+
+    /// <summary>Messages from the other side since this person last opened each hire's chat.</summary>
+    private async Task<Dictionary<int, int>> UnreadAsync(string userId, bool forDriver) =>
+        await db.HireMessages.AsNoTracking()
+            .Where(m => m.SenderId != userId && (forDriver ? m.DriverHire!.Driver!.UserId == userId : m.DriverHire!.CustomerId == userId))
+            .Where(m => (forDriver ? m.DriverHire!.DriverReadAt : m.DriverHire!.CustomerReadAt) == null
+                || m.CreatedAt > (forDriver ? m.DriverHire!.DriverReadAt : m.DriverHire!.CustomerReadAt))
+            .GroupBy(m => m.DriverHireId).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count);
+
+    // ----- Admin -----
+
+    /// <summary>Every hire for the admin, newest first, optionally one status. Admins see both phone numbers.</summary>
+    public async Task<List<DriverHireDto>> AllAsync(BookingStatus? status) =>
+        (await Query().Where(h => status == null || h.Status == status).OrderByDescending(h => h.CreatedAt).Take(200).ToListAsync())
+        .Select(h => ToDto(h, forDriver: false, admin: true)).ToList();
+
+    /// <summary>The admin reads a hire chat (read-only; it doesn't mark anything read).</summary>
+    public async Task<ServiceResult<List<MessageDto>>> AdminMessagesAsync(int id) =>
+        await db.DriverHires.AsNoTracking().FirstOrDefaultAsync(h => h.Id == id) is { } hire
+            ? await ThreadAsync(hire, viewerId: null, othersReadAt: null)
+            : ServiceError.NotFound();
+
+    /// <summary>
+    /// DriveMate support cancels a hire that isn't finished, e.g. the renter asked within 24 hours of the start,
+    /// or the driver can't make it. Paid hires are fully refunded. Both sides are told why.
+    /// </summary>
+    public async Task<ServiceResult<DriverHireDto>> AdminCancelAsync(int id, string reason, Auditor auditor)
+    {
+        var hire = await db.DriverHires.Include(h => h.Driver).ThenInclude(d => d!.User).Include(h => h.Customer).FirstOrDefaultAsync(h => h.Id == id);
+        if (hire is null) return ServiceError.NotFound();
+        if (hire.Status is BookingStatus.Cancelled or BookingStatus.Completed)
+            return ServiceError.BadRequest("This hire is already finished or cancelled.");
+
+        var paid = hire.PaidAt != null;
+        reason = reason.Trim();
+        hire.Status = BookingStatus.Cancelled;
+        hire.CancelledAt = DateTime.UtcNow;
+        hire.CancellationReason = $"Cancelled by DriveMate: {reason}" + (paid ? " You have been fully refunded." : "");
+        notifier.Send(hire.CustomerId, "Driver hire cancelled", hire.CancellationReason, "bookings");
+        notifier.Send(hire.Driver!.UserId, "Driver hire cancelled", $"DriveMate cancelled driver hire #{hire.Id} on {hire.StartDate:MMM d}: {reason}", "driver");
+        auditor.Log("HireCancelled", hire.CustomerId, hire.Customer!.FullName,
+            $"H{hire.Id} ({hire.Driver.User!.FullName}){(paid ? $", refunded {hire.TotalPrice:N0}" : "")}: {reason}");
+        await db.SaveChangesAsync();
+        return ToDto(await Query().FirstAsync(h => h.Id == id), forDriver: false, admin: true);
+    }
+
     // ----- Rules shared by the DTO and the actions -----
+
+    public static bool CanRate(DriverHire h) => h.Status == BookingStatus.Completed && h.DriverStars == null;
+
+    /// <summary>The chat stays open from the request until 3 days after the trip (for lost items), and closes if cancelled.</summary>
+    public static bool CanChat(DriverHire h, DateTime now) =>
+        h.Status != BookingStatus.Cancelled
+        && !(h.Status == BookingStatus.Completed && h.FinishedAt is { } f && f < DateTime.UtcNow.AddDays(-3));
 
     public static bool CustomerCanCancel(DriverHire h, DateTime now) =>
         h.StartDate > now && (h.Status is BookingStatus.AwaitingApproval or BookingStatus.Pending
@@ -248,22 +377,24 @@ public class DriverHireService(AppDbContext db, INotifier notifier, ICustomerEli
 
     private static DateTime Utc(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);
 
-    public static DriverHireDto ToDto(DriverHire h, bool forDriver)
+    public static DriverHireDto ToDto(DriverHire h, bool forDriver, int unread = 0, bool admin = false)
     {
         var now = DateTime.Now;
-        var shareContacts = h.Status is BookingStatus.Confirmed or BookingStatus.Ongoing; // only once paid, until the trip ends
+        // Only once paid, until the trip ends. DriveMate's admins always see both numbers (support).
+        var shareContacts = admin || h.Status is BookingStatus.Confirmed or BookingStatus.Ongoing;
         return new DriverHireDto(
             h.Id, h.Status, h.StartDate, h.EndDate, PricingService.CalculateDays(h.StartDate, h.EndDate),
             h.PickupAddress, h.Destination, h.OutOfTown, h.CarModel, h.PlateNumber, h.Transmission, h.Notes,
             h.DriverCost, h.OutOfTownFee, h.TotalPrice, h.DriverPayout, h.PlatformFee,
             h.DriverId, h.Driver!.User!.FullName, h.Driver.User.ProfilePhotoUrl, shareContacts ? h.Driver.User.PhoneNumber : null,
-            h.Customer!.FullName, shareContacts && forDriver ? h.Customer.PhoneNumber : null,
+            h.Customer!.FullName, shareContacts && (forDriver || admin) ? h.Customer.PhoneNumber : null,
             Utc(h.CreatedAt), h.AcceptedAt is { } a ? Utc(a) : null,
             h.Status == BookingStatus.AwaitingApproval ? Utc(h.CreatedAt + AnswerWithin) : null,
             h.Status == BookingStatus.Pending && h.AcceptedAt is { } acc ? Utc(acc + BookingTimers.PayWithin) : null,
             h.PaymentMethod, h.PaidAt is { } p ? Utc(p) : null, h.PaymentReference,
             h.StartedAt is { } s ? Utc(s) : null, h.FinishedAt is { } f ? Utc(f) : null, h.CancelledAt is { } c ? Utc(c) : null,
             h.CancellationReason,
-            !forDriver && CustomerCanCancel(h, now), forDriver && CanStart(h, now), forDriver && h.Status == BookingStatus.Ongoing);
+            !forDriver && !admin && CustomerCanCancel(h, now), forDriver && CanStart(h, now), forDriver && h.Status == BookingStatus.Ongoing,
+            h.DriverStars, h.DriverComment, !forDriver && !admin && CanRate(h), !admin && CanChat(h, now), unread);
     }
 }

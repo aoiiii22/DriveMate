@@ -705,9 +705,16 @@ namespace DriveMate.Server.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("CustomerReadAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Destination")
                         .IsRequired()
                         .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DriverComment")
+                        .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
                     b.Property<double>("DriverCost")
@@ -720,6 +727,12 @@ namespace DriveMate.Server.Data.Migrations
                         .HasColumnType("REAL");
 
                     b.Property<int?>("DriverPayoutRecordId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("DriverReadAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DriverStars")
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("EndDate")
@@ -764,6 +777,9 @@ namespace DriveMate.Server.Data.Migrations
 
                     b.Property<double>("PlatformFee")
                         .HasColumnType("REAL");
+
+                    b.Property<DateTime?>("RatedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("TEXT");
@@ -811,6 +827,36 @@ namespace DriveMate.Server.Data.Migrations
                     b.HasIndex("VehicleId");
 
                     b.ToTable("Favorites");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.HireMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DriverHireId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SenderId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderId");
+
+                    b.HasIndex("DriverHireId", "CreatedAt");
+
+                    b.ToTable("HireMessages");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.Message", b =>
@@ -2130,6 +2176,25 @@ namespace DriveMate.Server.Data.Migrations
                     b.Navigation("Vehicle");
                 });
 
+            modelBuilder.Entity("DriveMate.Server.Models.HireMessage", b =>
+                {
+                    b.HasOne("DriveMate.Server.Models.DriverHire", "DriverHire")
+                        .WithMany("Messages")
+                        .HasForeignKey("DriverHireId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DriveMate.Server.Models.AppUser", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DriverHire");
+
+                    b.Navigation("Sender");
+                });
+
             modelBuilder.Entity("DriveMate.Server.Models.Message", b =>
                 {
                     b.HasOne("DriveMate.Server.Models.Booking", "Booking")
@@ -2530,6 +2595,11 @@ namespace DriveMate.Server.Data.Migrations
             modelBuilder.Entity("DriveMate.Server.Models.Driver", b =>
                 {
                     b.Navigation("Bookings");
+                });
+
+            modelBuilder.Entity("DriveMate.Server.Models.DriverHire", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("DriveMate.Server.Models.TripInspection", b =>

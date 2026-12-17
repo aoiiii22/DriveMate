@@ -82,6 +82,7 @@ const adminTabs: NavItem[] = [
   { to: '/admin', label: 'Verify', icon: ShieldCheck, badge: 'verify' },
   { to: '/admin?tab=partners', label: 'Partners', icon: Handshake, badge: 'partners' },
   { to: '/admin?tab=bookings', label: 'Bookings', icon: CalendarDays },
+  { to: '/admin?tab=hires', label: 'Driver hires', icon: UserRoundCheck },
   { to: '/admin?tab=chats', label: 'Chats', icon: MessagesSquare, badge: 'chats' },
   { to: '/admin?tab=payouts', label: 'Payouts', icon: HandCoins },
   // Promos is hidden: customers can't use promo codes any more (the code is kept in AdminPage).

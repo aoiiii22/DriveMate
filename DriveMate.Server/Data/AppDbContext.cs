@@ -41,6 +41,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<TripExtension> TripExtensions => Set<TripExtension>();
     public DbSet<TripChange> TripChanges => Set<TripChange>();
     public DbSet<DriverHire> DriverHires => Set<DriverHire>();
+    public DbSet<HireMessage> HireMessages => Set<HireMessage>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -193,6 +194,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne(h => h.Driver).WithMany().HasForeignKey(h => h.DriverId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(h => h.DriverPayoutRecord).WithMany().HasForeignKey(h => h.DriverPayoutRecordId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(h => new { h.DriverId, h.Status }); // "is this driver free?" checks
+        });
+
+        builder.Entity<HireMessage>(e =>
+        {
+            e.HasOne(m => m.DriverHire).WithMany(h => h.Messages).HasForeignKey(m => m.DriverHireId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Sender).WithMany().HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(m => new { m.DriverHireId, m.CreatedAt });
         });
 
         builder.Entity<TripChange>(e =>
