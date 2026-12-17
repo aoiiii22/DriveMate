@@ -60,6 +60,7 @@ public class InspectionsController(AppDbContext db, INotifier notifier) : Contro
                 return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Only confirmed bookings can be picked up. Pay first.");
             if (booking.StartDate.Date > DateTime.Today)
                 return Problem(statusCode: StatusCodes.Status400BadRequest, title: "You can check in on the day of pick-up.");
+            if (await ExpiredPapersProblemAsync(booking.VehicleId) is { } papers) return papers;
         }
         else
         {
@@ -103,6 +104,9 @@ public class InspectionsController(AppDbContext db, INotifier notifier) : Contro
         {
             // The deposit stays Held until the owner settles it (or BookingTimers does after 3 days).
             RecordReturn(booking);
+            // The car is back: an extension still being asked about is no longer needed.
+            await db.TripExtensions.Where(e => e.BookingId == booking.Id && TripExtensionService.OpenStatuses.Contains(e.Status))
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExtensionStatus.Withdrawn));
         }
 
         notifier.BookingParties(await db.Bookings.Parties(bookingId).FirstAsync(), uid,
@@ -136,6 +140,7 @@ public class InspectionsController(AppDbContext db, INotifier notifier) : Contro
                 return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Only confirmed bookings can be picked up. Pay first.");
             if (booking.StartDate.Date > DateTime.Today)
                 return Problem(statusCode: StatusCodes.Status400BadRequest, title: "You can start the trip on the day of pick-up.");
+            if (await ExpiredPapersProblemAsync(booking.VehicleId) is { } papers) return papers;
             booking.Status = BookingStatus.Ongoing;
             // Cash on pick-up: rental and deposit are handed over now.
             booking.IsPaid = true;
@@ -147,6 +152,9 @@ public class InspectionsController(AppDbContext db, INotifier notifier) : Contro
             if (booking.Status != BookingStatus.Ongoing)
                 return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Only ongoing trips can be returned.");
             RecordReturn(booking);
+            // The car is back: an extension still being asked about is no longer needed.
+            await db.TripExtensions.Where(e => e.BookingId == booking.Id && TripExtensionService.OpenStatuses.Contains(e.Status))
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExtensionStatus.Withdrawn));
         }
 
         notifier.BookingParties(await db.Bookings.Parties(bookingId).FirstAsync(), uid,
@@ -171,6 +179,17 @@ public class InspectionsController(AppDbContext db, INotifier notifier) : Contro
     }
 
     private static string LateText(Booking b) => b.LateReturnFee > 0 ? $" late (late-return fee {b.LateReturnFee:N0} pesos)" : "";
+
+    /// <summary>A car with expired registration or insurance can't be handed over until the owner enters the new date.</summary>
+    private async Task<ObjectResult?> ExpiredPapersProblemAsync(int vehicleId)
+    {
+        var papers = await db.Vehicles.Where(v => v.Id == vehicleId)
+            .Select(v => new { v.RegistrationExpires, v.InsuranceExpires }).FirstAsync();
+        return CarPapers.ExpiredPapers(papers.RegistrationExpires, papers.InsuranceExpires, DateOnly.FromDateTime(DateTime.Today)) is { } which
+            ? Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: $"The car's {which} has expired. The owner must enter the renewed date (My cars → Edit) before the hand-over.")
+            : null;
+    }
 
     private ObjectResult CustomerCantConfirm() => Problem(statusCode: StatusCodes.Status403Forbidden,
         title: "The owner (or your driver) confirms the hand-over and the return in the app.");

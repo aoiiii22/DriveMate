@@ -33,14 +33,20 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
             .Select(v => new OwnerVehicleDto(v.Id, v.Name, v.Type, v.Seats, v.Transmission, v.FuelType,
                 v.PricePerDay, v.ImageUrl, v.PlateNumber, v.Location, v.Description, v.IsAvailable, v.Rating,
                 v.Bookings.Count(b => b.Status == BookingStatus.Completed),
-                v.Bookings.Where(b => b.Status == BookingStatus.Completed).Sum(b => b.OwnerPayout + b.DepositDeduction),
+                v.Bookings.Where(b => b.Status == BookingStatus.Completed).Sum(b => b.OwnerPayout + b.DepositDeduction + b.DamagePaid),
                 v.Bookings.Where(b => BookingRules.BlockingStatuses.Contains(b.Status) && b.EndDate >= now)
                     .OrderBy(b => b.StartDate).Select(b => (DateTime?)b.StartDate).FirstOrDefault(),
                 v.DeliveryFee, v.AirportFee, v.RatingCount,
                 v.Photos.OrderBy(p => p.Position).Select(p => new VehiclePhotoDto(p.Id, p.Url, p.Caption)).ToList(),
                 v.Features.OrderBy(f => f.Feature).Select(f => f.Feature).ToList(),
                 v.Year, v.Color, v.EngineLiters, v.KmPerLitre,
-                v.HasInsurance, v.InsuranceParticipationFee))
+                v.HasInsurance, v.InsuranceParticipationFee, v.HolidayPercent,
+                v.AddOns.OrderBy(a => a.Kind).Select(a => new VehicleAddOnDto(a.Kind, AddOnCatalog.Info(a.Kind).Name, AddOnCatalog.Info(a.Kind).PerDay, a.Price, AddOnCatalog.Info(a.Kind).Hint)).ToList(), v.InstantBook, v.WeekendPercent)
+            {
+                MinDays = v.MinDays, MaxDays = v.MaxDays, NoticeHours = v.NoticeHours,
+                RegistrationExpires = v.RegistrationExpires, InsuranceExpires = v.InsuranceExpires,
+                EarlyBirdPercent = v.EarlyBirdPercent, LastMinutePercent = v.LastMinutePercent,
+            })
             .ToListAsync();
     }
 
@@ -67,9 +73,13 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
     [HttpPut("vehicles/{id:int}")]
     public async Task<ActionResult<OwnerVehicleDto>> Update(int id, VehicleListingRequest request)
     {
-        var vehicle = await MyVehicles().Include(v => v.Features).FirstOrDefaultAsync(v => v.Id == id);
+        var vehicle = await MyVehicles().Include(v => v.Features).Include(v => v.AddOns).FirstOrDefaultAsync(v => v.Id == id);
         if (vehicle is null) return NotFound();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var before = FavoriteAlerts.Take(vehicle, today);
         if (Apply(vehicle, request) is { } problem) return problem;
+        // Renters who saved this car hear about a lower price, a better deal, or that it can be booked again.
+        await FavoriteAlerts.SendAsync(db, notifier, vehicle, before, FavoriteAlerts.Take(vehicle, today), DateTime.UtcNow);
 
         await db.SaveChangesAsync();
         return await OneVehicle(id);
@@ -92,6 +102,26 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
         v.AirportFee = null; // NAIA airport pick-up is turned off
         v.HasInsurance = r.HasInsurance;
         v.InsuranceParticipationFee = r.HasInsurance ? r.InsuranceParticipationFee : null;
+        v.HolidayPercent = r.HolidayPercent; // only affects new bookings
+        v.WeekendPercent = r.WeekendPercent;
+        v.MinDays = r.MinDays;
+        v.MaxDays = r.MaxDays;
+        v.NoticeHours = r.NoticeHours;
+        v.EarlyBirdPercent = r.EarlyBirdPercent;
+        v.LastMinutePercent = r.LastMinutePercent;
+        // A new expiry date starts the reminders again (30 and 7 days before the new date).
+        if (v.RegistrationExpires != r.RegistrationExpires) v.RegistrationReminder = null;
+        if (v.InsuranceExpires != r.InsuranceExpires) v.InsuranceReminder = null;
+        v.RegistrationExpires = r.RegistrationExpires;
+        v.InsuranceExpires = r.InsuranceExpires;
+        v.InstantBook = r.InstantBook;
+        // Extras: remove unticked ones, update prices, add new ones (bookings keep the price they were made with).
+        v.AddOns.RemoveAll(a => r.AddOns.All(x => x.Kind != a.Kind));
+        foreach (var x in r.AddOns)
+        {
+            if (v.AddOns.FirstOrDefault(a => a.Kind == x.Kind) is { } have) have.Price = x.Price;
+            else v.AddOns.Add(new VehicleAddOn { Kind = x.Kind, Price = x.Price });
+        }
 
         v.Year = r.Year;
         v.Color = string.IsNullOrWhiteSpace(r.Color) ? null : r.Color.Trim();
@@ -277,6 +307,10 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
             .Select(b => new
             {
                 b.CreatedAt,
+                AddOnKinds = b.AddOns.Select(a => a.Kind).ToList(),
+                b.InstantBooked,
+                b.CustomerId,
+                MyRenterStars = db.RenterReviews.Where(r => r.BookingId == b.Id).Select(r => (int?)r.Stars).FirstOrDefault(),
                 BirthDate = db.CustomerProfiles.Where(p => p.UserId == b.CustomerId).Select(p => p.BirthDate).FirstOrDefault(),
                 // For the "what cancelling costs you" preview, worked out below.
                 Paid = new Booking { Status = b.Status, PaymentMethod = b.PaymentMethod, TotalPrice = b.TotalPrice, PlatformFee = b.PlatformFee, DepositFee = b.DepositFee },
@@ -297,7 +331,10 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
                 b.Status == BookingStatus.Ongoing,
                 // Cash on pick-up: DriveMate's booking fee was paid online; the owner collects the rest and the deposit.
                 b.PaymentMethod == PaymentMethod.CashOnPickup && !b.IsPaid && b.Status == BookingStatus.Confirmed
-                    ? b.TotalPrice - b.PlatformFee + b.SecurityDeposit : 0m,
+                    ? b.TotalPrice - b.PlatformFee + b.SecurityDeposit
+                // Owner's GCash: the customer pays the whole rental and the deposit to the owner at pick-up.
+                : b.PaymentMethod == PaymentMethod.OwnerGCash && !b.IsPaid && b.Status == BookingStatus.Confirmed
+                    ? b.TotalPrice + b.SecurityDeposit : 0m,
                 b.CancellationFee,
                 b.LateReturnFee,
                 b.ReturnedAt,
@@ -309,9 +346,28 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
             })
             .ToListAsync();
         var today = DateOnly.FromDateTime(DateTime.Today);
+        var extensions = await TripExtensionService.LatestAsync(db, rows.Select(r => r.Dto.Id).ToList());
+        var dateChanges = await TripChangeService.LatestAsync(db, rows.Select(r => r.Dto.Id).ToList());
+        // Each renter's average from all owners' ratings (one query for the whole list).
+        var customerIds = rows.Select(r => r.CustomerId).Distinct().ToList();
+        var ratings = (await db.RenterReviews.AsNoTracking().Where(r => customerIds.Contains(r.CustomerId))
+                .Select(r => new { r.CustomerId, r.Stars }).ToListAsync())
+            .GroupBy(r => r.CustomerId).ToDictionary(g => g.Key, g => (Average: Math.Round(g.Average(x => x.Stars), 1), Count: g.Count()));
         return rows.Select(r =>
         {
-            var dto = r.BirthDate is { } birth ? r.Dto with { CustomerAge = CustomerDetails.Age(birth, today) } : r.Dto;
+            if (extensions.GetValueOrDefault(r.Dto.Id) is { } ext) r = r with { Dto = r.Dto with { Extension = ext } };
+            if (dateChanges.GetValueOrDefault(r.Dto.Id) is { } change) r = r with { Dto = r.Dto with { DateChange = change } };
+            var dto = (r.BirthDate is { } birth ? r.Dto with { CustomerAge = CustomerDetails.Age(birth, today) } : r.Dto) with
+            {
+                PaymentMethod = r.Paid.PaymentMethod,
+                // Extras the owner must prepare for pick-up (child seat, full tank…).
+                AddOns = r.AddOnKinds.Order().Select(k => AddOnCatalog.Info(k).Name).ToList(),
+                InstantBooked = r.InstantBooked,
+                RenterAverage = ratings.TryGetValue(r.CustomerId, out var rr) ? rr.Average : null,
+                RenterRatings = ratings.TryGetValue(r.CustomerId, out var rc) ? rc.Count : 0,
+                MyRenterStars = r.MyRenterStars,
+                CanRateRenter = r.Dto.Status == BookingStatus.Completed && r.MyRenterStars is null,
+            };
             if (dto.CanSettleDeposit) dto = dto with { SettleBy = BookingTimers.SettleBy(dto.ReturnedAt, dto.EndDate) };
             if (dto.Status == BookingStatus.AwaitingApproval) dto = dto with { RespondBy = BookingTimers.RespondBy(r.CreatedAt) };
             return dto.CanCancel ? dto with { CancelPenalty = CancellationPolicy.OwnerPenalty(r.Paid) } : dto;
@@ -325,6 +381,26 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
     [HttpGet("bookings/{id:int}/review")]
     public async Task<ActionResult<BookingReviewDto>> Review(int id) =>
         await approvals.ReviewAsync(id, UserId) is { } review ? review : NotFound();
+
+    /// <summary>After a completed trip the owner rates the renter once (private: only owners see the notes).</summary>
+    [HttpPost("bookings/{id:int}/rate-renter")]
+    public async Task<IActionResult> RateRenter(int id, RateRenterRequest request)
+    {
+        var booking = await MyBookings().FirstOrDefaultAsync(b => b.Id == id);
+        if (booking is null) return NotFound();
+        if (booking.Status != BookingStatus.Completed)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "You can rate the renter once the trip is completed.");
+        if (await db.RenterReviews.AnyAsync(r => r.BookingId == id))
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "You already rated this renter for this trip.");
+
+        db.RenterReviews.Add(new RenterReview
+        {
+            BookingId = id, CustomerId = booking.CustomerId, OwnerId = UserId,
+            Stars = request.Stars, Comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim(),
+        });
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
 
     /// <summary>Accept a request: the customer can now pay (within 30 minutes). Refused while a check is blocked.</summary>
     [HttpPost("bookings/{id:int}/accept")]
@@ -353,17 +429,26 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
         if (booking is null) return NotFound();
         if (booking.Status != BookingStatus.Completed || booking.DepositStatus != DepositStatus.Held)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "The deposit can be settled once, after the vehicle is returned.");
+        // Decided claims (damage, fines, tolls) may already have set part of the deposit aside: that part stays.
+        var claims = await db.DamageClaims.AsNoTracking().Where(c => c.BookingId == id).ToListAsync();
+        var fromClaim = claims.Sum(c => c.FromDeposit);
         var charges = request.ToCharges();
-        var kept = charges.Sum(c => c.Amount);
+        var kept = charges.Sum(c => c.Amount) + fromClaim;
         if (kept > booking.SecurityDeposit)
             return Problem(statusCode: StatusCodes.Status400BadRequest,
-                title: $"You can keep at most the deposit amount (₱{booking.SecurityDeposit:N0}).");
+                title: fromClaim > 0
+                    ? $"You can keep at most the deposit amount (₱{booking.SecurityDeposit:N0}), and ₱{fromClaim:N0} already goes to your claims."
+                    : $"You can keep at most the deposit amount (₱{booking.SecurityDeposit:N0}).");
 
         // Damage is covered by the owner's insurance: the renter pays at most the car's participation fee
         // (the rental agreement's promise), so damage charges can't be more than that.
         var damage = charges.Where(c => c.Kind == DepositChargeKind.Damage).Sum(c => c.Amount);
+        // An open or decided damage claim counts too: deposit damage plus the claim stays within the participation fee.
+        var claimed = claims.Where(c => c.Kind == ClaimKind.Damage && c.Status != ClaimStatus.Rejected)
+            .Sum(c => c.FinalAmount > 0 ? c.FinalAmount : c.Amount);
         if (damage > 0)
         {
+            damage += claimed;
             var participationFee = await db.Vehicles.Where(v => v.Id == booking.VehicleId)
                 .Select(v => v.InsuranceParticipationFee).FirstOrDefaultAsync();
             if (participationFee is { } cap && damage > cap)
@@ -371,6 +456,7 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
                     title: $"Damage charges can be at most the car's insurance participation fee (₱{cap:N0}). Claim the rest from your insurance.");
         }
 
+        charges.AddRange(DamageClaimService.DepositPart(claims));
         booking.DepositCharges = charges;
         booking.DepositDeduction = kept;
         booking.DepositNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
@@ -422,11 +508,15 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
 
     // ------------------------------- Earnings -------------------------------
 
+    /// <summary>The owner's own reply time, rating and Top owner progress (for the dashboard).</summary>
+    [HttpGet("stats")]
+    public Task<OwnerStatsDto> Stats() => OwnerStats.ForOwnerAsync(db, UserId, DateTime.UtcNow);
+
     [HttpGet("earnings")]
     public async Task<ActionResult<EarningsDto>> Earnings()
     {
         var rows = await MyBookings().AsNoTracking()
-            .Select(b => new EarningRow(b.Status, b.EndDate, b.OwnerPayout, b.VehicleCost - b.OwnerPayout, b.DepositDeduction,
+            .Select(b => new EarningRow(b.Status, b.EndDate, b.OwnerPayout, b.VehicleCost - b.OwnerPayout, b.DepositDeduction + b.DamagePaid,
                 b.Status == BookingStatus.Cancelled && b.OwnerPayout > 0, b.OwnerPenalty, b.CancelledAt))
             .ToListAsync();
         return EarningsCalculator.Summarize(rows, DateTime.Today, PricingService.PlatformFeeRate);

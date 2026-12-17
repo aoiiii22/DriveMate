@@ -13,11 +13,31 @@ public record PriceQuote(
     /// <summary>Driver trips leaving Nueva Ecija: a daily fee for the driver's meals and lodging (see PricingService).</summary>
     public decimal OutOfTownFee { get; init; }
 
+    /// <summary>Holiday pricing: the extra for rental days on peak dates. Already included in VehicleCost.</summary>
+    public decimal HolidaySurcharge { get; init; }
+
+    /// <summary>How many rental days fall on peak dates, and the car's surcharge (percent) at the time.</summary>
+    public int PeakDays { get; init; }
+    public int HolidayPercent { get; init; }
+
+    /// <summary>Weekend pricing: the extra for Friday–Sunday rental days (not already holiday days). Included in VehicleCost.</summary>
+    public decimal WeekendSurcharge { get; init; }
+    public int WeekendDays { get; init; }
+    public int WeekendPercent { get; init; }
+
     /// <summary>Distance fee for the car: km there and back × rate, +20% on mountain roads. Goes to the owner (see PricingService).</summary>
     public decimal DistanceFee { get; init; }
 
+    /// <summary>Paid extras (child seat, full tank…). Goes to the owner like the car price (85%).</summary>
+    public decimal AddOnsCost { get; init; }
+
+    /// <summary>The owner's early-bird or last-minute deal: percent off the car cost after the long-rental discount.</summary>
+    public DealKind DealKind { get; init; }
+    public int DealPercent { get; init; }
+    public decimal DealDiscount { get; init; }
+
     /// <summary>Everything before the promo code.</summary>
-    public decimal Subtotal => VehicleCost - LongRentalDiscount + DistanceFee + DriverCost + OutOfTownFee + ProtectionCost + DeliveryFee;
+    public decimal Subtotal => VehicleCost - LongRentalDiscount - DealDiscount + DistanceFee + AddOnsCost + DriverCost + OutOfTownFee + ProtectionCost + DeliveryFee;
 
     /// <summary>What the customer pays (the deposit is separate because it's refunded).</summary>
     public decimal Total => Subtotal - PromoDiscount;
@@ -26,7 +46,7 @@ public record PriceQuote(
     /// Owner's share: 85% of the (discounted) vehicle cost and of the distance fee (it pays for the car's fuel and wear),
     /// plus the full delivery fee (they do the driving).
     /// </summary>
-    public decimal OwnerPayout => PricingService.Payout(VehicleCost - LongRentalDiscount + DistanceFee) + DeliveryFee;
+    public decimal OwnerPayout => PricingService.Payout(VehicleCost - LongRentalDiscount - DealDiscount + DistanceFee + AddOnsCost) + DeliveryFee;
 
     /// <summary>Driver's share: 90% of the driver cost, plus the whole out-of-town fee (it pays for their meals and lodging).</summary>
     public decimal DriverPayout => PricingService.DriverPayout(DriverCost) + OutOfTownFee;
@@ -138,16 +158,25 @@ public static class PricingService
         return Math.Round(fee, 2);
     }
 
+    /// <summary>Holiday pricing: the car's daily price × the owner's percent, for each rental day on a peak date.</summary>
+    public static decimal HolidaySurcharge(decimal pricePerDay, int percent, int peakDays) =>
+        Math.Round(pricePerDay * percent / 100m * peakDays, 2);
+
     /// <summary>
     /// Total = vehicle cost − long-rental discount + distance + driver + protection + delivery (− promo, applied later).
     /// The discount only applies to the vehicle: drivers are paid their full daily rate.
     /// </summary>
     public static PriceQuote Quote(decimal vehiclePricePerDay, decimal? driverPricePerDay, DateTime start, DateTime end,
-        ProtectionPlan plan = ProtectionPlan.Basic, decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m)
+        ProtectionPlan plan = ProtectionPlan.Basic, decimal deliveryFee = 0m, bool outOfTown = false, decimal distanceFee = 0m,
+        int holidayPercent = 0, int weekendPercent = 0, DealKind deal = DealKind.None, int dealPercent = 0)
     {
         var days = CalculateDays(start, end);
-        var vehicleCost = vehiclePricePerDay * days;
+        var (peakDays, weekendDays) = HolidayCalendar.SplitDays(start, days, holidayPercent, weekendPercent);
+        var surcharge = HolidaySurcharge(vehiclePricePerDay, holidayPercent, peakDays);
+        var weekend = HolidaySurcharge(vehiclePricePerDay, weekendPercent, weekendDays);
+        var vehicleCost = vehiclePricePerDay * days + surcharge + weekend;
         var longDiscount = Math.Round(vehicleCost * LongRentalRate(days), 2);
+        var dealDiscount = deal == DealKind.None ? 0m : Math.Round((vehicleCost - longDiscount) * dealPercent / 100m, 2);
         var driverCost = (driverPricePerDay ?? 0m) * days;
         var protectionCost = PlanInfo(plan).PricePerDay * days;
         var deposit = driverPricePerDay is null ? SelfDriveDeposit : WithDriverDeposit;
@@ -155,6 +184,9 @@ public static class PricingService
         {
             OutOfTownFee = outOfTown && driverPricePerDay is not null ? OutOfTownFeePerDay * days : 0m,
             DistanceFee = distanceFee,
+            HolidaySurcharge = surcharge, PeakDays = peakDays, HolidayPercent = holidayPercent,
+            WeekendSurcharge = weekend, WeekendDays = weekendDays, WeekendPercent = weekendPercent,
+            DealKind = dealDiscount > 0 ? deal : DealKind.None, DealPercent = dealDiscount > 0 ? dealPercent : 0, DealDiscount = dealDiscount,
         };
     }
 }

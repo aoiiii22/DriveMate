@@ -1,5 +1,5 @@
 import { usePageTitle } from '../lib/usePageTitle';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api, queryString } from '../api';
 import { useAuth } from '../auth';
@@ -10,8 +10,8 @@ import type {
   Agreement, Booking, BookingDraft, DriverOption, HandoverType, MyDetails, MyVerification, Quote, VehicleDetail,
 } from '../types';
 import {
-  ArrowLeft, BadgeCheck, BadgePercent, Calendar, Car, CarFront, Check, Droplet, Fuel, Gauge, Heart, MapPin, Palette, Settings2,
-  Minus, Plus, Star, Truck, UserRound, Users,
+  ArrowLeft, Award, BadgeCheck, BadgePercent, Calendar, Car, CarFront, Check, Clock, Droplet, Fuel, Gauge, Heart, MapPin, Palette, Settings2,
+  Minus, Plus, Star, Truck, UserRound, Users, Zap,
 } from 'lucide-react';
 
 /** Longest trip a customer can pick with the days stepper. */
@@ -34,7 +34,10 @@ import { PlaceCombobox } from '../components/PlaceCombobox';
 import { DriverPicker } from '../components/DriverPicker';
 import { LegalReader, type LegalDoc } from '../components/LegalReader';
 import { describePickup, findPlace, meetingCityId, meetingPoints, placeLabel } from '../places';
+import { codingWarning } from '../lib/numberCoding';
 import { withSpecs } from '../features';
+import { describePeaks, holidayLabel, usePeakDates, weekendLabel } from '../lib/holidays';
+import { dealName, dealsText, tripRulesText } from '../lib/carRules';
 
 const stepNames = ['Trip details', 'Review & book'];
 
@@ -53,6 +56,7 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   const { user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const peaks = usePeakDates();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const fallback = defaultDates();
@@ -80,6 +84,9 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
   const formRef = useRef<HTMLFormElement>(null);
 
   const { withDriver, driverId, pickupPlaceId, pickup, destinationPlaceId, acceptAgreement, acceptTerms, handover } = draft;
+  // Only extras this car still offers (a saved draft may be older than the owner's last change).
+  const addOns = (draft.addOns ?? []).filter((k) => vehicle?.addOns.some((a) => a.kind === k));
+  const addOnKey = addOns.join(',');
   const update = (changes: Partial<BookingDraft>) => onDraftChange({ ...draft, ...changes });
 
   const datesOk = Boolean(start && end && start < end);
@@ -131,9 +138,9 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
     if (!datesOk) return;
     api.get<Quote>(`/bookings/quote${queryString({
       vehicleId, driverId: chosenDriver, handover, destinationPlaceId,
-      start: pickupDateTime(start), end: returnDateTime(end),
+      start: pickupDateTime(start), end: returnDateTime(end), addOns: addOnKey ? addOnKey.split(',') : [],
     })}`).then(setQuote).catch(() => setQuote(null));
-  }, [vehicleId, chosenDriver, handover, destinationPlaceId, datesOk, start, end]);
+  }, [vehicleId, chosenDriver, handover, destinationPlaceId, datesOk, start, end, addOnKey]);
 
 
   async function toggleFavorite() {
@@ -204,9 +211,15 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
         pickupPlaceId: handover === 'Delivery' ? meetingCityId : pickupPlaceId,
         pickupDetail: pickup.trim() || null,
         destinationPlaceId,
-        acceptAgreement, acceptTerms, handover,
+        acceptAgreement, acceptTerms, handover, addOns,
       });
       onBooked();
+      if (booking.status === 'Pending') {
+        // Instant book: approved straight away, so go to payment (30 minutes to pay).
+        toast(`Booked instantly! Pay within 30 minutes to confirm #${booking.id}.`, 'success');
+        navigate(`/pay/${booking.id}`);
+        return;
+      }
       // The car's owner accepts or declines every request first; the customer is notified to pay once they accept.
       toast(`Request #${booking.id} sent! The owner has 24 hours to accept, then you can pay.`);
       navigate('/trips');
@@ -219,7 +232,7 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
   // Logged-in customers without complete personal details fill them in first (Book now takes them there).
   const needsDetails = Boolean(user && isCustomer && detailsComplete === false);
-  const canBook = datesOk && isCustomer && step1Problems.length === 0
+  const canBook = datesOk && isCustomer && step1Problems.length === 0 && !vehicle?.papersExpired && !quote?.ruleProblem
     && (needsDetails || (!verifyBlock && (!user || (acceptAgreement && acceptTerms))));
   const primary = step < 2
     ? { label: 'Continue', onClick: next, disabled: false }
@@ -255,7 +268,9 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
             <span className="muted"> · <MapPin className="ico" aria-hidden="true" /> {vehicle.location} · Hosted by {vehicle.ownerName}</span>
             {vehicle.ownerVerified && <span className="verified-owner inline"><BadgeCheck className="ico" aria-hidden="true" /> Verified owner</span>}
             {vehicle.isFeatured && <span className="featured-label inline">Featured</span>}
+            {vehicle.topOwner && <span className="top-owner inline"><Award className="ico" aria-hidden="true" /> Top owner</span>}
           </p>
+          {vehicle.ownerReplyLabel && <p className="muted small-text"><Clock className="ico" aria-hidden="true" /> {vehicle.ownerReplyLabel}</p>}
 
           <ul className="spec-grid">
             <li><CarFront className="ico" aria-hidden="true" />{vehicle.type}</li>
@@ -271,6 +286,10 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
           <p className="price">{peso(vehicle.pricePerDay)}<span className="muted">/day</span></p>
           <p className="hint"><BadgePercent className="ico" aria-hidden="true" /> 10% off for 7+ days · 25% off for 28+ days</p>
+          {vehicle.holidayPercent > 0 && peaks.length > 0 && <p className="hint">+{vehicle.holidayPercent}% on peak dates: {describePeaks(peaks)}</p>}
+          {vehicle.weekendPercent > 0 && <p className="hint">+{vehicle.weekendPercent}% on Fridays, Saturdays and Sundays</p>}
+          {dealsText(vehicle.earlyBirdPercent, vehicle.lastMinutePercent).map((d) => <p key={d} className="hint discount">{d}</p>)}
+          {tripRulesText(vehicle) && <p className="hint">Owner's trip rules: {tripRulesText(vehicle)}</p>}
           {vehicle.description && <p>{vehicle.description}</p>}
 
           {vehicle.features.length > 0 && (
@@ -397,10 +416,34 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
               </dl>
               <button type="button" className="link small-text" onClick={() => setStep(1)}>Edit trip details</button>
 
+              {vehicle.addOns.length > 0 && (
+                <fieldset className="addon-picker">
+                  <legend>Extras</legend>
+                  {vehicle.addOns.map((a) => (
+                    <label key={a.kind} className="checkbox">
+                      <input type="checkbox" checked={addOns.includes(a.kind)}
+                        onChange={(e) => update({ addOns: e.target.checked ? [...addOns, a.kind] : addOns.filter((k) => k !== a.kind) })} />
+                      <span><strong>{a.name}</strong> · {peso(a.price)}{a.perDay ? '/day' : ' per trip'}<br /><span className="muted small-text">{a.hint}</span></span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+
+              {vehicle.instantBook && (
+                <p className="notice">
+                  <Zap className="ico" aria-hidden="true" /> <strong>Instant book:</strong>{' '}
+                  {quote?.instantBook
+                    ? 'you go straight to payment, with no waiting for the owner.'
+                    : 'verified customers with complete details go straight to payment. Otherwise the owner reviews your request first.'}
+                </p>
+              )}
+
               <CancellationNote pickup={datesOk ? pickupDateTime(start) : undefined} />
 
               <p className="notice">
                 <strong>Return on time:</strong> each hour late costs 10% of a day&apos;s rate (up to a full day), taken from the deposit.
+                {vehicle.holidayPercent > 0 && peaks.length > 0 && <> <strong>Holiday rate:</strong> days on {describePeaks(peaks)} cost {vehicle.holidayPercent}% more.</>}
+                {vehicle.weekendPercent > 0 && <> <strong>Weekend rate:</strong> days starting Friday to Sunday cost {vehicle.weekendPercent}% more (if a day is also a holiday, only the higher rate applies).</>}
                 {vehicle.insuranceParticipationFee != null && <> <strong>Insured car:</strong> if it gets damaged, you pay at most {peso(vehicle.insuranceParticipationFee)} (the insurance participation fee). The insurance covers the rest.</>}
               </p>
 
@@ -462,6 +505,11 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
             </>
           )}
 
+          {vehicle.papersExpired && <p className="error">This car can't be booked right now: its papers need updating by the owner.</p>}
+          {datesOk && quote?.ruleProblem && <p className="error">{quote.ruleProblem}</p>}
+          {datesOk && codingWarning(vehicle.codingDay, destinationPlaceId, pickupDateTime(start), returnDateTime(end)) && (
+            <p className="notice">{codingWarning(vehicle.codingDay, destinationPlaceId, pickupDateTime(start), returnDateTime(end))}</p>
+          )}
           <PriceSummary quote={datesOk ? quote : null} />
 
           {error && <p className="error">{error}</p>}
@@ -531,15 +579,20 @@ function PriceSummary({ quote }: { quote: Quote | null }) {
   if (!quote) return null;
   return (
     <dl className="summary">
-      <dt>Vehicle ({quote.days} day{quote.days > 1 ? 's' : ''})</dt><dd>{peso(quote.vehicleCost)}</dd>
+      <dt>Vehicle ({quote.days} day{quote.days > 1 ? 's' : ''})</dt><dd>{peso(quote.vehicleCost - quote.holidaySurcharge - quote.weekendSurcharge)}</dd>
+      {quote.holidaySurcharge > 0 && <><dt>{holidayLabel(quote.holidayPercent, quote.peakDays)}</dt><dd>{peso(quote.holidaySurcharge)}</dd></>}
+      {quote.weekendSurcharge > 0 && <><dt>{weekendLabel(quote.weekendPercent, quote.weekendDays)}</dt><dd>{peso(quote.weekendSurcharge)}</dd></>}
       {quote.longRentalDiscount > 0 && <>
         <dt className="discount">{quote.longRentalRate >= 0.25 ? 'Monthly' : 'Weekly'} discount ({quote.longRentalRate * 100}%)</dt>
         <dd className="discount">−{peso(quote.longRentalDiscount)}</dd>
       </>}
+      {quote.dealDiscount > 0 && <><dt className="discount">{dealName(quote.dealKind)} ({quote.dealPercent}%)</dt><dd className="discount">−{peso(quote.dealDiscount)}</dd></>}
       {quote.distanceFee > 0 && <><dt>Distance{quote.distanceKm ? ` (${(quote.distanceKm * 2).toLocaleString('en-PH')} km there and back${quote.mountain ? ', mountain roads +20%' : ''})` : ''}</dt><dd>{peso(quote.distanceFee)}</dd></>}
       {quote.driverCost > 0 && <><dt>Driver</dt><dd>{peso(quote.driverCost)}</dd></>}
       {quote.outOfTownFee > 0 && <><dt>Out-of-town (driver meals &amp; lodging)</dt><dd>{peso(quote.outOfTownFee)}</dd></>}
       {quote.deliveryFee > 0 && <><dt>{'Delivery'}</dt><dd>{peso(quote.deliveryFee)}</dd></>}
+      {quote.addOns.map((a) => <Fragment key={a.kind}><dt>{a.name}{a.perDay ? ` (${quote.days} day${quote.days > 1 ? 's' : ''})` : ''}</dt><dd>{peso(a.total)}</dd></Fragment>)}
+      {quote.referralDiscount > 0 && <><dt className="discount">Invite reward</dt><dd className="discount">−{peso(quote.referralDiscount)}</dd></>}
       <dt className="total">Total</dt><dd className="total">{peso(quote.total)}</dd>
       <dt className="muted">Refundable deposit</dt><dd className="muted">{peso(quote.securityDeposit)}</dd>
     </dl>

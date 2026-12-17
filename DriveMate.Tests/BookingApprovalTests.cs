@@ -80,7 +80,15 @@ public class BookingApprovalTests(DriveMateFactory factory) : IClassFixture<Driv
         var mark = await factory.As(Users.Customer);
         var pay = await mark.PostAsJsonAsync($"/api/bookings/{id}/pay", new { method = "GCash" });
         Assert.Equal(HttpStatusCode.OK, pay.StatusCode);
-        Assert.Equal(BookingStatus.Confirmed, (await Load(id)).Status);
+        var paid = await Load(id);
+        Assert.Equal(BookingStatus.Confirmed, paid.Status);
+
+        // Checkout in DriveMate records when it was paid and a transaction number, shown on the success page.
+        Assert.NotNull(paid.PaidAt);
+        Assert.Matches($@"^DM\d{{6}}{id:D7}$", paid.PaymentReference);
+        var dto = await pay.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(paid.PaymentReference, dto.GetProperty("paymentReference").GetString());
+        Assert.Equal(JsonValueKind.Null, dto.GetProperty("ownerPaidOutAt").ValueKind); // DriveMate still holds the money
     }
 
     [Fact]

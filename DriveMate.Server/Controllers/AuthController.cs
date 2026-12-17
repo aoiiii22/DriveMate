@@ -26,6 +26,18 @@ public class AuthController(UserManager<AppUser> userManager, ITokenService toke
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
     {
+        AppUser? inviter = null;
+        if (!string.IsNullOrWhiteSpace(request.ReferralCode))
+        {
+            var code = Referrals.Normalize(request.ReferralCode);
+            inviter = await db.Users.FirstOrDefaultAsync(u => u.ReferralCode == code);
+            if (inviter is null)
+            {
+                ModelState.AddModelError(nameof(request.ReferralCode), "That invite code doesn't exist. Check it, or leave it empty.");
+                return ValidationProblem(ModelState);
+            }
+        }
+
         var user = new AppUser
         {
             UserName = request.Email.Trim(),
@@ -33,6 +45,7 @@ public class AuthController(UserManager<AppUser> userManager, ITokenService toke
             FullName = request.FullName.Trim(),
             PhoneNumber = request.PhoneNumber?.Trim(),
             Role = Roles.Customer,
+            ReferredById = inviter?.Id,
         };
 
         // CreateAsync hashes the password and checks Identity's rules (length, unique email...).
@@ -45,6 +58,15 @@ public class AuthController(UserManager<AppUser> userManager, ITokenService toke
         }
 
         await userManager.AddToRoleAsync(user, Roles.Customer);
+        if (inviter is not null)
+        {
+            // ₱200 off the first trip. The inviter's ₱200 comes when this trip is completed (Referrals.RewardInvitersAsync).
+            db.ReferralRewards.Add(new ReferralReward
+            {
+                UserId = user.Id, FriendId = inviter.Id, Kind = ReferralRewardKind.Welcome, Amount = Referrals.RewardAmount, CreatedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
         return await BuildResponse(user);
     }
 

@@ -1,7 +1,7 @@
 import { usePageTitle } from '../lib/usePageTitle';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Eye, EyeOff, Info, Lock, Mail, User } from 'lucide-react';
+import { Eye, EyeOff, Gift, Info, Lock, Mail, User } from 'lucide-react';
 import { useAuth } from '../auth';
 import { useToast } from '../toast';
 import { Logo } from '../components/Logo';
@@ -23,6 +23,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
 
   const [fullName, setFullName] = useState('');
+  // Invite links look like /register?ref=JHODEL4821: the code is filled in for them.
+  const [referralCode, setReferralCode] = useState(params.get('ref') ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -34,7 +36,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setSaving(true);
     setError(null);
     try {
-      const user = mode === 'login' ? await login(email, password) : await register(fullName, email, '', password);
+      const user = mode === 'login' ? await login(email, password) : await register(fullName, email, '', password, referralCode);
       toast(mode === 'login' ? 'Welcome back!' : 'Account created. Welcome to DriveMate!');
       // Go back to the page they came from, but only if this account may open it.
       // Otherwise (or with no page to go back to) open this role's own dashboard.
@@ -112,6 +114,14 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           </div>
           {emailField('su-email')}
           {passwordField(true)}
+          <div className="auth-group">
+            <label className="auth-label" htmlFor="su-ref">Invite code <span className="muted">(optional, ₱200 off your first trip)</span></label>
+            <div className="auth-field">
+              <Gift className="ico" aria-hidden="true" />
+              <input id="su-ref" maxLength={20} placeholder="e.g. JUAN1234" autoComplete="off"
+                value={referralCode} onChange={(e) => setReferralCode(e.target.value.toUpperCase())} />
+            </div>
+          </div>
           {mode === 'register' && error && <p className="error" role="alert">{error}</p>}
           <button className="primary" disabled={saving}>{saving ? 'Please wait…' : 'Sign up'}</button>
         </form>

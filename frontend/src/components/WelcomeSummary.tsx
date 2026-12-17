@@ -10,7 +10,7 @@ import { useAuth } from '../auth';
 import { peso, shortDate } from '../format';
 import { cn } from '@/lib/utils';
 import type {
-  AdminVerification, Booking, DriverTrip, Earnings, OwnerBooking, OwnerVehicle, PartnerApplication,
+  AdminVerification, Booking, DriverHire, DriverTrip, Earnings, OwnerBooking, OwnerVehicle, PartnerApplication,
 } from '../types';
 
 /** One big summary card. "to" makes the whole card a one-tap shortcut. */
@@ -144,18 +144,21 @@ export function OwnerSummary() {
 // ------------------------------- Driver -------------------------------
 
 export function DriverSummary() {
-  const data = useLoad(() => Promise.all([api.get<DriverTrip[]>('/driver/trips'), api.get<Earnings>('/driver/earnings')]));
+  const data = useLoad(() => Promise.all([api.get<DriverTrip[]>('/driver/trips'), api.get<Earnings>('/driver/earnings'), api.get<DriverHire[]>('/driver/hires')]));
   let stats: Stat[] | null = null;
   if (data === 'error') stats = [];
   else if (data) {
-    const [trips, earnings] = data;
-    const requests = trips.filter((t) => t.canRespond).length;
-    const next = trips
-      .filter((t) => t.accepted && (t.status === 'Confirmed' || t.status === 'Pending') && upcoming(t.startDate))
-      .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+    const [trips, earnings, hires] = data;
+    // Driver-only hires (the renter's own car) need an answer too.
+    const requests = trips.filter((t) => t.canRespond).length + hires.filter((h) => h.status === 'AwaitingApproval').length;
+    const ownerFirst = trips.filter((t) => t.status === 'AwaitingApproval' && !t.accepted && upcoming(t.startDate)).length;
+    const next = [
+      ...trips.filter((t) => t.accepted && (t.status === 'Confirmed' || t.status === 'Pending')).map((t) => ({ startDate: t.startDate, place: t.pickupLocation })),
+      ...hires.filter((h) => h.status === 'Confirmed' || h.status === 'Pending').map((h) => ({ startDate: h.startDate, place: h.pickupAddress })),
+    ].filter((j) => upcoming(j.startDate)).sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
     stats = [
-      { label: 'Job requests', value: String(requests), hint: requests ? 'Accept or decline below' : 'No new requests', icon: Inbox, to: '/driver', tone: requests ? 'attention' : 'normal' },
-      { label: 'Next job', value: next ? shortDate(next.startDate) : 'None yet', hint: next?.pickupLocation, icon: CalendarClock, to: '/driver' },
+      { label: 'Job requests', value: String(requests), hint: requests ? 'Accept or decline below' : ownerFirst ? `${ownerFirst} waiting for the owner` : 'No new requests', icon: Inbox, to: '/driver', tone: requests ? 'attention' : 'normal' },
+      { label: 'Next job', value: next ? shortDate(next.startDate) : 'None yet', hint: next?.place, icon: CalendarClock, to: '/driver' },
       { label: 'Earned this month', value: peso(earnings.thisMonth), hint: `${peso(earnings.upcoming)} coming`, icon: Wallet, to: '/driver?tab=earnings' },
       { label: 'Trips completed', value: String(earnings.completedTrips), icon: Trophy },
     ];
