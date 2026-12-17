@@ -145,7 +145,7 @@ public class BookingService(
             driver = await db.Drivers.FirstOrDefaultAsync(d => d.Id == request.DriverId);
             if (driver is null || !driver.IsAvailable)
                 return ServiceError.BadRequest("This driver isn't available.");
-            if (await db.Bookings.ActiveOverlapping(start, end).AnyAsync(b => b.DriverId == driver.Id))
+            if (await DriverHireService.DriverBusyAsync(db, driver.Id, start, end))
                 return ServiceError.Conflict("This driver is already booked for those dates.");
         }
 
@@ -268,6 +268,8 @@ public class BookingService(
         var paysNow = request.Method is not (PaymentMethod.CashOnPickup or PaymentMethod.OwnerGCash);
         booking.PaymentMethod = request.Method;
         booking.IsPaid = paysNow;
+        booking.PaidAt = now;
+        booking.PaymentReference = PaymentReference(booking.Id, LocalNow);
         booking.DepositFee = CancellationPolicy.DepositFee(request.Method, booking.SecurityDeposit);
         if (booking.SecurityDeposit > 0)
             booking.DepositStatus = paysNow ? DepositStatus.Held : DepositStatus.Unpaid;
@@ -277,6 +279,9 @@ public class BookingService(
 
         return (await GetAsync(customerId, bookingId))!;
     }
+
+    /// <summary>DriveMate's transaction number: "DM" + local date (yyMMdd) + booking id (7 digits), e.g. DM2612170000123. Unique per booking.</summary>
+    public static string PaymentReference(int bookingId, DateTime localNow) => $"DM{localNow:yyMMdd}{bookingId:D7}";
 
     /// <summary>
     /// After payment: the owner (and driver) learn the booking is confirmed and what they will get,
@@ -424,6 +429,7 @@ public class BookingService(
     private Expression<Func<Booking, BookingDto>> ToDto()
     {
         var now = LocalNow;
+        var changeCutoff = now + TripChangeService.CutoffBeforePickup;
         return b => new BookingDto(
             b.Id, b.Status, b.StartDate, b.EndDate, b.PickupLocation, b.Destination, b.WithDriver,
             b.VehicleId, b.Vehicle!.Name, b.Vehicle.ImageUrl, b.Vehicle.PlateNumber,
@@ -467,6 +473,19 @@ public class BookingService(
             b.AddOnsCost, b.InstantBooked, b.WeekendSurcharge, b.WeekendPercent)
         {
             DealKind = b.DealKind, DealPercent = b.DealPercent, DealDiscount = b.DealDiscount,
+            DestinationPlaceId = b.DestinationPlaceId,
+            PaidAt = b.PaidAt, PaymentReference = b.PaymentReference,
+            OwnerPaidOutAt = b.OwnerPayoutRecord != null ? b.OwnerPayoutRecord.PaidAt : null,
+            DateChange = b.TripChanges.OrderByDescending(c => c.Id)
+                .Select(c => new TripChangeDto(c.Id, c.Status, c.OldStart, c.OldEnd, c.NewStart, c.NewEnd, 0,
+                    c.VehicleCost, c.LongRentalDiscount, c.HolidaySurcharge, c.WeekendSurcharge, c.DealKind, c.DealPercent, c.DealDiscount,
+                    c.AddOnsCost, c.PromoDiscount, c.TotalPrice, c.TotalPrice - c.Difference, c.Difference, c.OwnerDifference, c.ExpiresAt, c.DeclineReason))
+                .FirstOrDefault(),
+            // Same rules as TripChangeService.WhyNot: paid online, self-drive, 24 hours or more before pick-up, nothing open.
+            CanChangeDates = b.Status == BookingStatus.Confirmed && !b.WithDriver && b.StartDate > changeCutoff
+                && (b.PaymentMethod == PaymentMethod.GCash || b.PaymentMethod == PaymentMethod.Maya
+                    || b.PaymentMethod == PaymentMethod.Card || b.PaymentMethod == PaymentMethod.BankTransfer)
+                && !b.TripChanges.Any(c => c.Status == TripChangeStatus.AwaitingOwner || c.Status == TripChangeStatus.AwaitingPayment),
         };
     }
 }

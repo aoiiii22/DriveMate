@@ -172,7 +172,8 @@ public record OwnerBookingDto(
     bool CanCancel = false, string? CancellationReason = null, decimal OwnerPenalty = 0m, decimal CancelPenalty = 0m,
     DateTime? RespondBy = null, PaymentMethod? PaymentMethod = null, TripExtensionDto? Extension = null,
     IReadOnlyList<string>? AddOns = null, bool InstantBooked = false,
-    double? RenterAverage = null, int RenterRatings = 0, bool CanRateRenter = false, int? MyRenterStars = null);
+    double? RenterAverage = null, int RenterRatings = 0, bool CanRateRenter = false, int? MyRenterStars = null,
+    TripChangeDto? DateChange = null);
 
 /// <summary>The owner rates the renter after a completed trip.</summary>
 public class RateRenterRequest

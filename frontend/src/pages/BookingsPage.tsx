@@ -9,6 +9,8 @@ import { ScaleInput } from '../components/ScaleInput';
 import { StarInput } from '../components/StarInput';
 import { TripPhotos } from '../components/TripPhotos';
 import { ReceiptCard } from '../components/ReceiptCard';
+import { MoneyTracker } from '../components/checkout/MoneyTracker';
+import { CustomerHires } from '../components/DriverHires';
 import { chargesText, depositText, paymentLabel, peso, shortDateTime, statusLabel } from '../format';
 import { useToast } from '../toast';
 import { useConfirm } from '../confirm';
@@ -17,6 +19,8 @@ import { Briefcase, CalendarPlus, CircleX, CreditCard, History, MessageSquare, P
 import { EmptyState } from '../components/EmptyState';
 import { Stars } from '../components/Stars';
 import { CustomerExtension } from '../components/TripExtensionCard';
+import { CustomerDateChange } from '../components/TripChangeCard';
+import { codingDay, codingWarning } from '../lib/numberCoding';
 import { RenterClaim } from '../components/DamageClaims';
 import { useClaims } from '../lib/claims';
 
@@ -128,6 +132,8 @@ export function BookingsPage() {
         </section>
       )}
 
+      <CustomerHires />
+
       {bookings && bookings.length > 0 && (
         <div className="tabs" role="tablist" aria-label="Trips">
           {(['upcoming', 'past', 'cancelled'] as const).map((t) => (
@@ -189,7 +195,11 @@ export function BookingsPage() {
                 {b.canPay && b.payBy && <span className="muted"> · pay by {shortDateTime(b.payBy)}</span>}
               </p>
               <CustomerExtension booking={b} onChanged={load} />
-              {claims.get(b.id) && <RenterClaim claim={claims.get(b.id)!} onChanged={() => { reloadClaims(); load(); }} />}
+              <CustomerDateChange booking={b} onChanged={load} />
+              {['AwaitingApproval', 'Pending', 'Confirmed', 'Ongoing'].includes(b.status)
+                && codingWarning(codingDay(b.vehiclePlate), b.destinationPlaceId, b.startDate, b.endDate)
+                && <p className="notice small-text">{codingWarning(codingDay(b.vehiclePlate), b.destinationPlaceId, b.startDate, b.endDate)}</p>}
+              {claims.get(b.id)?.map((c) => <RenterClaim key={c.id} claim={c} onChanged={() => { reloadClaims(); load(); }} />)}
               <p className="muted small-text">
                 {b.securityDeposit > 0 && <><ShieldCheck className="ico" aria-hidden="true" /> Deposit {peso(b.securityDeposit)}: {depositText(b)}</>}
                 {b.depositDeduction > 0 && <> ({peso(b.depositDeduction)} kept: {chargesText(b.depositCharges) || b.depositNote}{b.depositCharges.length > 0 && b.depositNote && `. ${b.depositNote}`})</>}
@@ -211,7 +221,7 @@ export function BookingsPage() {
                 )}
                 {b.canCancel && <button className="ghost small" onClick={() => cancel(b)}>Cancel</button>}
               </div>
-              {isOpen(b.id, 'receipt') && <ReceiptCard booking={b} />}
+              {isOpen(b.id, 'receipt') && <><MoneyTracker booking={b} /><ReceiptCard booking={b} /></>}
               {isOpen(b.id, 'photos') && <TripPhotos bookingId={b.id} />}
               {isOpen(b.id, 'chat') && <MessageThread path={`/bookings/${b.id}/messages`} />}
               {isOpen(b.id, 'review') && <ReviewForm booking={b} onDone={() => { setPanel(null); toast('Thanks for your review!'); load(); }} />}

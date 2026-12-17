@@ -10,8 +10,9 @@ import { MessageThread } from '../components/MessageThread';
 import { TripPhotos } from '../components/TripPhotos';
 import { peso, shortDateTime, statusLabel } from '../format';
 import type { DriverProfile, DriverTrip, InspectionStage, InspectionTarget } from '../types';
-import { MessageSquare, Star, User } from 'lucide-react';
+import { Inbox, MessageSquare, Star, User } from 'lucide-react';
 import { PartnerExtension } from '../components/TripExtensionCard';
+import { DriverHireList } from '../components/DriverHires';
 
 interface Props {
   onInspect: (target: InspectionTarget, stage: InspectionStage) => Promise<boolean>;
@@ -83,12 +84,55 @@ export function DriverPage({ onInspect }: Props) {
 
   if (!profile) return <main className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</main>;
 
+  // Customer requests: ones you can answer now, and new ones the car owner hasn't accepted yet.
   const waiting = trips?.filter((t) => t.canRespond) ?? [];
-  const others = trips?.filter((t) => !t.canRespond) ?? [];
+  const ownerFirst = trips?.filter((t) => t.status === 'AwaitingApproval' && !t.accepted && new Date(t.startDate) > new Date()) ?? [];
+  const requestIds = new Set([...waiting, ...ownerFirst].map((t) => t.id));
+  const others = trips?.filter((t) => !requestIds.has(t.id)) ?? [];
 
   return (
-    <main className="page">
+    <main className="page driver-page">
       <DriverSummary />
+
+      {requestIds.size > 0 && (
+        <section className="card driver-requests" aria-labelledby="driver-requests-title">
+          <h2 id="driver-requests-title" className="page-title"><Inbox className="ico" aria-hidden="true" /> Customer requests</h2>
+          <p className="muted small-text">
+            {waiting.length > 0 ? `${waiting.length} waiting for your answer.` : 'Nothing to answer yet.'}
+            {ownerFirst.length > 0 && ` ${ownerFirst.length} more waiting for the car owner first.`}
+          </p>
+          <div className="booking-list">
+            {[...waiting, ...ownerFirst].map((t) => (
+              <article key={t.id} id={bookingAnchor(t.id)} className={`card ${t.canRespond ? 'highlight' : ''} ${t.id === focusId ? 'is-focused' : ''}`}>
+                <h3>
+                  {t.vehicleName}{' '}
+                  {t.canRespond
+                    ? <span className="status status-pending">Needs your answer</span>
+                    : <span className="status status-awaitingapproval">Waiting for the owner</span>}
+                </h3>
+                <p>{shortDateTime(t.startDate)} → {shortDateTime(t.endDate)}</p>
+                <p className="muted">{t.pickupLocation} → {t.destination} · {t.vehiclePlate}</p>
+                <p><User className="ico" aria-hidden="true" /> {t.customerName}</p>
+                <p>You'd receive <strong>{peso(t.driverPayout)}</strong></p>
+                {t.canRespond ? (
+                  <div className="actions">
+                    <button className="primary small" onClick={() => respond(t, true)}>Accept</button>
+                    <button className="ghost small" onClick={() => respond(t, false)}>Decline</button>
+                    <button className="ghost small" onClick={() => setOpenChat(openChat === t.id ? null : t.id)}>
+                      {openChat === t.id ? 'Hide messages' : <><MessageSquare className="ico" aria-hidden="true" /> Messages</>}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="muted small-text">You can accept or decline once the owner accepts the booking.</p>
+                )}
+                {openChat === t.id && <MessageThread path={`/bookings/${t.id}/messages`} />}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <DriverHireList />
 
       <section className="card driver-status">
         <div>
@@ -110,7 +154,7 @@ export function DriverPage({ onInspect }: Props) {
 
       <div className="filters" role="tablist">
         <button role="tab" aria-selected={tab === 'trips'} className={tab === 'trips' ? 'primary small' : 'ghost small'} onClick={() => setTab('trips')}>
-          Trips {waiting.length > 0 && `(${waiting.length} new)`}
+          Trips
         </button>
         <button role="tab" aria-selected={tab === 'earnings'} className={tab === 'earnings' ? 'primary small' : 'ghost small'} onClick={() => setTab('earnings')}>Earnings</button>
       </div>
@@ -120,7 +164,8 @@ export function DriverPage({ onInspect }: Props) {
       {tab === 'trips' && (
         <div className="booking-list">
           {trips?.length === 0 && <p className="card empty">No trips yet. Switch on "Accepting trips" so customers can book you.</p>}
-          {[...waiting, ...others].map((t) => (
+          {trips && trips.length > 0 && others.length === 0 && <p className="card empty">Trips you accept show here.</p>}
+          {others.map((t) => (
             <article key={t.id} id={bookingAnchor(t.id)} className={`card ${t.canRespond ? 'highlight' : ''} ${t.id === focusId ? 'is-focused' : ''}`}>
               <h3>
                 {t.vehicleName} <span className={`status status-${t.status.toLowerCase()}`}>{statusLabel(t.status)}</span>

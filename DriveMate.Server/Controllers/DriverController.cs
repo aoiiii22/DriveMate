@@ -105,10 +105,11 @@ public class DriverController(AppDbContext db, INotifier notifier) : ControllerB
         var declinedIds = db.DriverDeclines.Where(x => x.BookingId == booking.Id).Select(x => x.DriverId);
         var busyIds = db.Bookings.ActiveOverlapping(booking.StartDate, booking.EndDate)
             .Where(b => b.DriverId != null).Select(b => b.DriverId!.Value);
+        var hiredIds = db.DriverHires.ActiveOverlapping(booking.StartDate, booking.EndDate).Select(h => h.DriverId);
         var replacement = await db.Drivers.Include(d => d.User)
             .Where(d => d.IsAvailable && d.Id != current.Id && d.UserId != booking.CustomerId
                 && d.PricePerDay * days <= booking.DriverCost
-                && !declinedIds.Contains(d.Id) && !busyIds.Contains(d.Id))
+                && !declinedIds.Contains(d.Id) && !busyIds.Contains(d.Id) && !hiredIds.Contains(d.Id))
             .OrderByDescending(d => d.Rating).ThenByDescending(d => d.YearsExperience)
             .FirstOrDefaultAsync();
 
@@ -158,6 +159,11 @@ public class DriverController(AppDbContext db, INotifier notifier) : ControllerB
             .Select(b => new EarningRow(b.Status, b.EndDate, b.DriverPayout, b.DriverCost - b.DriverPayout, 0m,
                 b.Status == BookingStatus.Cancelled && b.DriverPayout > 0))
             .ToListAsync();
+        // Driver-only hires: paid ones count like trips (unpaid or cancelled ones earn nothing).
+        rows.AddRange(await db.DriverHires.AsNoTracking()
+            .Where(h => h.Driver!.UserId == uid && h.PaidAt != null && h.Status != BookingStatus.Cancelled)
+            .Select(h => new EarningRow(h.Status, h.EndDate, h.DriverPayout, h.PlatformFee, 0m, false))
+            .ToListAsync());
         return EarningsCalculator.Summarize(rows, DateTime.Today, PricingService.DriverFeeRate);
     }
 }

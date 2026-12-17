@@ -18,9 +18,10 @@ public class DriversController(AppDbContext db) : ControllerBase
         var busyIds = db.Bookings.ActiveOverlapping(query.Start!.Value, query.End!.Value)
             .Where(b => b.DriverId != null)
             .Select(b => b.DriverId!.Value);
+        var hiredIds = db.DriverHires.ActiveOverlapping(query.Start!.Value, query.End!.Value).Select(h => h.DriverId); // driver-only hires
 
         return await db.Drivers.AsNoTracking()
-            .Where(d => d.IsAvailable && !busyIds.Contains(d.Id))
+            .Where(d => d.IsAvailable && !busyIds.Contains(d.Id) && !hiredIds.Contains(d.Id))
             .OrderByDescending(d => d.Rating).ThenByDescending(d => d.YearsExperience)
             .Select(d => new DriverDto(d.Id, d.User!.FullName, d.User.ProfilePhotoUrl, d.Rating,
                 d.YearsExperience, d.PricePerDay, d.IsAvailable, d.RatingCount))
@@ -40,6 +41,10 @@ public class DriversController(AppDbContext db) : ControllerBase
             .GroupBy(b => b.DriverId!.Value)
             .Select(g => new { DriverId = g.Key, Until = g.Max(b => b.EndDate) })
             .ToDictionaryAsync(x => x.DriverId, x => x.Until);
+        // Driver-only hires make a driver busy too.
+        foreach (var h in await db.DriverHires.ActiveOverlapping(query.Start!.Value, query.End!.Value)
+                     .GroupBy(h => h.DriverId).Select(g => new { DriverId = g.Key, Until = g.Max(h => h.EndDate) }).ToListAsync())
+            busyUntil[h.DriverId] = busyUntil.TryGetValue(h.DriverId, out var u) && u > h.Until ? u : h.Until;
 
         var drivers = await db.Drivers.AsNoTracking()
             .Select(d => new { d.Id, d.User!.FullName, d.User.ProfilePhotoUrl, d.Rating, d.YearsExperience, d.PricePerDay, d.RatingCount, d.IsAvailable })

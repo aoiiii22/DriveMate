@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using DriveMate.Server.Models;
+using DriveMate.Server.Services;
 
 namespace DriveMate.Server.DTOs;
 
@@ -178,6 +179,20 @@ public record BookingDto(
     public DealKind DealKind { get; init; }
     public int DealPercent { get; init; }
     public decimal DealDiscount { get; init; }
+
+    /// <summary>The newest request to move the trip (any status), and whether a new one can be made now.</summary>
+    public TripChangeDto? DateChange { get; init; }
+    public bool CanChangeDates { get; init; }
+
+    /// <summary>Destination id from places.json (null on old bookings): the trip card warns about Metro Manila number coding.</summary>
+    public string? DestinationPlaceId { get; init; }
+
+    /// <summary>Checkout in DriveMate: when (UTC) and the transaction number. Null before paying.</summary>
+    public DateTime? PaidAt { get; init; }
+    public string? PaymentReference { get; init; }
+
+    /// <summary>When DriveMate released the owner's share (their payout was sent), or null while DriveMate still holds it.</summary>
+    public DateTime? OwnerPaidOutAt { get; init; }
 }
 
 /// <summary>A request to keep the car longer. ExpiresAt (UTC) = when the current step runs out.</summary>

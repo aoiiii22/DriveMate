@@ -34,6 +34,7 @@ import { PlaceCombobox } from '../components/PlaceCombobox';
 import { DriverPicker } from '../components/DriverPicker';
 import { LegalReader, type LegalDoc } from '../components/LegalReader';
 import { describePickup, findPlace, meetingCityId, meetingPoints, placeLabel } from '../places';
+import { codingWarning } from '../lib/numberCoding';
 import { withSpecs } from '../features';
 import { describePeaks, holidayLabel, usePeakDates, weekendLabel } from '../lib/holidays';
 import { dealName, dealsText, tripRulesText } from '../lib/carRules';
@@ -506,6 +507,9 @@ export function VehiclePage({ vehicleId, draft, onDraftChange, onBooked }: Props
 
           {vehicle.papersExpired && <p className="error">This car can't be booked right now: its papers need updating by the owner.</p>}
           {datesOk && quote?.ruleProblem && <p className="error">{quote.ruleProblem}</p>}
+          {datesOk && codingWarning(vehicle.codingDay, destinationPlaceId, pickupDateTime(start), returnDateTime(end)) && (
+            <p className="notice">{codingWarning(vehicle.codingDay, destinationPlaceId, pickupDateTime(start), returnDateTime(end))}</p>
+          )}
           <PriceSummary quote={datesOk ? quote : null} />
 
           {error && <p className="error">{error}</p>}

@@ -419,15 +419,19 @@ public static class SeedData
             new PromoCode { Code = "ROADTRIP500", Description = "₱500 off trips of ₱5,000 or more", AmountOff = 500, MinSpend = 5000,
                 ValidUntil = DateTime.Today.AddMonths(3), UsageLimit = 100 });
 
-        // A few cars offer delivery (inside San Jose City). NAIA airport pick-up is turned off.
+        // Every demo car offers delivery (inside San Jose City); owners can change or remove the fee. NAIA airport pick-up is turned off.
         var plates = new Dictionary<string, (decimal? Delivery, decimal? Airport)>
         {
             ["NBC 1234"] = (200, null),  // Vios
+            ["NDA 5678"] = (250, null),  // City
+            ["NFE 2468"] = (200, null),  // Mirage
+            ["NKL 8642"] = (400, null),  // Montero
+            ["NLR 7531"] = (200, null),  // Vios 1.5
             ["NGH 1357"] = (400, null),  // Fortuner
             ["NJR 4826"] = (300, null),  // Xpander
             ["NQR 3141"] = (500, null),  // Hiace
             ["NMP 9753"] = (400, null),  // Everest
-            ["NST 2718"] = (null, null), // Urvan
+            ["NST 2718"] = (500, null),  // Urvan
         };
         foreach (var v in await db.Vehicles.Where(v => plates.Keys.Contains(v.PlateNumber)).ToListAsync())
             (v.DeliveryFee, v.AirportFee) = plates[v.PlateNumber];

@@ -31,6 +31,8 @@ import { InspectionPage } from './pages/InspectionPage';
 import { OwnerPage } from './pages/OwnerPage';
 import { PartnerPage, PartnerRedirect } from './pages/PartnerPage';
 import { PaymentPage } from './pages/PaymentPage';
+import { HireDriverPage } from './pages/HireDriverPage';
+import { HirePayPage } from './pages/HirePayPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { DetailsPage } from './pages/DetailsPage';
 import { SearchPage } from './pages/SearchPage';
@@ -113,6 +115,7 @@ function App() {
                 <Route path="/search" element={<SearchPage />} />
                 <Route path="/drivers" element={<DriversPage />} />
                 <Route path="/drivers/:id" element={<DriverProfilePage />} />
+                <Route path="/drivers/:id/hire" element={<RequireAuth><HireDriverPage /></RequireAuth>} />
                 <Route path="/compare" element={<ComparePage />} />
                 <Route path="/cars/:id" element={<CarRoute drafts={drafts} setDrafts={setDrafts} />} />
                 <Route path="/login" element={<AuthPage mode="login" />} />
@@ -121,6 +124,7 @@ function App() {
                 <Route path="/dashboard" element={<RequireAuth><CustomerDashboardPage /></RequireAuth>} />
                 <Route path="/trips" element={<RequireAuth><BookingsPage /></RequireAuth>} />
                 <Route path="/pay/:id" element={<RequireAuth><PaymentPage /></RequireAuth>} />
+                <Route path="/hire-pay/:id" element={<RequireAuth><HirePayPage /></RequireAuth>} />
                 <Route path="/inspect/:id/:stage" element={<RequireAuth><InspectionRoute /></RequireAuth>} />
                 <Route path="/verify" element={<RequireAuth><VerifyPage /></RequireAuth>} />
                 <Route path="/partner" element={<PartnerRedirect />} />

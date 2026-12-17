@@ -52,6 +52,9 @@ public record VehicleDetailDto(
 
     /// <summary>The car's registration or insurance has expired: it can't be booked until the owner updates it.</summary>
     public bool PapersExpired { get; init; }
+
+    /// <summary>Metro Manila number coding day for this car's plate (see NumberCoding); the plate itself isn't shown.</summary>
+    public DayOfWeek? CodingDay { get; init; }
 }
 
 /// <summary>One busy travel period (holiday pricing), e.g. Christmas Dec 20 – Jan 2.</summary>

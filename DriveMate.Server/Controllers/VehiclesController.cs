@@ -154,6 +154,7 @@ public class VehiclesController(AppDbContext db) : ControllerBase
                 EarlyBirdPercent = v.EarlyBirdPercent, LastMinutePercent = v.LastMinutePercent,
                 PapersExpired = (v.RegistrationExpires != null && v.RegistrationExpires < DateOnly.FromDateTime(DateTime.Today))
                     || (v.InsuranceExpires != null && v.InsuranceExpires < DateOnly.FromDateTime(DateTime.Today)),
+                CodingDay = NumberCoding.DayFor(v.PlateNumber),
             })
             .FirstOrDefaultAsync();
 

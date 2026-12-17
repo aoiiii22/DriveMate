@@ -136,6 +136,9 @@ public class Booking
     /// <summary>Requests to keep the car longer (see TripExtension). Paid ones are already added to the totals above.</summary>
     public List<TripExtension> Extensions { get; set; } = [];
 
+    /// <summary>Requests to move the trip to new dates (see TripChange). Done ones already changed the dates and totals.</summary>
+    public List<TripChange> TripChanges { get; set; } = [];
+
     // ----- Paid extensions, already included in the totals above. Kept apart too because extensions are always paid
     // online: on cash and owner's-GCash trips DriveMate pays these shares out (and the owner doesn't owe this fee). -----
     public decimal ExtensionsTotal { get; set; }
@@ -165,6 +168,13 @@ public class Booking
 
     public PaymentMethod? PaymentMethod { get; set; }
     public bool IsPaid { get; set; }
+
+    /// <summary>When the customer finished checkout in DriveMate (UTC). Null until then.</summary>
+    public DateTime? PaidAt { get; set; }
+
+    /// <summary>DriveMate's transaction number for that checkout, e.g. "DM2612170000123" (shown on the receipt).</summary>
+    [MaxLength(20)]
+    public string? PaymentReference { get; set; }
 
     /// <summary>"Pay the owner's GCash" trips: the GCash reference the owner sent for DriveMate's fee (see OwnerFees).</summary>
     [MaxLength(60)]

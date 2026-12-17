@@ -8,13 +8,14 @@ namespace DriveMate.Server.Services;
 public record DamageClaimDto(int Id, int BookingId, string CarName, string RenterName, string OwnerName,
     decimal Amount, string Description, IReadOnlyList<Guid> PhotoIds, ClaimStatus Status,
     string? RenterNote, string? AdminNote, decimal FinalAmount, decimal FromDeposit, decimal ToPay,
-    DateTime CreatedAt, DateTime RespondBy, DateTime? PaidAt, PaymentMethod? PaymentMethod);
+    DateTime CreatedAt, DateTime RespondBy, DateTime? PaidAt, PaymentMethod? PaymentMethod, ClaimKind Kind);
 
 public class FileClaimRequest
 {
+    public ClaimKind Kind { get; set; } = ClaimKind.Damage;
     [Range(1, 1_000_000)] public decimal Amount { get; set; }
     [Required, StringLength(1000, MinimumLength = 10)] public string Description { get; set; } = "";
-    /// <summary>1 to 6 photos, uploaded by the owner for this booking (POST /api/files with bookingId).</summary>
+    /// <summary>1 to 6 photos (of the damage, or of the fine / toll notice), uploaded by the owner for this booking (POST /api/files with bookingId).</summary>
     [MinLength(1), MaxLength(6)] public List<Guid> PhotoIds { get; set; } = [];
 }
 
@@ -32,16 +33,19 @@ public class DecideClaimRequest
 }
 
 /// <summary>
-/// Damage claims. After a completed trip the owner has 7 days to ask for money for damage, with photos.
+/// Damage claims, traffic fines and toll bills. After a completed trip the owner has 7 days to ask for money for damage,
+/// or 30 days for a traffic fine or toll bill that arrived later (e.g. an NCAP notice by mail), with photos.
 /// The renter accepts or disputes within 3 days (no answer = an admin decides). Once accepted or approved,
 /// the amount is taken first from the deposit DriveMate still holds; the rest the renter pays online
 /// (simulated, like other payments). The owner gets all of it, through the usual payouts.
 /// Damage is capped at the car's insurance participation fee (with any damage already kept from the
 /// deposit), the same promise the rental agreement makes; anything more is for the owner's insurance.
+/// Fines and tolls aren't capped: the renter caused them, and the owner must pay them as the car's registered owner.
 /// </summary>
 public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvider clock)
 {
     public static readonly TimeSpan FileWithin = TimeSpan.FromDays(7);
+    public static readonly TimeSpan FineFileWithin = TimeSpan.FromDays(30);
     public static readonly TimeSpan RenterAnswerWithin = TimeSpan.FromDays(3);
     public static readonly ClaimStatus[] OpenStatuses = [ClaimStatus.AwaitingRenter, ClaimStatus.Disputed];
 
@@ -52,20 +56,24 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
     {
         var b = await db.Bookings.Include(x => x.Vehicle).FirstOrDefaultAsync(x => x.Id == bookingId && x.Vehicle!.OwnerId == ownerId);
         if (b is null) return ServiceError.NotFound();
+        var kind = request.Kind;
         if (b.Status != BookingStatus.Completed)
-            return ServiceError.BadRequest("You can file a damage claim after the car is returned.");
-        if ((b.ReturnedAt ?? b.EndDate) + FileWithin < LocalNow)
-            return ServiceError.BadRequest($"Damage claims must be filed within {FileWithin.Days} days of the return.");
-        if (await db.DamageClaims.AnyAsync(c => c.BookingId == bookingId))
+            return ServiceError.BadRequest($"You can bill {Noun(kind)} after the car is returned.");
+        var within = kind == ClaimKind.Damage ? FileWithin : FineFileWithin;
+        if ((b.ReturnedAt ?? b.EndDate) + within < LocalNow)
+            return ServiceError.BadRequest($"{Title(kind)}s must be filed within {within.Days} days of the return.");
+        if (kind == ClaimKind.Damage && await db.DamageClaims.AnyAsync(c => c.BookingId == bookingId && c.Kind == ClaimKind.Damage))
             return ServiceError.Conflict("This trip already has a damage claim.");
 
         var photos = request.PhotoIds.Distinct().ToList();
         var valid = await db.StoredFiles.CountAsync(f => photos.Contains(f.Id) && f.UploadedById == ownerId && f.BookingId == bookingId);
         if (photos.Count == 0 || valid != photos.Count)
-            return ServiceError.BadRequest("Add 1 to 6 photos of the damage, taken for this trip.");
+            return ServiceError.BadRequest(kind == ClaimKind.Damage
+                ? "Add 1 to 6 photos of the damage, taken for this trip."
+                : "Add 1 to 6 photos of the notice or statement, uploaded for this trip.");
 
         var damageKept = b.DepositCharges.Where(c => c.Kind == DepositChargeKind.Damage).Sum(c => c.Amount);
-        if (b.Vehicle!.InsuranceParticipationFee is { } cap && request.Amount + damageKept > cap)
+        if (kind == ClaimKind.Damage && b.Vehicle!.InsuranceParticipationFee is { } cap && request.Amount + damageKept > cap)
             return ServiceError.BadRequest(damageKept > 0
                 ? $"Damage can be at most the car's insurance participation fee (₱{cap:N0}), and ₱{damageKept:N0} was already kept from the deposit. Claim the rest from your insurance."
                 : $"Damage can be at most the car's insurance participation fee (₱{cap:N0}). Claim the rest from your insurance.");
@@ -73,6 +81,7 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
         var claim = new DamageClaim
         {
             BookingId = bookingId,
+            Kind = kind,
             Amount = request.Amount,
             Description = request.Description.Trim(),
             PhotoIds = photos,
@@ -81,8 +90,8 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
             AnswerDueAt = UtcNow + RenterAnswerWithin,
         };
         db.DamageClaims.Add(claim);
-        notifier.Send(b.CustomerId, "Damage claim",
-            $"Booking #{b.Id} {b.Vehicle.Name}: the owner asks ₱{request.Amount:N0} for damage. Check the photos, then accept or dispute within {RenterAnswerWithin.Days} days, or DriveMate will decide.",
+        notifier.Send(b.CustomerId, Title(kind),
+            $"Booking #{b.Id} {b.Vehicle!.Name}: the owner asks ₱{request.Amount:N0} for {Noun(kind)}. Check the photos, then accept or dispute within {RenterAnswerWithin.Days} days, or DriveMate will decide.",
             "bookings", b.Id);
         await db.SaveChangesAsync();
         return await GetAsync(claim.Id);
@@ -95,7 +104,7 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
         if (claim.Status != ClaimStatus.AwaitingRenter) return ServiceError.BadRequest("This claim was already answered.");
         claim.RespondedAt = UtcNow;
         Resolve(claim, claim.Amount);
-        notifier.Send(claim.Booking.Vehicle!.OwnerId, "Damage claim accepted",
+        notifier.Send(claim.Booking.Vehicle!.OwnerId, $"{Title(claim.Kind)} accepted",
             $"Booking #{claim.BookingId}: the renter accepted your ₱{claim.Amount:N0} claim." + PaidLine(claim), "owner", claim.BookingId);
         await db.SaveChangesAsync();
         return await GetAsync(claim.Id);
@@ -109,7 +118,7 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
         claim.RespondedAt = UtcNow;
         claim.RenterNote = note.Trim();
         claim.Status = ClaimStatus.Disputed;
-        notifier.Send(claim.Booking.Vehicle!.OwnerId, "Damage claim disputed",
+        notifier.Send(claim.Booking.Vehicle!.OwnerId, $"{Title(claim.Kind)} disputed",
             $"Booking #{claim.BookingId}: the renter disputes your claim. DriveMate will decide.", "owner", claim.BookingId);
         await NotifyAdminsAsync(db, notifier, claim, "The renter disputes it");
         await db.SaveChangesAsync();
@@ -130,15 +139,15 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
         if (!request.Approve)
         {
             claim.Status = ClaimStatus.Rejected;
-            notifier.Send(b.CustomerId, "Damage claim rejected", $"Booking #{b.Id}: you don't have to pay the damage claim. {claim.AdminNote}", "bookings", b.Id);
-            notifier.Send(b.Vehicle!.OwnerId, "Damage claim rejected", $"Booking #{b.Id}: DriveMate rejected your claim. {claim.AdminNote}", "owner", b.Id);
+            notifier.Send(b.CustomerId, $"{Title(claim.Kind)} rejected", $"Booking #{b.Id}: you don't have to pay the {Title(claim.Kind).ToLowerInvariant()}. {claim.AdminNote}", "bookings", b.Id);
+            notifier.Send(b.Vehicle!.OwnerId, $"{Title(claim.Kind)} rejected", $"Booking #{b.Id}: DriveMate rejected your claim. {claim.AdminNote}", "owner", b.Id);
         }
         else
         {
             Resolve(claim, amount);
-            notifier.Send(b.CustomerId, "Damage claim approved",
-                $"Booking #{b.Id}: DriveMate approved ₱{amount:N0} for damage. {claim.AdminNote}" + PaidLine(claim), claim.ToPay > 0 ? "pay" : "bookings", b.Id);
-            notifier.Send(b.Vehicle!.OwnerId, "Damage claim approved",
+            notifier.Send(b.CustomerId, $"{Title(claim.Kind)} approved",
+                $"Booking #{b.Id}: DriveMate approved ₱{amount:N0} for {Noun(claim.Kind)}. {claim.AdminNote}" + PaidLine(claim), claim.ToPay > 0 ? "pay" : "bookings", b.Id);
+            notifier.Send(b.Vehicle!.OwnerId, $"{Title(claim.Kind)} approved",
                 $"Booking #{b.Id}: DriveMate approved ₱{amount:N0}. {claim.AdminNote}", "owner", b.Id);
         }
         await db.SaveChangesAsync();
@@ -148,16 +157,16 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
     public async Task<ServiceResult<DamageClaimDto>> PayAsync(string customerId, int claimId, PaymentMethod method)
     {
         if (!TripExtensionService.OnlineMethods.Contains(method))
-            return ServiceError.BadRequest("Pay damage online: GCash, Maya, card or bank transfer.");
+            return ServiceError.BadRequest("Pay it online: GCash, Maya, card or bank transfer.");
         var claim = await Load(claimId);
         if (claim is null || claim.Booking!.CustomerId != customerId) return ServiceError.NotFound();
         if (claim.Status != ClaimStatus.AwaitingPayment) return ServiceError.BadRequest("Nothing to pay for this claim.");
         claim.Status = ClaimStatus.Settled;
         claim.PaidAt = UtcNow;
         claim.PaymentMethod = method;
-        claim.Booking.DamagePaid = claim.ToPay;
-        notifier.Send(claim.Booking.Vehicle!.OwnerId, "Damage paid",
-            $"Booking #{claim.BookingId}: the renter paid ₱{claim.ToPay:N0} for damage. It's added to your next payout.", "owner-earnings", claim.BookingId);
+        claim.Booking.DamagePaid += claim.ToPay; // a trip can have several claims (damage, fines, tolls)
+        notifier.Send(claim.Booking.Vehicle!.OwnerId, $"{Title(claim.Kind)} paid",
+            $"Booking #{claim.BookingId}: the renter paid ₱{claim.ToPay:N0} for {Noun(claim.Kind)}. It's added to your next payout.", "owner-earnings", claim.BookingId);
         await db.SaveChangesAsync();
         return await GetAsync(claim.Id);
     }
@@ -180,8 +189,8 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
         {
             c.Status = ClaimStatus.Disputed;
             c.RenterNote = "The renter didn't answer in time.";
-            notifier.Send(c.Booking!.CustomerId, "Damage claim sent to DriveMate",
-                $"Booking #{c.BookingId}: you didn't answer the damage claim in time, so DriveMate will decide.", "bookings", c.BookingId);
+            notifier.Send(c.Booking!.CustomerId, $"{Title(c.Kind)} sent to DriveMate",
+                $"Booking #{c.BookingId}: you didn't answer the {Title(c.Kind).ToLowerInvariant()} in time, so DriveMate will decide.", "bookings", c.BookingId);
             await NotifyAdminsAsync(db, notifier, c, "The renter didn't answer in time");
         }
         await db.SaveChangesAsync();
@@ -190,7 +199,7 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
 
     /// <summary>
     /// Accepted or approved: take what the deposit still has first (only while DriveMate holds it), the rest is paid online.
-    /// The part from the deposit is saved as a Damage deposit charge, which settling the deposit keeps.
+    /// The part from the deposit is saved as a deposit charge (see ChargeKind), which settling the deposit keeps.
     /// </summary>
     private static void Resolve(DamageClaim claim, decimal amount)
     {
@@ -202,7 +211,7 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
             claim.FromDeposit = Math.Max(0, Math.Min(amount, b.SecurityDeposit - reserved));
             if (claim.FromDeposit > 0)
             {
-                b.DepositCharges = [.. b.DepositCharges, new DepositCharge { Kind = DepositChargeKind.Damage, Amount = claim.FromDeposit }];
+                b.DepositCharges = [.. b.DepositCharges, new DepositCharge { Kind = ChargeKind(claim.Kind), Amount = claim.FromDeposit }];
                 b.DepositDeduction += claim.FromDeposit;
             }
         }
@@ -219,7 +228,7 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
         var admins = await db.UserRoles.Join(db.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => new { ur.UserId, r.Name })
             .Where(x => x.Name == Roles.Admin).Select(x => x.UserId).ToListAsync();
         foreach (var id in admins)
-            notifier.Send(id, "Damage claim to decide", $"Booking #{c.BookingId}: ₱{c.Amount:N0} claim. {why}.", "admin-claims", c.BookingId);
+            notifier.Send(id, $"{Title(c.Kind)} to decide", $"Booking #{c.BookingId}: ₱{c.Amount:N0} {Title(c.Kind).ToLowerInvariant()}. {why}.", "admin-claims", c.BookingId);
     }
 
     private Task<DamageClaim?> Load(int id) =>
@@ -231,5 +240,34 @@ public class DamageClaimService(AppDbContext db, INotifier notifier, TimeProvide
     private static readonly System.Linq.Expressions.Expression<Func<DamageClaim, DamageClaimDto>> ToDto = c => new DamageClaimDto(
         c.Id, c.BookingId, c.Booking!.Vehicle!.Name, c.Booking.Customer!.FullName, c.Booking.Vehicle.Owner!.FullName,
         c.Amount, c.Description, c.PhotoIds, c.Status, c.RenterNote, c.AdminNote, c.FinalAmount, c.FromDeposit, c.ToPay,
-        c.CreatedAt, c.AnswerDueAt, c.PaidAt, c.PaymentMethod);
+        c.CreatedAt, c.AnswerDueAt, c.PaidAt, c.PaymentMethod, c.Kind);
+
+    /// <summary>"Damage claim", "Traffic fine" or "Toll bill": notification titles and payout lines.</summary>
+    public static string Title(ClaimKind kind) => kind switch
+    {
+        ClaimKind.TrafficFine => "Traffic fine",
+        ClaimKind.Toll => "Toll bill",
+        _ => "Damage claim",
+    };
+
+    /// <summary>"damage", "a traffic fine" or "tolls", for sentences like "the owner asks ₱500 for tolls".</summary>
+    public static string Noun(ClaimKind kind) => kind switch
+    {
+        ClaimKind.TrafficFine => "a traffic fine",
+        ClaimKind.Toll => "tolls",
+        _ => "damage",
+    };
+
+    /// <summary>The deposit charge a claim's deposit part is saved as.</summary>
+    public static DepositChargeKind ChargeKind(ClaimKind kind) => kind switch
+    {
+        ClaimKind.Toll => DepositChargeKind.TollsParking,
+        ClaimKind.TrafficFine => DepositChargeKind.Other,
+        _ => DepositChargeKind.Damage,
+    };
+
+    /// <summary>What a booking's claims already set aside from the deposit, as deposit charges (one per kind).</summary>
+    public static List<DepositCharge> DepositPart(IEnumerable<DamageClaim> claims) =>
+        claims.Where(c => c.FromDeposit > 0).GroupBy(c => ChargeKind(c.Kind))
+            .Select(g => new DepositCharge { Kind = g.Key, Amount = g.Sum(c => c.FromDeposit) }).ToList();
 }

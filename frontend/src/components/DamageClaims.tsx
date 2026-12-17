@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { claimStatusLabel } from '../lib/claims';
+import { claimStatusLabel, claimTitle } from '../lib/claims';
 import { Link } from 'react-router';
 import { api } from '../api';
 import { useConfirm } from '../confirm';
 import { paymentLabel, peso, shortDate, shortDateTime } from '../format';
 import { useToast } from '../toast';
-import type { DamageClaim, PaymentMethod } from '../types';
+import type { ClaimKind, DamageClaim, PaymentMethod } from '../types';
 import { AuthImage } from './AuthImage';
 import { PhotoPicker } from './PhotoPicker';
 import { ShieldAlert } from 'lucide-react';
@@ -19,12 +19,18 @@ function splitText(c: DamageClaim) {
 }
 
 function Photos({ ids }: { ids: string[] }) {
-  return <div className="claim-photos">{ids.map((id, i) => <AuthImage key={id} fileId={id} alt={`Damage photo ${i + 1}`} />)}</div>;
+  return <div className="claim-photos">{ids.map((id, i) => <AuthImage key={id} fileId={id} alt={`Claim photo ${i + 1}`} />)}</div>;
 }
 
-/** Owner: file a claim with photos, after the trip. */
-export function FileClaim({ bookingId, cap, onDone }: { bookingId: number; cap?: number | null; onDone: () => void }) {
+/**
+ * Owner: file a claim with photos, after the trip. "Damage" = damage (within 7 days, capped by insurance);
+ * "Fine" = a traffic fine or toll bill that arrived later (within 30 days), with a photo of the notice.
+ */
+export function FileClaim({ bookingId, cap, type = 'Damage', onDone }: {
+  bookingId: number; cap?: number | null; type?: 'Damage' | 'Fine'; onDone: () => void;
+}) {
   const toast = useToast();
+  const [kind, setKind] = useState<ClaimKind>(type === 'Damage' ? 'Damage' : 'TrafficFine');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<(string | null)[]>([null]);
@@ -36,7 +42,7 @@ export function FileClaim({ bookingId, cap, onDone }: { bookingId: number; cap?:
     setSaving(true);
     setError(null);
     try {
-      await api.post(`/owner/bookings/${bookingId}/claim`, { amount: Number(amount), description, photoIds: photos.filter(Boolean) });
+      await api.post(`/owner/bookings/${bookingId}/claim`, { kind, amount: Number(amount), description, photoIds: photos.filter(Boolean) });
       toast('Claim sent. The renter has 3 days to answer.');
       onDone();
     } catch (err) {
@@ -49,17 +55,33 @@ export function FileClaim({ bookingId, cap, onDone }: { bookingId: number; cap?:
   const uploaded = photos.filter(Boolean).length;
   return (
     <form className="card claim-card" onSubmit={(e) => void submit(e)}>
-      <h3><ShieldAlert className="ico" aria-hidden="true" /> Damage claim</h3>
-      <p className="hint">
-        Ask the renter to pay for damage from this trip, with photos. What DriveMate still holds of the deposit is used first;
-        the renter pays the rest online. You get all of it.{cap != null && ` Damage is capped at the car's insurance participation fee (${peso(cap)}), with anything already kept from the deposit for damage.`}
-      </p>
+      <h3><ShieldAlert className="ico" aria-hidden="true" /> {kind === 'Damage' ? 'Damage claim' : 'Fine or toll'}</h3>
+      {kind === 'Damage' ? (
+        <p className="hint">
+          Ask the renter to pay for damage from this trip, with photos. What DriveMate still holds of the deposit is used first;
+          the renter pays the rest online. You get all of it.{cap != null && ` Damage is capped at the car's insurance participation fee (${peso(cap)}), with anything already kept from the deposit for damage.`}
+        </p>
+      ) : (
+        <>
+          <p className="hint">
+            A traffic fine (e.g. an NCAP notice by mail) or toll bill from this trip, up to 30 days after the return.
+            Add a photo of the notice or statement showing the date, time and plate. The renter pays it online; you get all of it.
+          </p>
+          <label>What is it?
+            <select value={kind} onChange={(e) => setKind(e.target.value as ClaimKind)}>
+              <option value="TrafficFine">Traffic fine</option>
+              <option value="Toll">Toll bill</option>
+            </select>
+          </label>
+        </>
+      )}
       <label>Amount (₱)
         <input type="number" min={1} required value={amount} onChange={(e) => setAmount(e.target.value)} />
       </label>
-      <label>What was damaged?
+      <label>{kind === 'Damage' ? 'What was damaged?' : 'What, when and where?'}
         <textarea required minLength={10} maxLength={1000} rows={3} value={description} onChange={(e) => setDescription(e.target.value)}
-          placeholder="e.g. Scratch on the rear bumper, repair quote from the shop attached" />
+          placeholder={kind === 'Damage' ? 'e.g. Scratch on the rear bumper, repair quote from the shop attached'
+            : kind === 'Toll' ? 'e.g. NLEX Balintawak to Mabalacat, Dec 3, statement attached' : 'e.g. NCAP beating the red light, EDSA-Ortigas, Dec 3 2:14 PM'} />
       </label>
       <div className="claim-photos">
         {photos.map((id, i) => (
@@ -82,7 +104,7 @@ export function FileClaim({ bookingId, cap, onDone }: { bookingId: number; cap?:
 export function OwnerClaimLine({ claim: c }: { claim: DamageClaim }) {
   return (
     <p className="small-text">
-      <ShieldAlert className="ico" aria-hidden="true" /> Damage claim {peso(c.amount)}: <strong>{claimStatusLabel[c.status]}</strong>
+      <ShieldAlert className="ico" aria-hidden="true" /> {claimTitle[c.kind]} {peso(c.amount)}: <strong>{claimStatusLabel[c.status]}</strong>
       {(c.status === 'AwaitingPayment' || c.status === 'Settled') && c.finalAmount > 0 && <> · {peso(c.finalAmount)} ({splitText(c)})</>}
       {c.renterNote && <span className="muted"> · Renter: “{c.renterNote}”</span>}
       {c.adminNote && <span className="muted"> · DriveMate: “{c.adminNote}”</span>}
@@ -97,7 +119,7 @@ export function RenterClaim({ claim: c, onChanged }: { claim: DamageClaim; onCha
   const [error, setError] = useState<string | null>(null);
 
   async function accept() {
-    if (!(await confirm({ title: `Accept the ${peso(c.amount)} damage claim?`, description: 'The deposit DriveMate still holds is used first; you pay any rest online.', confirmLabel: 'Accept' }))) return;
+    if (!(await confirm({ title: `Accept the ${peso(c.amount)} ${claimTitle[c.kind].toLowerCase()}?`, description: 'The deposit DriveMate still holds is used first; you pay any rest online.', confirmLabel: 'Accept' }))) return;
     await run(`/claims/${c.id}/accept`, undefined, 'Claim accepted.');
   }
   async function dispute() {
@@ -117,7 +139,7 @@ export function RenterClaim({ claim: c, onChanged }: { claim: DamageClaim; onCha
 
   return (
     <div className="card claim-card">
-      <p><ShieldAlert className="ico" aria-hidden="true" /> <strong>Damage claim: {peso(c.amount)}</strong> · {claimStatusLabel[c.status]}</p>
+      <p><ShieldAlert className="ico" aria-hidden="true" /> <strong>{claimTitle[c.kind]}: {peso(c.amount)}</strong> · {claimStatusLabel[c.status]}</p>
       <p>{c.description}</p>
       <Photos ids={c.photoIds} />
       {c.status === 'AwaitingRenter' && (
@@ -130,7 +152,7 @@ export function RenterClaim({ claim: c, onChanged }: { claim: DamageClaim; onCha
       {c.renterNote && <p className="muted small-text">Your answer: “{c.renterNote}”</p>}
       {c.adminNote && <p className="small-text">DriveMate: “{c.adminNote}”</p>}
       {c.status === 'AwaitingPayment' && (
-        <p>{peso(c.finalAmount)} {c.adminNote ? 'approved by DriveMate' : 'agreed'} ({splitText(c)}). <Link className="primary small button" to={`/pay/${c.bookingId}`}>Pay {peso(c.toPay)}</Link></p>
+        <p>{peso(c.finalAmount)} {c.adminNote ? 'approved by DriveMate' : 'agreed'} ({splitText(c)}). <Link className="primary small button" to={`/pay/${c.bookingId}?claim=${c.id}`}>Pay {peso(c.toPay)}</Link></p>
       )}
       {c.status === 'Settled' && <p className="small-text">{peso(c.finalAmount)} settled ({splitText(c)}){c.paidAt && `, paid ${shortDate(c.paidAt)}`}.</p>}
       {error && <p className="error">{error}</p>}
@@ -150,7 +172,7 @@ export function PayDamage({ claim: c, onPaid }: { claim: DamageClaim; onPaid: ()
     setError(null);
     try {
       await api.post(`/claims/${c.id}/pay`, { method });
-      toast('Damage paid. Thank you!');
+      toast('Paid. Thank you!');
       onPaid();
     } catch (err) {
       setError((err as Error).message);
@@ -161,10 +183,10 @@ export function PayDamage({ claim: c, onPaid }: { claim: DamageClaim; onPaid: ()
 
   return (
     <section className="card claim-card">
-      <h1>Pay damage</h1>
+      <h1>Pay {c.kind === 'Damage' ? 'damage' : claimTitle[c.kind].toLowerCase()}</h1>
       <p>Booking #{c.bookingId} · {c.carName}</p>
       <dl className="summary">
-        <dt>Damage {c.adminNote ? 'approved by DriveMate' : 'accepted'}</dt><dd>{peso(c.finalAmount)}</dd>
+        <dt>{claimTitle[c.kind]} {c.adminNote ? 'approved by DriveMate' : 'accepted'}</dt><dd>{peso(c.finalAmount)}</dd>
         {c.fromDeposit > 0 && <><dt className="discount">Taken from your deposit</dt><dd className="discount">−{peso(c.fromDeposit)}</dd></>}
         <dt className="total">To pay now</dt><dd className="total">{peso(c.toPay)}</dd>
       </dl>
@@ -175,7 +197,7 @@ export function PayDamage({ claim: c, onPaid }: { claim: DamageClaim; onPaid: ()
       </label>
       {error && <p className="error">{error}</p>}
       <button className="primary" disabled={saving} onClick={() => void pay()}>{saving ? 'Paying…' : `Pay ${peso(c.toPay)}`}</button>
-      <p className="hint center">The owner gets all of it. DriveMate takes no fee on damage.</p>
+      <p className="hint center">The owner gets all of it. DriveMate takes no fee on claims.</p>
     </section>
   );
 }
@@ -214,10 +236,10 @@ export function AdminClaimsPanel() {
   return (
     <div className="booking-list">
       {error && <p className="error">{error}</p>}
-      {claims.length === 0 && <p className="card empty">No damage claims yet.</p>}
+      {claims.length === 0 && <p className="card empty">No claims yet.</p>}
       {claims.map((c) => (
         <article key={c.id} className="card claim-card">
-          <h3>#{c.bookingId} {c.carName} · {peso(c.amount)} <span className="status status-pending">{claimStatusLabel[c.status]}</span></h3>
+          <h3>#{c.bookingId} {c.carName} · {claimTitle[c.kind]} {peso(c.amount)} <span className="status status-pending">{claimStatusLabel[c.status]}</span></h3>
           <p className="muted small-text">Owner {c.ownerName} · Renter {c.renterName} · filed {shortDateTime(c.createdAt)}</p>
           <p>{c.description}</p>
           <Photos ids={c.photoIds} />

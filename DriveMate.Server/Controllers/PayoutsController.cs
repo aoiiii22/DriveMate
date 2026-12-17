@@ -107,7 +107,9 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
         var ownerIds = lines.Where(l => l.Role == PayoutLedger.OwnerRole && l.ClaimId == null).Select(l => l.BookingId).ToList();
         var claimIds = lines.Where(l => l.ClaimId != null).Select(l => l.ClaimId!.Value).ToList();
         foreach (var c in await db.DamageClaims.Where(c => claimIds.Contains(c.Id)).ToListAsync()) c.OwnerPayoutRecord = payout;
-        var driverIds = lines.Where(l => l.Role == PayoutLedger.DriverRole).Select(l => l.BookingId).ToList();
+        var driverIds = lines.Where(l => l.Role == PayoutLedger.DriverRole && l.HireId == null).Select(l => l.BookingId).ToList();
+        var hireIds = lines.Where(l => l.HireId != null).Select(l => l.HireId!.Value).ToList();
+        foreach (var h in await db.DriverHires.Where(h => hireIds.Contains(h.Id)).ToListAsync()) h.DriverPayoutRecord = payout;
         foreach (var b in await db.Bookings.Where(b => ownerIds.Contains(b.Id)).ToListAsync()) b.OwnerPayoutRecord = payout;
         foreach (var b in await db.Bookings.Where(b => driverIds.Contains(b.Id)).ToListAsync()) b.DriverPayoutRecord = payout;
 
@@ -116,7 +118,7 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
         var via = request.Method switch { PayoutMethod.BankTransfer => "bank transfer", PayoutMethod.Other => "transfer", _ => request.Method.ToString() };
         var reference = payout.Reference is null ? "" : $" (ref {payout.Reference})";
         audit.Log("PayoutSent", request.UserId, name,
-            $"{Peso(owed)} by {via}{reference} for {lines.Count} booking(s): #{string.Join(", #", lines.Select(l => l.BookingId))}");
+            $"{Peso(owed)} by {via}{reference} for {lines.Count} booking(s): #{string.Join(", #", lines.Select(l => l.HireId is { } h ? $"H{h}" : l.BookingId.ToString()))}");
         notifier.Send(request.UserId, "Payout sent",
             $"DriveMate sent you {Peso(owed)} by {via}{reference} for {trips} trip{(trips == 1 ? "" : "s")}.",
             lines[0].Role == PayoutLedger.OwnerRole ? "owner-earnings" : "driver-earnings");
@@ -155,11 +157,19 @@ public class PayoutsController(AppDbContext db, INotifier notifier, Auditor audi
             .OrderBy(b => b.EndDate)
             .ToListAsync();
         var lines = bookings.Select(b => b.OwnerPayoutRecordId == id ? OwnerReceipt(b) : DriverReceipt(b)).ToList();
-        // Damage paid online: all of it goes to the owner (no DriveMate fee).
+        // Claims (damage, fines, tolls) paid online: all of it goes to the owner (no DriveMate fee).
         var claims = await db.DamageClaims.AsNoTracking().Include(c => c.Booking).ThenInclude(b => b!.Vehicle)
             .Where(c => c.OwnerPayoutRecordId == id).ToListAsync();
         lines.AddRange(claims.Select(c => new ReceiptBookingDto(c.BookingId, c.Booking!.Vehicle!.Name, c.Booking.StartDate, c.Booking.EndDate,
-            "Damage claim", c.FinalAmount, [new("Damage paid online by the renter", c.ToPay)], c.ToPay)));
+            DamageClaimService.Title(c.Kind), c.FinalAmount, [new("Paid online by the renter", c.ToPay)], c.ToPay)));
+        // Driver-only hires: the driver's 90% of the driver fee, plus the out-of-town fee.
+        var hires = await db.DriverHires.AsNoTracking().Where(h => h.DriverPayoutRecordId == id).ToListAsync();
+        lines.AddRange(hires.Select(h =>
+        {
+            List<ReceiptItemDto> items = [new("Driver fee", h.DriverCost), new($"DriveMate fee ({PricingService.DriverFeeRate:P0})", -h.PlatformFee)];
+            if (h.OutOfTownFee > 0) items.Add(new("Out-of-town fee (all yours)", h.OutOfTownFee));
+            return new ReceiptBookingDto(h.Id, $"Driver hire: {h.CarModel}", h.StartDate, h.EndDate, "Driver hire", h.TotalPrice, items, h.DriverPayout);
+        }));
         lines = [.. lines.OrderBy(l => l.EndDate)];
         var role = bookings.Any(b => b.OwnerPayoutRecordId == id) || claims.Count > 0 ? PayoutLedger.OwnerRole : PayoutLedger.DriverRole;
 

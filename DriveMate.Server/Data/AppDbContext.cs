@@ -39,6 +39,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<CustomerProfile> CustomerProfiles => Set<CustomerProfile>();
     public DbSet<TripExtension> TripExtensions => Set<TripExtension>();
+    public DbSet<TripChange> TripChanges => Set<TripChange>();
+    public DbSet<DriverHire> DriverHires => Set<DriverHire>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -185,6 +187,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(x => new { x.Status, x.ExpiresAt }); // the timer looks for open requests that ran out
         });
 
+        builder.Entity<DriverHire>(e =>
+        {
+            e.HasOne(h => h.Customer).WithMany().HasForeignKey(h => h.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(h => h.Driver).WithMany().HasForeignKey(h => h.DriverId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(h => h.DriverPayoutRecord).WithMany().HasForeignKey(h => h.DriverPayoutRecordId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(h => new { h.DriverId, h.Status }); // "is this driver free?" checks
+        });
+
+        builder.Entity<TripChange>(e =>
+        {
+            e.HasOne(x => x.Booking).WithMany(b => b.TripChanges).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.Status, x.ExpiresAt }); // the timer looks for open requests that ran out
+        });
+
         builder.Entity<CustomerProfile>(e =>
         {
             e.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -217,8 +233,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
         builder.Entity<DamageClaim>(e =>
         {
-            // One claim per booking. Stopped when a payout already includes it (the money was sent).
-            e.HasIndex(c => c.BookingId).IsUnique();
+            // A booking's claims (one damage claim, any number of fines and toll bills). Stopped when a payout already includes it (the money was sent).
+            e.HasIndex(c => c.BookingId);
             e.HasIndex(c => c.Status);
             e.HasOne(c => c.Booking).WithMany().HasForeignKey(c => c.BookingId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(c => c.OwnerPayoutRecord).WithMany().HasForeignKey(c => c.OwnerPayoutRecordId).OnDelete(DeleteBehavior.Restrict);

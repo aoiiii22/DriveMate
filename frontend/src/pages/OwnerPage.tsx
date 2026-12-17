@@ -20,6 +20,7 @@ import type {
 import { Car, Images, MapPin, MessageSquare, PackagePlus, Star, Truck, User, Zap } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 import { PartnerExtension } from '../components/TripExtensionCard';
+import { OwnerDateChange } from '../components/TripChangeCard';
 import { describePeaks, HOLIDAY_PERCENTS, usePeakDates } from '../lib/holidays';
 import { DEAL_PERCENTS, NOTICE_CHOICES, paperStatus } from '../lib/carRules';
 import { useAddOnCatalog } from '../lib/addOns';
@@ -69,7 +70,8 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
   const [cancelling, setCancelling] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState<number | null>(null);
   const [rating, setRating] = useState<number | null>(null);
-  const [claiming, setClaiming] = useState<number | null>(null);
+  // Which trip's claim form is open, and which kind (damage, or a fine / toll bill).
+  const [claiming, setClaiming] = useState<{ id: number; type: 'Damage' | 'Fine' } | null>(null);
   const { claims, reload: reloadClaims } = useClaims('/owner/claims');
   const [busy, setBusy] = useState<number | null>(null);
   const { ask } = useConfirm();
@@ -148,6 +150,7 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
               The customer pays only after you accept. If you don&apos;t answer in time, the request is cancelled.</p>
           )}
           <PartnerExtension extension={b.extension} role="owner" onChanged={reload} />
+          <OwnerDateChange change={b.dateChange} onChanged={reload} />
           {b.cashToCollect > 0 && b.paymentMethod === 'OwnerGCash' && (
             <p className="notice">Paid to your GCash: the customer sends <strong>{peso(b.cashToCollect)}</strong> to your GCash at hand-over (rental + {peso(b.securityDeposit)} deposit). Tap Hand over only once it arrives. After the trip, pay DriveMate&apos;s 15% fee within 3 days (see the card at the top).</p>
           )}
@@ -184,9 +187,14 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
                 {rating === b.id ? 'Close' : <><Star className="ico" aria-hidden="true" /> Rate renter</>}
               </button>
             )}
-            {b.status === 'Completed' && !claims.has(b.id) && canFileClaim(b.returnedAt, b.endDate) && (
-              <button className="ghost small" onClick={() => setClaiming(claiming === b.id ? null : b.id)}>
-                {claiming === b.id ? 'Close claim' : 'Damage claim'}
+            {b.status === 'Completed' && !claims.get(b.id)?.some((c) => c.kind === 'Damage') && canFileClaim(b.returnedAt, b.endDate) && (
+              <button className="ghost small" onClick={() => setClaiming(claiming?.id === b.id && claiming.type === 'Damage' ? null : { id: b.id, type: 'Damage' })}>
+                {claiming?.id === b.id && claiming.type === 'Damage' ? 'Close claim' : 'Damage claim'}
+              </button>
+            )}
+            {b.status === 'Completed' && canFileClaim(b.returnedAt, b.endDate, 'Fine') && (
+              <button className="ghost small" onClick={() => setClaiming(claiming?.id === b.id && claiming.type === 'Fine' ? null : { id: b.id, type: 'Fine' })}>
+                {claiming?.id === b.id && claiming.type === 'Fine' ? 'Close' : 'Fine or toll'}
               </button>
             )}
             {b.inspectionCount > 0 && (
@@ -209,8 +217,8 @@ function OwnerBookings({ onInspect, onChanged }: Props & { onChanged: () => void
           )}
           {cancelling === b.id && <OwnerCancel bookingId={b.id} penalty={b.cancelPenalty} onDone={() => { setCancelling(null); reload(); }} />}
           {settling === b.id && <SettleDeposit booking={b} onDone={() => { setSettling(null); reload(); }} />}
-          {claims.get(b.id) && <OwnerClaimLine claim={claims.get(b.id)!} />}
-          {claiming === b.id && <FileClaim bookingId={b.id} onDone={() => { setClaiming(null); reloadClaims(); reload(); }} />}
+          {claims.get(b.id)?.map((c) => <OwnerClaimLine key={c.id} claim={c} />)}
+          {claiming?.id === b.id && <FileClaim key={claiming.type} bookingId={b.id} type={claiming.type} onDone={() => { setClaiming(null); reloadClaims(); reload(); }} />}
           {rating === b.id && <RateRenter bookingId={b.id} customerName={b.customerName} onDone={() => { setRating(null); load(); }} />}
           {openPhotos === b.id && <TripPhotos bookingId={b.id} />}
           {openChat === b.id && <MessageThread path={`/bookings/${b.id}/messages`} />}

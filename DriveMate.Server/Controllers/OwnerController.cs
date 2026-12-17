@@ -75,7 +75,11 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
     {
         var vehicle = await MyVehicles().Include(v => v.Features).Include(v => v.AddOns).FirstOrDefaultAsync(v => v.Id == id);
         if (vehicle is null) return NotFound();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var before = FavoriteAlerts.Take(vehicle, today);
         if (Apply(vehicle, request) is { } problem) return problem;
+        // Renters who saved this car hear about a lower price, a better deal, or that it can be booked again.
+        await FavoriteAlerts.SendAsync(db, notifier, vehicle, before, FavoriteAlerts.Take(vehicle, today), DateTime.UtcNow);
 
         await db.SaveChangesAsync();
         return await OneVehicle(id);
@@ -343,6 +347,7 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
             .ToListAsync();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var extensions = await TripExtensionService.LatestAsync(db, rows.Select(r => r.Dto.Id).ToList());
+        var dateChanges = await TripChangeService.LatestAsync(db, rows.Select(r => r.Dto.Id).ToList());
         // Each renter's average from all owners' ratings (one query for the whole list).
         var customerIds = rows.Select(r => r.CustomerId).Distinct().ToList();
         var ratings = (await db.RenterReviews.AsNoTracking().Where(r => customerIds.Contains(r.CustomerId))
@@ -351,6 +356,7 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
         return rows.Select(r =>
         {
             if (extensions.GetValueOrDefault(r.Dto.Id) is { } ext) r = r with { Dto = r.Dto with { Extension = ext } };
+            if (dateChanges.GetValueOrDefault(r.Dto.Id) is { } change) r = r with { Dto = r.Dto with { DateChange = change } };
             var dto = (r.BirthDate is { } birth ? r.Dto with { CustomerAge = CustomerDetails.Age(birth, today) } : r.Dto) with
             {
                 PaymentMethod = r.Paid.PaymentMethod,
@@ -423,22 +429,23 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
         if (booking is null) return NotFound();
         if (booking.Status != BookingStatus.Completed || booking.DepositStatus != DepositStatus.Held)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "The deposit can be settled once, after the vehicle is returned.");
-        // A decided damage claim may already have set part of the deposit aside: that part stays.
-        var claim = await db.DamageClaims.AsNoTracking().FirstOrDefaultAsync(c => c.BookingId == id);
-        var fromClaim = claim?.FromDeposit ?? 0;
+        // Decided claims (damage, fines, tolls) may already have set part of the deposit aside: that part stays.
+        var claims = await db.DamageClaims.AsNoTracking().Where(c => c.BookingId == id).ToListAsync();
+        var fromClaim = claims.Sum(c => c.FromDeposit);
         var charges = request.ToCharges();
         var kept = charges.Sum(c => c.Amount) + fromClaim;
         if (kept > booking.SecurityDeposit)
             return Problem(statusCode: StatusCodes.Status400BadRequest,
                 title: fromClaim > 0
-                    ? $"You can keep at most the deposit amount (₱{booking.SecurityDeposit:N0}), and ₱{fromClaim:N0} already goes to your damage claim."
+                    ? $"You can keep at most the deposit amount (₱{booking.SecurityDeposit:N0}), and ₱{fromClaim:N0} already goes to your claims."
                     : $"You can keep at most the deposit amount (₱{booking.SecurityDeposit:N0}).");
 
         // Damage is covered by the owner's insurance: the renter pays at most the car's participation fee
         // (the rental agreement's promise), so damage charges can't be more than that.
         var damage = charges.Where(c => c.Kind == DepositChargeKind.Damage).Sum(c => c.Amount);
-        // An open or decided claim counts too: deposit damage plus the claim stays within the participation fee.
-        var claimed = claim is null || claim.Status == ClaimStatus.Rejected ? 0 : claim.FinalAmount > 0 ? claim.FinalAmount : claim.Amount;
+        // An open or decided damage claim counts too: deposit damage plus the claim stays within the participation fee.
+        var claimed = claims.Where(c => c.Kind == ClaimKind.Damage && c.Status != ClaimStatus.Rejected)
+            .Sum(c => c.FinalAmount > 0 ? c.FinalAmount : c.Amount);
         if (damage > 0)
         {
             damage += claimed;
@@ -449,7 +456,7 @@ public class OwnerController(AppDbContext db, INotifier notifier, PlaceCatalog p
                     title: $"Damage charges can be at most the car's insurance participation fee (₱{cap:N0}). Claim the rest from your insurance.");
         }
 
-        if (fromClaim > 0) charges.Add(new DepositCharge { Kind = DepositChargeKind.Damage, Amount = fromClaim });
+        charges.AddRange(DamageClaimService.DepositPart(claims));
         booking.DepositCharges = charges;
         booking.DepositDeduction = kept;
         booking.DepositNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();

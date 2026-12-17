@@ -82,23 +82,23 @@ public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> l
             .Where(b => b.Status == BookingStatus.Completed && b.DepositStatus == DepositStatus.Held)
             .ToListAsync();
         var ids = held.Select(b => b.Id).ToList();
-        var claims = await db.DamageClaims.Where(c => ids.Contains(c.BookingId)).ToDictionaryAsync(c => c.BookingId);
-        // Wait while a damage claim is undecided: it may need the deposit.
+        var claims = (await db.DamageClaims.Where(c => ids.Contains(c.BookingId)).ToListAsync()).ToLookup(c => c.BookingId);
+        // Wait while a claim (damage, fine, tolls) is undecided: it may need the deposit.
         var due = held.Where(b => SettleBy(b.ReturnedAt, b.EndDate) <= now
-            && !(claims.TryGetValue(b.Id, out var open) && DamageClaimService.OpenStatuses.Contains(open.Status))).ToList();
+            && !claims[b.Id].Any(c => DamageClaimService.OpenStatuses.Contains(c.Status))).ToList();
         foreach (var b in due)
         {
             var late = Math.Min(b.LateReturnFee, b.SecurityDeposit);
-            var claimed = claims.TryGetValue(b.Id, out var claim) ? claim.FromDeposit : 0; // already set aside for a damage claim
-            var kept = late + claimed;
+            var fromClaims = DamageClaimService.DepositPart(claims[b.Id]); // already set aside for claims
+            var kept = late + fromClaims.Sum(c => c.Amount);
             b.DepositCharges = [.. (late > 0 ? [new DepositCharge { Kind = DepositChargeKind.LateReturn, Amount = late }] : Array.Empty<DepositCharge>()),
-                .. (claimed > 0 ? [new DepositCharge { Kind = DepositChargeKind.Damage, Amount = claimed }] : Array.Empty<DepositCharge>())];
+                .. fromClaims];
             b.DepositDeduction = kept;
             b.DepositNote = $"Settled automatically: the owner didn't list charges within {SettleDepositWithin.Days} days.";
             b.DepositStatus = DepositStatus.Refunded;
             var back = b.SecurityDeposit - kept;
             notifier.Send(b.CustomerId, "Deposit refunded",
-                kept > 0 ? $"Booking #{b.Id}: {back:N0} pesos of your deposit is refunded ({kept:N0} kept for {(claimed > 0 && late > 0 ? "the late return and damage" : claimed > 0 ? "damage" : "the late return")})."
+                kept > 0 ? $"Booking #{b.Id}: {back:N0} pesos of your deposit is refunded ({kept:N0} kept for {(fromClaims.Count > 0 && late > 0 ? "the late return and claims" : fromClaims.Count > 0 ? "claims" : "the late return")})."
                          : $"Booking #{b.Id}: your {back:N0} peso deposit is refunded in full.", "bookings", b.Id);
             notifier.Send(b.Vehicle!.OwnerId, "Deposit settled automatically",
                 $"Booking #{b.Id}: no charges were listed within {SettleDepositWithin.Days} days, so the deposit was refunded.", "owner", b.Id);
@@ -189,6 +189,8 @@ public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> l
                 var released = await ReleaseDepositsAsync(db, notifier, DateTime.Now);
                 var noShows = await MarkNoShowsAsync(db, notifier, DateTime.Now);
                 await TripExtensionService.ExpireAsync(db, notifier, DateTime.UtcNow); // extension requests that ran out
+                await TripChangeService.ExpireAsync(db, notifier, DateTime.UtcNow); // date changes that ran out
+                await DriverHireService.ExpireAsync(db, notifier, DateTime.UtcNow); // driver-only hires not answered or not paid
                 await Referrals.RewardInvitersAsync(db, notifier, DateTime.UtcNow); // friends who finished their first trip
                 await RemindPapersAsync(db, notifier, DateOnly.FromDateTime(DateTime.Today)); // registration / insurance expiry
                 await DamageClaimService.EscalateAsync(db, notifier, DateTime.UtcNow); // claims the renter didn't answer
