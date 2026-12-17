@@ -13,6 +13,8 @@ export interface SearchFilters {
   sort: string;
   favorites: boolean;
   delivery: boolean;
+  /** Only cars with Instant book. */
+  instantBook: boolean;
   /** Ticked feature filters, comma-separated in the URL: "AirConditioning,ChildSeat". */
   features: string;
 }
@@ -39,6 +41,7 @@ export function filtersFromParams(p: URLSearchParams): SearchFilters {
     sort: p.get('sort') ?? '',
     favorites: p.get('favorites') === 'true',
     delivery: p.get('delivery') === 'true',
+    instantBook: p.get('instantBook') === 'true',
     features: p.get('features') ?? '',
   };
 }

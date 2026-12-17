@@ -25,6 +25,16 @@ public static class BookingRules
             && !(b.Status == BookingStatus.Pending && (b.ApprovedAt ?? b.CreatedAt) <= payCutoff));
     }
 
+    /// <summary>Driver-only hires that hold the driver for [start, end): waiting for the driver, accepted
+    /// (for the 30 minutes to pay), paid or under way.</summary>
+    public static IQueryable<DriverHire> ActiveOverlapping(this IQueryable<DriverHire> hires, DateTime start, DateTime end)
+    {
+        var payCutoff = DateTime.UtcNow - BookingTimers.PayWithin;
+        return hires.Where(h => (h.Status == BookingStatus.AwaitingApproval || h.Status == BookingStatus.Confirmed
+                || h.Status == BookingStatus.Ongoing || (h.Status == BookingStatus.Pending && h.AcceptedAt > payCutoff))
+            && h.StartDate < end && start < h.EndDate);
+    }
+
     /// <summary>Owner-blocked periods overlapping [start, end).</summary>
     public static IQueryable<VehicleBlock> Overlapping(this IQueryable<VehicleBlock> blocks, DateTime start, DateTime end) =>
         blocks.Where(b => b.StartDate < end && start < b.EndDate);

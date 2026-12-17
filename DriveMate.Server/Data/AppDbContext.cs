@@ -14,9 +14,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<VehiclePhoto> VehiclePhotos => Set<VehiclePhoto>();
     public DbSet<VehicleFeature> VehicleFeatures => Set<VehicleFeature>();
+    public DbSet<VehicleAddOn> VehicleAddOns => Set<VehicleAddOn>();
+    public DbSet<BookingAddOn> BookingAddOns => Set<BookingAddOn>();
+    public DbSet<ReferralReward> ReferralRewards => Set<ReferralReward>();
     public DbSet<Driver> Drivers => Set<Driver>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<RenterReview> RenterReviews => Set<RenterReview>();
+    public DbSet<DamageClaim> DamageClaims => Set<DamageClaim>();
     public DbSet<PartnerApplication> PartnerApplications => Set<PartnerApplication>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<UserVerification> UserVerifications => Set<UserVerification>();
@@ -33,6 +38,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<CustomerProfile> CustomerProfiles => Set<CustomerProfile>();
+    public DbSet<TripExtension> TripExtensions => Set<TripExtension>();
+    public DbSet<TripChange> TripChanges => Set<TripChange>();
+    public DbSet<DriverHire> DriverHires => Set<DriverHire>();
+    public DbSet<HireMessage> HireMessages => Set<HireMessage>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -153,6 +162,53 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
              .OnDelete(DeleteBehavior.Cascade);
         });
 
+        builder.Entity<VehicleAddOn>(e =>
+        {
+            e.HasKey(a => new { a.VehicleId, a.Kind }); // each extra once per car
+            e.HasOne(a => a.Vehicle).WithMany(v => v.AddOns).HasForeignKey(a => a.VehicleId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<BookingAddOn>(e =>
+            e.HasOne(a => a.Booking).WithMany(b => b.AddOns).HasForeignKey(a => a.BookingId).OnDelete(DeleteBehavior.Cascade));
+        builder.Entity<AppUser>(e =>
+        {
+            e.HasIndex(u => u.ReferralCode).IsUnique();
+            e.HasOne(u => u.ReferredBy).WithMany().HasForeignKey(u => u.ReferredById).OnDelete(DeleteBehavior.SetNull);
+        });
+        builder.Entity<ReferralReward>(e =>
+        {
+            e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.Friend).WithMany().HasForeignKey(r => r.FriendId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(r => r.UsedOnBooking).WithMany().HasForeignKey(r => r.UsedOnBookingId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(r => new { r.UserId, r.FriendId, r.Kind }).IsUnique(); // one reward per friend, per side
+        });
+
+        builder.Entity<TripExtension>(e =>
+        {
+            e.HasOne(x => x.Booking).WithMany(b => b.Extensions).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.Status, x.ExpiresAt }); // the timer looks for open requests that ran out
+        });
+
+        builder.Entity<DriverHire>(e =>
+        {
+            e.HasOne(h => h.Customer).WithMany().HasForeignKey(h => h.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(h => h.Driver).WithMany().HasForeignKey(h => h.DriverId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(h => h.DriverPayoutRecord).WithMany().HasForeignKey(h => h.DriverPayoutRecordId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(h => new { h.DriverId, h.Status }); // "is this driver free?" checks
+        });
+
+        builder.Entity<HireMessage>(e =>
+        {
+            e.HasOne(m => m.DriverHire).WithMany(h => h.Messages).HasForeignKey(m => m.DriverHireId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.Sender).WithMany().HasForeignKey(m => m.SenderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(m => new { m.DriverHireId, m.CreatedAt });
+        });
+
+        builder.Entity<TripChange>(e =>
+        {
+            e.HasOne(x => x.Booking).WithMany(b => b.TripChanges).HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.Status, x.ExpiresAt }); // the timer looks for open requests that ran out
+        });
+
         builder.Entity<CustomerProfile>(e =>
         {
             e.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -181,6 +237,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
             // The deposit charges are a short list that only belongs to this booking: one JSON column, no extra table.
             e.OwnsMany(b => b.DepositCharges, c => c.ToJson());
+        });
+
+        builder.Entity<DamageClaim>(e =>
+        {
+            // A booking's claims (one damage claim, any number of fines and toll bills). Stopped when a payout already includes it (the money was sent).
+            e.HasIndex(c => c.BookingId);
+            e.HasIndex(c => c.Status);
+            e.HasOne(c => c.Booking).WithMany().HasForeignKey(c => c.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(c => c.OwnerPayoutRecord).WithMany().HasForeignKey(c => c.OwnerPayoutRecordId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<RenterReview>(e =>
+        {
+            // One rating per booking; deleting a booking removes it.
+            e.HasIndex(r => r.BookingId).IsUnique();
+            e.HasIndex(r => r.CustomerId);
+            e.HasOne(r => r.Booking).WithMany().HasForeignKey(r => r.BookingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.Customer).WithMany().HasForeignKey(r => r.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Owner).WithMany().HasForeignKey(r => r.OwnerId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Review>(e =>

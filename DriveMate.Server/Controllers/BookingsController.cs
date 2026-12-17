@@ -30,7 +30,7 @@ public class BookingsController(IBookingService bookings) : ControllerBase
     [AllowAnonymous]
     [HttpGet("quote")]
     public async Task<ActionResult<QuoteDto>> Quote([FromQuery] QuoteQuery query) =>
-        this.ToActionResult(await bookings.QuoteAsync(query));
+        this.ToActionResult(await bookings.QuoteAsync(query, User.FindFirstValue(ClaimTypes.NameIdentifier)));
 
     /// <summary>Book a vehicle (optionally with a driver). Starts as Pending until paid.</summary>
     [Authorize(Roles = Roles.Customer)]
@@ -44,6 +44,10 @@ public class BookingsController(IBookingService bookings) : ControllerBase
     }
 
     /// <summary>The signed-in customer's bookings, newest trip first.</summary>
+    /// <summary>The renter's own average from owners' ratings (not who wrote what: those notes stay with owners).</summary>
+    [HttpGet("renter-rating")]
+    public Task<RenterRatingDto> MyRenterRating([FromServices] DriveMate.Server.Data.AppDbContext db) => RenterRatings.SummaryAsync(db, UserId);
+
     [HttpGet("mine")]
     public async Task<ActionResult<List<BookingDto>>> Mine() => await bookings.MineAsync(UserId);
 
