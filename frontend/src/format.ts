@@ -50,6 +50,7 @@ export const paymentLabel: Record<string, string> = {
   CashOnPickup: 'Cash on pick-up',
   Maya: 'Maya',
   BankTransfer: 'Bank transfer (InstaPay)',
+  OwnerGCash: "Owner's GCash at pick-up",
 };
 
 /** Deposit status in words. A card deposit is a hold (never charged), so it is "released", not "refunded". */

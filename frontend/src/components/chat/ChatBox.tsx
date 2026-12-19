@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Headset, MessageCircle, X } from 'lucide-react';
 import { api } from '@/api';
@@ -31,6 +31,9 @@ function when(iso: string | null): string {
 export function ChatBox() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  // At checkout the bubble would cover "Place booking" on phones, so it hides there (like shopping apps).
+  const path = useLocation().pathname;
+  const atCheckout = path.startsWith('/pay/') || path.startsWith('/hire-pay/');
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
@@ -87,7 +90,7 @@ export function ChatBox() {
             exit={{ scale: 0.6, opacity: 0 }}
             onClick={() => setOpen(true)}
             aria-label={unread > 0 ? `Chat, ${unread} unread` : 'Chat'}
-            className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 rounded-full bg-primary px-4 py-3 font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105 md:right-6 md:bottom-6"
+            className={cn('fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 rounded-full bg-primary px-4 py-3 font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105 md:right-6 md:bottom-6', atCheckout && 'max-md:hidden')}
           >
             <MessageCircle className="size-5" aria-hidden="true" />
             <span className="hidden sm:inline">Chat</span>

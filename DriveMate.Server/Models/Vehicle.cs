@@ -82,6 +82,47 @@ public class Vehicle
     /// </summary>
     public decimal? InsuranceParticipationFee { get; set; }
 
+    /// <summary>
+    /// Holiday pricing: extra percent (0, 10, 20 or 30) on rental days that fall on DriveMate's peak dates
+    /// (see HolidayCalendar). 0 = off. Only affects new bookings.
+    /// </summary>
+    public int HolidayPercent { get; set; }
+
+    /// <summary>Weekend pricing: extra percent (0, 10, 20 or 30) on rental days starting Friday–Sunday. 0 = off.</summary>
+    public int WeekendPercent { get; set; }
+
+    /// <summary>Paid extras this car offers (child seat, cooler box…), at the owner's prices.</summary>
+    public List<VehicleAddOn> AddOns { get; set; } = [];
+
+    /// <summary>
+    /// Instant book: verified customers (every approval check passes) skip the owner's yes and go straight to payment.
+    /// Customers with anything still missing wait for the owner as usual.
+    /// </summary>
+    public bool InstantBook { get; set; }
+
+    // ----- Trip rules (see TripRules) -----
+    /// <summary>Shortest trip in days (1 = any length).</summary>
+    public int MinDays { get; set; } = 1;
+    /// <summary>Longest trip in days. Null = no limit.</summary>
+    public int? MaxDays { get; set; }
+    /// <summary>How many hours before pick-up a booking must be made (0, 6, 12, 24 or 48).</summary>
+    public int NoticeHours { get; set; }
+
+    // ----- Papers (see CarPapers) -----
+    /// <summary>LTO registration (OR/CR) valid until this date. Null = not entered.</summary>
+    public DateOnly? RegistrationExpires { get; set; }
+    /// <summary>Comprehensive insurance valid until this date. Null = not entered.</summary>
+    public DateOnly? InsuranceExpires { get; set; }
+    /// <summary>The last reminder sent for the current dates (30 or 7 days before, 0 = expired notice). Cleared when the owner changes a date.</summary>
+    public int? RegistrationReminder { get; set; }
+    public int? InsuranceReminder { get; set; }
+
+    // ----- Deals (see Deals) -----
+    /// <summary>Percent off (0, 5, 10 or 15) when booked 30+ days ahead.</summary>
+    public int EarlyBirdPercent { get; set; }
+    /// <summary>Percent off (0, 5, 10 or 15) when the trip starts within 3 days.</summary>
+    public int LastMinutePercent { get; set; }
+
     /// <summary>Fee to hand over the car at NAIA airport. Null = no airport pick-up.</summary>
     public decimal? AirportFee { get; set; }
 

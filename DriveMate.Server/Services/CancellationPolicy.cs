@@ -40,6 +40,7 @@ public static class CancellationPolicy
     {
         null => 0m,
         PaymentMethod.CashOnPickup => bookingFee,
+        PaymentMethod.OwnerGCash => 0m, // everything goes to the owner at pick-up
         _ => totalPrice,
     };
 
@@ -69,7 +70,7 @@ public static class CancellationPolicy
     public static decimal FeeIfCancelled(Booking b, DateTime now) => Split(b, now)?.Kept ?? 0m;
 
     public static CancellationSplit? Split(Booking b, DateTime now) =>
-        Split(b.Status, b.PaymentMethod, b.StartDate, b.VehicleCost - b.LongRentalDiscount, b.DriverCost, b.PlatformFee,
+        Split(b.Status, b.PaymentMethod, b.StartDate, b.VehicleCost - b.LongRentalDiscount - b.DealDiscount, b.DriverCost, b.PlatformFee,
             PaidOnline(b.PaymentMethod, b.TotalPrice, b.PlatformFee), now);
 
     /// <summary>What is kept if the customer cancels at <paramref name="now"/>, or null if nothing is (unpaid booking).</summary>
@@ -84,6 +85,9 @@ public static class CancellationPolicy
             var fee = Math.Round(paidOnline * PaymentFeeRate, 2);
             return fee > 0 ? new CancellationSplit(fee, 0m, 0m, fee, Late: false) : null;
         }
+
+        // Owner's GCash: nothing was paid yet, so there is nothing to keep.
+        if (method == PaymentMethod.OwnerGCash) return null;
 
         // Cash on pick-up: only the booking fee was paid online, and it is DriveMate's.
         if (method == PaymentMethod.CashOnPickup) return new CancellationSplit(bookingFee, 0m, 0m, bookingFee, Late: true);

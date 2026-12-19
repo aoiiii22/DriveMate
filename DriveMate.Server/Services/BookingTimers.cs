@@ -81,17 +81,24 @@ public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> l
         var held = await db.Bookings.Include(b => b.Vehicle)
             .Where(b => b.Status == BookingStatus.Completed && b.DepositStatus == DepositStatus.Held)
             .ToListAsync();
-        var due = held.Where(b => SettleBy(b.ReturnedAt, b.EndDate) <= now).ToList();
+        var ids = held.Select(b => b.Id).ToList();
+        var claims = (await db.DamageClaims.Where(c => ids.Contains(c.BookingId)).ToListAsync()).ToLookup(c => c.BookingId);
+        // Wait while a claim (damage, fine, tolls) is undecided: it may need the deposit.
+        var due = held.Where(b => SettleBy(b.ReturnedAt, b.EndDate) <= now
+            && !claims[b.Id].Any(c => DamageClaimService.OpenStatuses.Contains(c.Status))).ToList();
         foreach (var b in due)
         {
-            var kept = Math.Min(b.LateReturnFee, b.SecurityDeposit);
-            b.DepositCharges = kept > 0 ? [new DepositCharge { Kind = DepositChargeKind.LateReturn, Amount = kept }] : [];
+            var late = Math.Min(b.LateReturnFee, b.SecurityDeposit);
+            var fromClaims = DamageClaimService.DepositPart(claims[b.Id]); // already set aside for claims
+            var kept = late + fromClaims.Sum(c => c.Amount);
+            b.DepositCharges = [.. (late > 0 ? [new DepositCharge { Kind = DepositChargeKind.LateReturn, Amount = late }] : Array.Empty<DepositCharge>()),
+                .. fromClaims];
             b.DepositDeduction = kept;
             b.DepositNote = $"Settled automatically: the owner didn't list charges within {SettleDepositWithin.Days} days.";
             b.DepositStatus = DepositStatus.Refunded;
             var back = b.SecurityDeposit - kept;
             notifier.Send(b.CustomerId, "Deposit refunded",
-                kept > 0 ? $"Booking #{b.Id}: {back:N0} pesos of your deposit is refunded ({kept:N0} kept for the late return)."
+                kept > 0 ? $"Booking #{b.Id}: {back:N0} pesos of your deposit is refunded ({kept:N0} kept for {(fromClaims.Count > 0 && late > 0 ? "the late return and claims" : fromClaims.Count > 0 ? "claims" : "the late return")})."
                          : $"Booking #{b.Id}: your {back:N0} peso deposit is refunded in full.", "bookings", b.Id);
             notifier.Send(b.Vehicle!.OwnerId, "Deposit settled automatically",
                 $"Booking #{b.Id}: no charges were listed within {SettleDepositWithin.Days} days, so the deposit was refunded.", "owner", b.Id);
@@ -122,6 +129,50 @@ public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> l
         return missed.Count;
     }
 
+    /// <summary>
+    /// Reminds owners 30 and 7 days before a car's registration or insurance expires, and once more when it has expired
+    /// (the car is then hidden and can't be handed over; trips already booked get an urgent warning). Each reminder is
+    /// sent once per date (Vehicle.RegistrationReminder / InsuranceReminder); entering a new date starts over.
+    /// </summary>
+    public static async Task<int> RemindPapersAsync(AppDbContext db, INotifier notifier, DateOnly today)
+    {
+        var soon = today.AddDays(CarPapers.RemindDaysBefore.Max());
+        var cars = await db.Vehicles
+            .Where(v => (v.RegistrationExpires != null && v.RegistrationExpires <= soon) || (v.InsuranceExpires != null && v.InsuranceExpires <= soon))
+            .ToListAsync();
+        var sent = 0;
+        foreach (var v in cars)
+        {
+            foreach (var (paper, expires, reminded, save) in new (string, DateOnly?, int?, Action<int>)[]
+            {
+                ("registration (OR/CR)", v.RegistrationExpires, v.RegistrationReminder, s => v.RegistrationReminder = s),
+                ("insurance", v.InsuranceExpires, v.InsuranceReminder, s => v.InsuranceReminder = s),
+            })
+            {
+                if (expires is not { } date) continue;
+                var daysLeft = date.DayNumber - today.DayNumber;
+                int? stage = daysLeft < 0 ? 0 : CarPapers.RemindDaysBefore.Where(d => daysLeft <= d).Cast<int?>().Min();
+                if (stage is not { } s || (reminded is { } r && r <= s)) continue;
+                save(s);
+                sent++;
+                if (s > 0)
+                {
+                    notifier.Send(v.OwnerId, $"{v.Name}: {paper} expires soon",
+                        $"Your {v.Name}'s {paper} expires on {date:MMM d, yyyy} ({daysLeft} day{(daysLeft == 1 ? "" : "s")} left). Renew it, then enter the new date in My cars. Expired cars are hidden from search.",
+                        "owner-cars");
+                    continue;
+                }
+                var booked = await db.Bookings.CountAsync(b => b.VehicleId == v.Id && BookingRules.BlockingStatuses.Contains(b.Status) && b.Status != BookingStatus.Ongoing);
+                notifier.Send(v.OwnerId, $"Urgent: {v.Name}'s {paper} has expired",
+                    $"Your {v.Name}'s {paper} expired on {date:MMM d, yyyy}. The car is hidden from search and can't be handed over until you enter the renewed date in My cars."
+                    + (booked > 0 ? $" You have {booked} upcoming booking{(booked == 1 ? "" : "s")} for it: renew in time or the trip can't start." : ""),
+                    "owner-cars");
+            }
+        }
+        await db.SaveChangesAsync();
+        return sent;
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // PeriodicTimer: wakes up once a minute until the app stops.
@@ -137,6 +188,12 @@ public class BookingTimers(IServiceScopeFactory scopes, ILogger<BookingTimers> l
                 var expired = await ExpireUnpaidAsync(db, notifier, DateTime.UtcNow);
                 var released = await ReleaseDepositsAsync(db, notifier, DateTime.Now);
                 var noShows = await MarkNoShowsAsync(db, notifier, DateTime.Now);
+                await TripExtensionService.ExpireAsync(db, notifier, DateTime.UtcNow); // extension requests that ran out
+                await TripChangeService.ExpireAsync(db, notifier, DateTime.UtcNow); // date changes that ran out
+                await DriverHireService.ExpireAsync(db, notifier, DateTime.UtcNow); // driver-only hires not answered or not paid
+                await Referrals.RewardInvitersAsync(db, notifier, DateTime.UtcNow); // friends who finished their first trip
+                await RemindPapersAsync(db, notifier, DateOnly.FromDateTime(DateTime.Today)); // registration / insurance expiry
+                await DamageClaimService.EscalateAsync(db, notifier, DateTime.UtcNow); // claims the renter didn't answer
                 if (unreviewed + expired + released + noShows > 0)
                     logger.LogInformation("Timers: {Unreviewed} unreviewed and {Expired} unpaid cancelled, {Released} deposits released, {NoShows} no-shows.",
                         unreviewed, expired, released, noShows);

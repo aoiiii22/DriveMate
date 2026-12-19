@@ -9,7 +9,7 @@ import { featureInfo, searchFeatures } from '../features';
 import { carLink, compareLink, featureList, filtersFromParams, filtersToParams, MAX_COMPARE, type SearchFilters } from '../search';
 import { useToast } from '../toast';
 import type { VehicleSummary } from '../types';
-import { CarFront, Heart, Scale, SlidersHorizontal, Truck, X } from 'lucide-react';
+import { CarFront, Heart, Scale, SlidersHorizontal, Truck, X, Zap } from 'lucide-react';
 
 /** Search results. All filters live in the URL, so Back, refresh and shared links keep them. */
 export function SearchPage() {
@@ -44,6 +44,7 @@ export function SearchPage() {
       sort: filters.sort,
       favorites: filters.favorites ? 'true' : undefined,
       delivery: filters.delivery ? 'true' : undefined,
+      instantBook: filters.instantBook ? 'true' : undefined,
       features: featureList(filters),
     })}`)
       .then((v) => { if (!cancelled) { setVehicles(v); setError(null); } })
@@ -81,9 +82,9 @@ export function SearchPage() {
   });
 
   const activeCount = [filters.type, filters.seats, filters.transmission, filters.fuelType, filters.maxPrice]
-    .filter(Boolean).length + (filters.delivery ? 1 : 0) + (filters.favorites ? 1 : 0) + chosenFeatures.length;
+    .filter(Boolean).length + (filters.delivery ? 1 : 0) + (filters.instantBook ? 1 : 0) + (filters.favorites ? 1 : 0) + chosenFeatures.length;
   const clearFilters = () => update({
-    type: '', seats: '', transmission: '', fuelType: '', maxPrice: '', delivery: false, favorites: false, features: '',
+    type: '', seats: '', transmission: '', fuelType: '', maxPrice: '', delivery: false, instantBook: false, favorites: false, features: '',
   });
 
   return (
@@ -138,6 +139,8 @@ export function SearchPage() {
         <div className="filter-chips">
         <button type="button" className={filters.delivery ? 'chip on' : 'chip'} aria-pressed={filters.delivery}
           onClick={() => update({ delivery: !filters.delivery })}><Truck className="ico" aria-hidden="true" /> Delivers to you</button>
+        <button type="button" className={filters.instantBook ? 'chip on' : 'chip'} aria-pressed={filters.instantBook}
+          onClick={() => update({ instantBook: !filters.instantBook })}><Zap className="ico" aria-hidden="true" /> Instant book</button>
         {searchFeatures.map(({ key, label }) => {
           const on = chosenFeatures.includes(key);
           const Icon = featureInfo(key)?.icon;

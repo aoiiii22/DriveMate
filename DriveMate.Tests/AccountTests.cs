@@ -99,7 +99,7 @@ public class AccountTests(DriveMateFactory factory) : IClassFixture<DriveMateFac
     {
         var (client, email) = await NewUser();
         var res = await client.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = Password, newPassword = "New-Pass-22" });
-        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode); // with a fresh token; other devices are signed out (SessionHardeningTests)
 
         var anon = factory.Anonymous();
         Assert.Equal(HttpStatusCode.Unauthorized,

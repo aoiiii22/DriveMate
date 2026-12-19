@@ -30,9 +30,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user,
     loading,
     login: async (email, password) => signIn(await api.post<AuthResponse>('/auth/login', { email, password })),
-    register: async (fullName, email, phoneNumber, password) =>
+    register: async (fullName, email, phoneNumber, password, referralCode) =>
       signIn(await api.post<AuthResponse>('/auth/register', {
-        fullName, email, phoneNumber: phoneNumber || null, password,
+        fullName, email, phoneNumber: phoneNumber || null, password, referralCode: referralCode?.trim() || null,
       })),
     logout: () => {
       tokenStore.clear();

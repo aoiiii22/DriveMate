@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using DriveMate.Server.Models;
+using DriveMate.Server.Services;
 
 namespace DriveMate.Server.DTOs;
 
@@ -27,6 +28,9 @@ public class QuoteQuery : DateRangeRequest
 
     /// <summary>Where the customer is going: needed for the out-of-town fee on driver trips.</summary>
     [MaxLength(100)] public string? DestinationPlaceId { get; set; }
+
+    /// <summary>Extras the customer ticked, e.g. ?addOns=ChildSeat&amp;addOns=FullTank.</summary>
+    [MaxLength(10)] public List<AddOnKind> AddOns { get; set; } = [];
 }
 
 /// <summary>Body for POST /api/bookings.</summary>
@@ -53,6 +57,9 @@ public class CreateBookingRequest : DateRangeRequest
     public string? DestinationPlaceId { get; set; }
 
     public HandoverType Handover { get; set; } = HandoverType.OwnerLocation;
+
+    /// <summary>Extras the customer ticked (only ones this car offers).</summary>
+    [MaxLength(10)] public List<AddOnKind> AddOns { get; set; } = [];
 
     /// <summary>The customer ticked "I agree to the rental agreement".</summary>
     public bool AcceptAgreement { get; set; }
@@ -90,7 +97,32 @@ public class PayRequest
 public record QuoteDto(
     int Days, decimal VehicleCost, decimal LongRentalDiscount, decimal LongRentalRate, decimal DriverCost,
     decimal OutOfTownFee, decimal DeliveryFee, decimal Subtotal, decimal Total, decimal SecurityDeposit,
-    decimal DistanceFee, int? DistanceKm, bool Mountain);
+    decimal DistanceFee, int? DistanceKm, bool Mountain,
+    /// <summary>Holiday pricing: extra for PeakDays rental days on peak dates at HolidayPercent (included in VehicleCost).</summary>
+    decimal HolidaySurcharge, int PeakDays, int HolidayPercent,
+    /// <summary>Chosen extras and their total (included in Subtotal).</summary>
+    IReadOnlyList<BookingAddOnDto> AddOns, decimal AddOnsCost,
+    /// <summary>Signed in with an unused invite reward: what comes off (already taken off Total).</summary>
+    decimal ReferralDiscount,
+    /// <summary>The car has Instant book and this customer passes every check: no waiting for the owner.</summary>
+    bool InstantBook,
+    /// <summary>Weekend pricing: extra for WeekendDays Friday–Sunday rental days at WeekendPercent (included in VehicleCost).</summary>
+    decimal WeekendSurcharge, int WeekendDays, int WeekendPercent)
+{
+    /// <summary>The owner's early-bird or last-minute deal (already taken off Subtotal).</summary>
+    public DealKind DealKind { get; init; }
+    public int DealPercent { get; init; }
+    public decimal DealDiscount { get; init; }
+
+    /// <summary>Why these dates don't fit the car's trip rules (null = they fit). The price is still shown.</summary>
+    public string? RuleProblem { get; init; }
+}
+
+/// <summary>One chosen extra with its total for the trip.</summary>
+public record BookingAddOnDto(AddOnKind Kind, string Name, bool PerDay, decimal Price, decimal Total);
+
+/// <summary>An extra a car offers, at the owner's price.</summary>
+public record VehicleAddOnDto(AddOnKind Kind, string Name, bool PerDay, decimal Price, string Hint);
 
 /// <summary>Body for POST /api/bookings/{id}/review.</summary>
 public class ReviewRequest
@@ -127,5 +159,55 @@ public record BookingDto(
     decimal LongRentalDiscount, string? PromoCode, decimal PromoDiscount, HandoverType Handover, decimal DeliveryFee,
     bool CanReview, int? ReviewStars, decimal OutOfTownFee, List<DepositCharge> DepositCharges,
     decimal BookingFee, DateTime? PayBy, decimal CancelFeeNow, decimal CancellationFee, decimal DepositFee,
-    decimal DistanceFee, int? DistanceKm);
+    decimal DistanceFee, int? DistanceKm,
+    /// <summary>The owner's GCash number, when the customer pays the owner directly (null otherwise).</summary>
+    string? OwnerGCash,
+    /// <summary>The latest request to keep the car longer (any status), or null.</summary>
+    TripExtensionDto? Extension,
+    /// <summary>Paid extensions, already included in TotalPrice (paid online even on cash trips).</summary>
+    decimal ExtensionsPaid,
+    /// <summary>The trip is going and has time left, and no request is open: the customer may ask for more days.</summary>
+    bool CanExtend,
+    /// <summary>Holiday pricing extra, already included in VehicleCost.</summary>
+    decimal HolidaySurcharge, int HolidayPercent,
+    /// <summary>Chosen extras (included in TotalPrice), and whether it was approved by Instant book.</summary>
+    IReadOnlyList<BookingAddOnDto> AddOns, decimal AddOnsCost, bool InstantBooked,
+    /// <summary>Weekend pricing extra, already included in VehicleCost.</summary>
+    decimal WeekendSurcharge, int WeekendPercent)
+{
+    /// <summary>The owner's deal (already taken off TotalPrice).</summary>
+    public DealKind DealKind { get; init; }
+    public int DealPercent { get; init; }
+    public decimal DealDiscount { get; init; }
+
+    /// <summary>The newest request to move the trip (any status), and whether a new one can be made now.</summary>
+    public TripChangeDto? DateChange { get; init; }
+    public bool CanChangeDates { get; init; }
+
+    /// <summary>Destination id from places.json (null on old bookings): the trip card warns about Metro Manila number coding.</summary>
+    public string? DestinationPlaceId { get; init; }
+
+    /// <summary>Checkout in DriveMate: when (UTC) and the transaction number. Null before paying.</summary>
+    public DateTime? PaidAt { get; init; }
+    public string? PaymentReference { get; init; }
+
+    /// <summary>When DriveMate released the owner's share (their payout was sent), or null while DriveMate still holds it.</summary>
+    public DateTime? OwnerPaidOutAt { get; init; }
+}
+
+/// <summary>A request to keep the car longer. ExpiresAt (UTC) = when the current step runs out.</summary>
+public record TripExtensionDto(int Id, ExtensionStatus Status, DateTime OldEndDate, DateTime NewEndDate, int Days,
+    decimal Total, decimal OwnerPayout, decimal DriverPayout, DateTime ExpiresAt, string? DeclineReason);
+
+/// <summary>Keep the car 1 to 14 more days (same time of day).</summary>
+public class ExtendTripRequest
+{
+    [Range(1, 14)] public int Days { get; set; }
+}
+
+/// <summary>Owner or driver saying no to an extension. The reason is shown to the customer.</summary>
+public class DeclineExtensionRequest
+{
+    [StringLength(300)] public string? Reason { get; set; }
+}
 
