@@ -100,7 +100,7 @@ function IdCheckCard({ check }: { check: MyVerification | null }) {
     : status === 'Approved' ? { icon: ShieldCheck, title: 'ID verified', text: 'You can book any car.', tone: 'bg-emerald-100 text-emerald-700' }
     : status === 'Pending' ? { icon: ShieldQuestion, title: 'ID being reviewed', text: 'An admin is checking your ID. We will notify you.', tone: 'bg-amber-100 text-amber-700' }
     : status === 'Rejected' ? { icon: ShieldAlert, title: 'ID not approved', text: check.rejectionReason ? `Reason: ${check.rejectionReason}` : 'Please send your ID again.', tone: 'bg-rose-100 text-rose-700', link: 'Send again' }
-    : { icon: ShieldAlert, title: 'Verify your ID', text: 'Send your driver’s license and ID so you can book.', tone: 'bg-amber-100 text-amber-700', link: 'Verify now' };
+    : { icon: ShieldAlert, title: 'Verify your ID', text: 'Send your driver’s licence so you can book. A government ID is optional.', tone: 'bg-amber-100 text-amber-700', link: 'Verify now' };
   return (
     <section className="rounded-2xl border bg-card p-5 shadow-sm" aria-labelledby="id-check">
       <span className={cn('grid size-10 place-items-center rounded-xl', view.tone)}><view.icon className="size-5" aria-hidden="true" /></span>

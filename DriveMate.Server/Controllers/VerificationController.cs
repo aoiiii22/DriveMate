@@ -32,11 +32,13 @@ public class VerificationController(AppDbContext db) : ControllerBase
     [HttpPut("me")]
     public async Task<ActionResult<MyVerificationDto>> Submit(SubmitVerificationRequest request)
     {
-        // Both photos must be this user's own uploads, and not trip photos.
-        var photoIds = new[] { request.LicensePhotoId!.Value, request.IdPhotoId!.Value };
+        // The licence photo is required; a government ID is optional. Any photo given must be
+        // this user's own upload and not a trip photo.
+        var needed = new List<Guid> { request.LicensePhotoId!.Value };
+        if (request.IdPhotoId is { } idPhoto) needed.Add(idPhoto);
         var ownPhotos = await db.StoredFiles
-            .CountAsync(f => photoIds.Contains(f.Id) && f.UploadedById == UserId && f.BookingId == null);
-        if (ownPhotos != 2)
+            .CountAsync(f => needed.Contains(f.Id) && f.UploadedById == UserId && f.BookingId == null);
+        if (ownPhotos != needed.Count)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Please upload your photos again.");
 
         var v = await db.UserVerifications.FirstOrDefaultAsync(x => x.UserId == UserId);
@@ -49,7 +51,7 @@ public class VerificationController(AppDbContext db) : ControllerBase
         v.LicenseNumber = request.LicenseNumber.Trim().ToUpperInvariant();
         v.LicenseExpiry = request.LicenseExpiry!.Value.Date;
         v.LicensePhotoId = request.LicensePhotoId;
-        v.IdPhotoId = request.IdPhotoId;
+        v.IdPhotoId = request.IdPhotoId; // optional: kept when the user adds a government ID
         v.Status = VerificationStatus.Pending;
         v.RejectionReason = null;
         v.SubmittedAt = DateTime.UtcNow;
