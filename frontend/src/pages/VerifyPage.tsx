@@ -7,7 +7,7 @@ import { shortDate, toDateInput } from '../format';
 import type { MyVerification } from '../types';
 import { CircleCheck } from 'lucide-react';
 
-/** Customer uploads their driver's licence and a government ID for an Admin to check. */
+/** Customer uploads their driver's licence (required) and, if they like, a government ID for an Admin to check. */
 export function VerifyPage() {
   usePageTitle('Verify your ID');
   const [current, setCurrent] = useState<MyVerification | null>(null);
@@ -48,8 +48,8 @@ export function VerifyPage() {
       <section className="card">
         <h1 className="page-heading">Verify your account</h1>
         <p className="muted">
-          Like other rental apps, we check your driver's licence and a government ID before self-drive trips.
-          This protects car owners and keeps DriveMate safe.
+          Like other rental apps, we check your driver's licence before self-drive trips. A government ID is
+          optional, but adding one helps us approve you faster. This protects car owners and keeps DriveMate safe.
         </p>
 
         {current.status && !showForm && (
@@ -81,11 +81,11 @@ export function VerifyPage() {
             </label>
             <div className="photo-grid">
               <PhotoPicker label="Licence (front)" fileId={licensePhotoId} onUploaded={setLicensePhotoId} />
-              <PhotoPicker label="Government ID" fileId={idPhotoId} onUploaded={setIdPhotoId} />
+              <PhotoPicker label="Government ID (optional)" fileId={idPhotoId} onUploaded={setIdPhotoId} />
             </div>
             <p className="hint">Photos are private: only you and DriveMate admins can see them.</p>
             {error && <p className="error">{error}</p>}
-            <button className="primary" disabled={saving || !licensePhotoId || !idPhotoId}>
+            <button className="primary" disabled={saving || !licensePhotoId}>
               {saving ? 'Sending…' : 'Submit for review'}
             </button>
             {editing && <button type="button" className="link" onClick={() => setEditing(false)}>Cancel</button>}

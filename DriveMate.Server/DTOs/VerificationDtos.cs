@@ -11,13 +11,15 @@ public class SubmitVerificationRequest : IValidatableObject
 
     [Required] public DateTime? LicenseExpiry { get; set; }
     [Required] public Guid? LicensePhotoId { get; set; }
-    [Required] public Guid? IdPhotoId { get; set; }
+
+    /// <summary>Optional: a government ID adds trust, but the driver's licence alone is enough.</summary>
+    public Guid? IdPhotoId { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (LicenseExpiry?.Date <= DateTime.Today)
             yield return new ValidationResult("This licence has expired.", [nameof(LicenseExpiry)]);
-        if (LicensePhotoId == IdPhotoId)
+        if (IdPhotoId is not null && LicensePhotoId == IdPhotoId)
             yield return new ValidationResult("Upload two different photos: your licence and a government ID.", [nameof(IdPhotoId)]);
     }
 }

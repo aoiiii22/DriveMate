@@ -528,7 +528,7 @@ function VerificationQueue() {
               {v.idPhotoId && <AuthImage fileId={v.idPhotoId} alt="Government ID" className="doc-photo" />}
               {!v.licensePhotoId && !v.idPhotoId && <p className="hint">Demo account: no photos.</p>}
             </div>
-            <p className="hint">Check: name matches the account, licence number is readable, not expired, ID photo matches.</p>
+            <p className="hint">Check: name matches the account, licence number is readable and not expired. A government ID is optional; match it too if provided.</p>
             {v.rejectionReason && <p className="error">Reason: {v.rejectionReason}</p>}
             {v.status === 'Pending' && (
               <div className="actions">
