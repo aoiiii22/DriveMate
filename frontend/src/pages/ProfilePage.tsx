@@ -80,9 +80,10 @@ export function ProfilePage() {
     setSavingPassword(true);
     setPasswordError(null);
     try {
-      await api.post('/auth/change-password', { currentPassword: current, newPassword: next });
+      // The server signs out every other device and sends this one a fresh login token.
+      applySession(await api.post<AuthResponse>('/auth/change-password', { currentPassword: current, newPassword: next }));
       setCurrent(''); setNext(''); setConfirm('');
-      toast('Password changed.');
+      toast('Password changed. Other devices are signed out.');
     } catch (err) {
       setPasswordError((err as Error).message);
     } finally {

@@ -113,12 +113,19 @@ builder.Services.AddRateLimiter(o =>
 });
 // Render (and most hosts) sit behind a proxy: read the visitor's real address from X-Forwarded-For.
 // ForwardLimit 1 = trust only the address the proxy itself added, so a visitor can't fake it.
+// This is OFF unless Proxy:TrustForwardedHeaders is true (render.yaml turns it on). Without a proxy in front,
+// anyone could send their own X-Forwarded-For and get a fresh login limit on every try.
+var trustProxy = builder.Configuration.GetValue("Proxy:TrustForwardedHeaders", false);
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = builder.Configuration.GetValue("Proxy:ForwardLimit", 1);
     o.KnownIPNetworks.Clear();
     o.KnownProxies.Clear();
 });
+
+// Don't announce the web server's name ("Server: Kestrel") to attackers.
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 
 builder.Services.AddHttpContextAccessor(); // lets Auditor know who is making the request
 builder.Services.AddScoped<Auditor>();
@@ -144,7 +151,26 @@ await SeedData.InitializeAsync(app.Services);
 
 // ===== 3. HTTP request pipeline (order matters!) =====
 
-app.UseForwardedHeaders();   // real visitor address behind Render's proxy (used by the rate limiter)
+if (trustProxy) app.UseForwardedHeaders(); // real visitor address behind Render's proxy (used by the rate limiter)
+
+// Browser safety headers on every response (the API is also reachable directly at its onrender.com address,
+// where Vercel's headers don't apply):
+//  - nosniff: the browser must believe our Content-Type, so an upload served as image/jpeg is never run as a web page
+//  - DENY: no other site may show our responses inside a frame
+//  - CSP on /api: API responses may not load or run anything at all
+app.Use((context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.XContentTypeOptions = "nosniff";
+    headers.XFrameOptions = "DENY";
+    headers["Referrer-Policy"] = "no-referrer";
+    if (context.Request.Path.StartsWithSegments("/api"))
+        headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+    return next(context);
+});
+if (!app.Environment.IsDevelopment())
+    app.UseHsts(); // tells browsers: only ever use https for this site
+
 app.UseExceptionHandler();   // catches unhandled exceptions → 500 ProblemDetails
 app.UseStatusCodePages();    // gives empty 404/401/etc. responses a ProblemDetails body
 

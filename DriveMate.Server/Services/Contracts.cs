@@ -37,7 +37,8 @@ public interface IFileStorage
 public interface ITokenService
 {
     /// <param name="impersonator">Set when a super admin is viewing the app as <paramref name="user"/>.</param>
-    (string Token, DateTime ExpiresAt) Create(AppUser user, IEnumerable<string> roles, AppUser? impersonator = null);
+    /// <param name="loginAt">When the session began (kept on refresh). Empty = now.</param>
+    (string Token, DateTime ExpiresAt) Create(AppUser user, IEnumerable<string> roles, AppUser? impersonator = null, DateTimeOffset? loginAt = null);
 }
 
 /// <summary>

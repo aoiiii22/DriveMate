@@ -13,7 +13,7 @@ namespace DriveMate.Server.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(UserManager<AppUser> userManager, ITokenService tokens, AppDbContext db) : ControllerBase
+public class AuthController(UserManager<AppUser> userManager, ITokenService tokens, AppDbContext db, JwtOptions jwt) : ControllerBase
 {
     /// <summary>True while a super admin is using "view as": they may look around, not change the person's account.</summary>
     private bool IsViewAs => User.FindFirstValue(TokenService.ImpersonatorIdClaim) is not null;
@@ -83,7 +83,7 @@ public class AuthController(UserManager<AppUser> userManager, ITokenService toke
 
         // Too many wrong passwords: refused for 15 minutes, even with the right one (that's what stops guessing).
         // A ban by the super admin is a lockout "forever"; that message is only shown with the right password.
-        var banned = user.LockoutEnd is { } until && until > DateTimeOffset.UtcNow.AddYears(1);
+        var banned = AccountCheck.IsBanned(user);
         if (!banned && await userManager.IsLockedOutAsync(user))
             return TooManyTries();
 
@@ -130,15 +130,22 @@ public class AuthController(UserManager<AppUser> userManager, ITokenService toke
         var user = await userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         if (user is null) return Unauthorized();
 
+        // A refresh keeps the original login time, so one login lasts at most MaxSessionDays.
+        if (!long.TryParse(User.FindFirstValue(TokenService.LoginAtClaim), out var loginSeconds))
+            return Unauthorized();
+        var loginAt = DateTimeOffset.FromUnixTimeSeconds(loginSeconds);
+        if (loginAt < DateTimeOffset.UtcNow.AddDays(-jwt.MaxSessionDays))
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Your session has ended. Please log in again.");
+
         AppUser? impersonator = null;
         if (User.FindFirstValue(TokenService.ImpersonatorIdClaim) is { } impId)
         {
             impersonator = await userManager.FindByIdAsync(impId);
-            if (impersonator is null || await userManager.IsLockedOutAsync(impersonator)
+            if (impersonator is null || AccountCheck.IsBanned(impersonator)
                 || !await userManager.IsInRoleAsync(impersonator, Roles.SuperAdmin))
                 return Unauthorized();
         }
-        return await BuildResponse(user, impersonator);
+        return await BuildResponse(user, impersonator, loginAt);
     }
 
     /// <summary>
@@ -180,11 +187,14 @@ public class AuthController(UserManager<AppUser> userManager, ITokenService toke
         return await BuildResponse(user);
     }
 
-    /// <summary>Change your password. The current one is required, so someone using an unlocked phone can't do it.</summary>
+    /// <summary>
+    /// Change your password. The current one is required, so someone using an unlocked phone can't do it.
+    /// This signs out every other device (their tokens carry the old security stamp) and returns a fresh token for this one.
+    /// </summary>
     [Authorize]
     [EnableRateLimiting(RateLimits.Auth)]
     [HttpPost("change-password")]
-    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
+    public async Task<ActionResult<AuthResponse>> ChangePassword(ChangePasswordRequest request)
     {
         if (IsViewAs) return ViewAsBlocked();
         var user = await userManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -201,13 +211,13 @@ public class AuthController(UserManager<AppUser> userManager, ITokenService toke
             }
             return ValidationProblem(ModelState);
         }
-        return NoContent();
+        return await BuildResponse(user);
     }
 
-    private async Task<AuthResponse> BuildResponse(AppUser user, AppUser? impersonator = null)
+    private async Task<AuthResponse> BuildResponse(AppUser user, AppUser? impersonator = null, DateTimeOffset? loginAt = null)
     {
         var roles = await userManager.GetRolesAsync(user);
-        var (token, expiresAt) = tokens.Create(user, roles, impersonator);
+        var (token, expiresAt) = tokens.Create(user, roles, impersonator, loginAt);
         return new AuthResponse(token, expiresAt, ToDto(user, roles, impersonator?.FullName));
     }
 
